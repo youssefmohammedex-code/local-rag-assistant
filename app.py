@@ -250,7 +250,7 @@ st.markdown(
     <div class="pills">
       <span class="pill {status}"><b>{len(indexed)}</b>&nbsp;documents · <b>{chunk_count}</b>&nbsp;passages</span>
       <span class="pill">Model&nbsp;<b>{html.escape(model)}</b></span>
-      <span class="pill">Mode&nbsp;<b>{mode}</b> · k={top_k} · {search_label.lower()} search</span>
+      <span class="pill">Mode&nbsp;<b>{mode}</b> · k={top_k} · {search_label.lower()} search{" + re-ranking" if rerank and pipeline.store.reranker else ""}</span>
     </div>""",
     unsafe_allow_html=True,
 )
