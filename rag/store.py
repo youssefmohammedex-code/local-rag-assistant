@@ -155,6 +155,9 @@ class VectorStore:
             self._bm25 = (data["ids"], BM25(corpus))
             self._heading_ids = {cid: identifiers(m.get("section", "").split(" > ")[-1])
                                  for cid, m in zip(data["ids"], data["metadatas"], strict=True)}
+            self._words: dict[str, set[str]] = {}
+            for m, tf in zip(data["metadatas"], self._bm25[1].term_freqs, strict=True):
+                self._words.setdefault(m["source"], set()).update(tf)
             self._bm25_key = key
         return self._bm25
 
@@ -239,6 +242,11 @@ class VectorStore:
             order = (int(match.group(1)), int(match.group(2))) if match else (0, 0)
             rows.append((order, chunk_id, meta.get("section", "")))
         return [(chunk_id, section) for _, chunk_id, section in sorted(rows)]
+
+    def words(self, source: str) -> set[str]:
+        """Every keyword (as BM25 tokenizes it) that occurs anywhere in `source`, headings included."""
+        self._keyword_index()
+        return self._words.get(source, set())
 
     def hits_for(self, ids: list[str], query: str, via: str) -> list[Hit]:
         if not ids:

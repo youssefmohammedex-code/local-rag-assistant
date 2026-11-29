@@ -6,10 +6,11 @@ import dataclasses
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 import ollama
 
-from rag.bm25 import identifiers
+from rag.bm25 import identifiers, tokenize
 from rag.cache import AnswerCache, cache_key
 from rag.chunking import chunk_pages
 from rag.citations import CitationCheck, check_citations, correct_citations, same_heading, segments, tidy_citations
@@ -110,6 +111,20 @@ SPREAD_MIN: int | None = 4
 # changes between pandas releases?" found only the pandas guide, but the word "list" and the 11th-20th
 # candidates brought in httpcore's changelog, and the answer listed httpcore releases for pandas.
 LISTS_FROM_FOUND_DOCUMENTS = True
+
+# Also drop a list whose document never mentions a word of the question that names another found
+# document. "List every fsspec release": fsspec has no releases, the search also found httpcore's
+# changelog, and the answer listed httpcore's releases as fsspec's; the httpcore guide never says
+# "fsspec". A list from the top result's document is always kept: when the names and the search
+# disagree, the search decides ("rules for exams": "rules" names lab-safety-rules.md, and the
+# handbook, which never says "rule", has the exam rules).
+LISTS_NAMED_ELSEWHERE_DROPPED = True
+
+
+def document_name_words(source: str, outline: list[tuple[str, str]]) -> set[str]:
+    """Keywords of a document's file name and title (its first heading)."""
+    title = outline[0][1].split(" > ")[0] if outline else ""
+    return set(tokenize(re.sub(r"[-_.]+", " ", Path(pretty_source(source)).stem))) | set(tokenize(title))
 
 
 def hits_per_child(node: tuple, hits: list[Hit]) -> int:
@@ -484,6 +499,9 @@ class RAGPipeline:
         found = {h.source for h in candidates[:k]}
         picked = self.pick_lists(question, [h for h in candidates if h.source in found]
                                  if LISTS_FROM_FOUND_DOCUMENTS else candidates)
+        if LISTS_NAMED_ELSEWHERE_DROPPED and candidates:
+            picked = [lst for lst in picked if lst[0] == candidates[0].source
+                      or not self.named_elsewhere(question, lst[0], found)]
         if not picked:
             return candidates[:k]
         if len(self._list_plans) > 100:
@@ -507,6 +525,13 @@ class RAGPipeline:
             expanded.append(item)
             used += len(item.text)
         return top + expanded
+
+    def named_elsewhere(self, question: str, source: str, found: set[str]) -> set[str]:
+        """Words of the question that name another of the `found` documents and never occur in `source`."""
+        words = set(tokenize(question))
+        own = document_name_words(source, self.store.outline(source))
+        others = set().union(*(document_name_words(o, self.store.outline(o)) for o in found if o != source))
+        return (words & others) - own - self.store.words(source)
 
     def list_items(self, question: str, hits: list[Hit], lists: list | None = None) -> list[ListItem]:
         """The list a question was expanded into, as items with the passages about each one.

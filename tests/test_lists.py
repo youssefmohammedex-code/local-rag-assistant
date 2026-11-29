@@ -141,7 +141,56 @@ def test_lists_come_only_from_documents_the_search_found(pipeline, monkeypatch):
     assert {h.source for h in pipeline.store.search(question, 2, "hybrid")} == {"pandas.md"}
     assert {h.source for h in pipeline.retrieve(question, k=2)} == {"pandas.md"}
     monkeypatch.setattr(pl, "LISTS_FROM_FOUND_DOCUMENTS", False)  # before: the guide's modules came along
+    monkeypatch.setattr(pl, "LISTS_NAMED_ELSEWHERE_DROPPED", False)  # (this one catches it too: no "pandas")
     assert "guide.md" in {h.source for h in pipeline.retrieve(question, k=2)}
+
+
+FSSPEC = ("# fsspec\n\nfsspec gives one filesystem interface for local, cloud and remote storage. "
+          "Each fsspec release is published on PyPI.\n")
+CHANGELOG = "# HTTP Core\n\n## Changelog\n" + "".join(
+    f"\n### {v}\nRelease {v} fixes the connection pool. " + "Note. " * 20 + "\n" for v in ("1.0.0", "0.9.0", "0.8.0"))
+
+
+def _two_documents(pipeline, files):
+    pipeline.settings = dataclasses.replace(pipeline.settings, list_char_budget=50_000)
+    pipeline.list_scorer = overlap_scorer
+    for name, text in files.items():
+        (pipeline.settings.docs_dir / name).write_text(text, encoding="utf-8")
+    pipeline.ingest()
+
+
+def test_a_list_from_a_document_that_never_names_what_was_asked_about_is_dropped(pipeline, monkeypatch):
+    # "List every fsspec release": the search also found httpcore's changelog, and the answer listed
+    # httpcore's releases as fsspec's. The httpcore guide never says "fsspec".
+    from rag import pipeline as pl
+    _two_documents(pipeline, {"fsspec.md": FSSPEC, "httpcore.md": CHANGELOG})
+    search = pipeline.store.search  # the test vectors are random: rank fsspec first, as the real search did
+    monkeypatch.setattr(pipeline.store, "search", lambda *a, **kw: sorted(search(*a, **kw),
+                                                                          key=lambda h: h.source != "fsspec.md"))
+    question = "List every fsspec release."
+    normal = pipeline.store.search(question, 2, "hybrid")
+    assert normal[0].source == "fsspec.md" and "httpcore.md" in {h.source for h in normal}
+    assert pipeline.named_elsewhere(question, "httpcore.md", {"fsspec.md", "httpcore.md"}) == {"fsspec"}
+    assert all(h.via != "section" for h in pipeline.retrieve(question, k=2))
+    monkeypatch.setattr(pl, "LISTS_NAMED_ELSEWHERE_DROPPED", False)  # before: the changelog was expanded
+    assert any(h.via == "section" for h in pipeline.retrieve(question, k=2))
+
+
+HANDBOOK_MD = "# Handbook\n\n## Exams\n" + "".join(
+    f"\n### Exam {n}\nExam {n}: students bring their ID card to every exam. " + "Note. " * 20 + "\n" for n in "123")
+LAB_RULES = "# Lab Rules\n\n## Wear goggles\nGoggles at all times.\n\n## No food\nNo food in the lab.\n"
+
+
+def test_the_top_results_document_keeps_its_list_even_if_a_word_names_another(pipeline):
+    # "rules" names lab-rules.md and the handbook never says "rule", but the search ranks the
+    # handbook first: when the names and the search disagree, the search decides.
+    _two_documents(pipeline, {"handbook.md": HANDBOOK_MD, "lab-rules.md": LAB_RULES})
+    question = "What are all the rules for exams?"
+    normal = pipeline.store.search(question, 4, "hybrid")
+    assert normal[0].source == "handbook.md" and "lab-rules.md" in {h.source for h in normal}
+    assert pipeline.named_elsewhere(question, "handbook.md", {"handbook.md", "lab-rules.md"}) == {"rule"}
+    sections = {h.section for h in pipeline.retrieve(question, k=4)}
+    assert {f"Handbook > Exams > Exam {n}" for n in "123"} <= sections
 
 
 def test_expansion_can_be_switched_off(pipeline):
