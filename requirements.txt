@@ -3,4 +3,8 @@ ollama>=0.4
 pypdf>=4.0
 snowballstemmer>=2.2
 streamlit>=1.38
+# Re-ranking (rag/rerank.py). Chroma already installs these; listed because the code uses them.
+onnxruntime>=1.17
+tokenizers>=0.15
+huggingface_hub>=0.20
 pytest>=8.0
