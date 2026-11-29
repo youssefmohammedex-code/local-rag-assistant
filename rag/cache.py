@@ -74,7 +74,8 @@ class AnswerCache:
         hits_json = json.dumps([dataclasses.asdict(h) for h in hits], ensure_ascii=False)
         self._run(("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?)",
                    (key, answer, hits_json, seconds, time.time())),
-                  ("DELETE FROM answers WHERE key NOT IN (SELECT key FROM answers ORDER BY created DESC LIMIT ?)",
+                  ("DELETE FROM answers WHERE key NOT IN (SELECT key FROM answers ORDER BY created DESC, rowid DESC "
+                   "LIMIT ?)",  # rowid: answers saved within one clock tick keep their order
                    (MAX_ENTRIES,)))
 
     def clear(self) -> None:
