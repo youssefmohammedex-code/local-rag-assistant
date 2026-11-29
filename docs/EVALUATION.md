@@ -701,4 +701,28 @@ It runs after the answer is written, in the CLI, the app and `RAGPipeline.genera
 **On 12 new list questions written for this,** about documents that may lack the list asked for:
 - **Fixed:** "List all the pandas versions and what each one changed" no longer brings in httpcore's changelog.
 - **Unchanged and fine:** 9 of them. One was answered in full: "What changed in each Rich release?" still expands httpcore's changelog as a second list, because the chooser couldn't decide. The answer stays on Rich: it summarizes the Rich guide's sections, which have no release notes, and doesn't borrow any httpcore release.
-- **Still wrong: "List every fsspec release."** The fsspec document has no releases, so the normal search itself returns 5 httpcore changelog passages, and the answer lists httpcore's releases as if they were fsspec's. The rule can't help when the other document is among the normal results. That is now a known limit.
+- **Still wrong: "List every fsspec release."** The fsspec document has no releases, so the normal search itself returns 5 httpcore changelog passages, and the answer lists httpcore's releases as if they were fsspec's. The rule can't help when the other document is among the normal results. *(Fixed by the second rule below.)*
+
+**A second rule for that case** (`LISTS_NAMED_ELSEWHERE_DROPPED`): drop a list whose document never mentions a word of the question that names another found document. A document's name words come from its file name and title. The httpcore guide never says "fsspec", and "fsspec" names `fsspec-plain.pdf`.
+- **The first version was too strict,** and the new questions showed it:
+  - "What are all the rules for exams?" and "List every rule about exams" lost the handbook's list.
+  - The cause: "rules" names `lab-safety-rules.md`, and the handbook never uses the word "rule", though its Examinations section has the exam rules.
+- **So the top result decides:** a list from the document of the first search result is always kept. When the name words and the search disagree, the search is the better evidence. With that:
+  - "List every rule about exams" keeps the handbook list.
+  - "What are all the rules for exams?" still loses it, because the search ranks `lab-safety-rules.md` first.
+- **Measured on every list question,** public and private, at k=10 and k=4:
+  - **No change:** the 14 gen-set and 10 private list questions.
+  - **Changed, all correctly:** the two sample-set benchmark questions drop the other document's list (the handbook question loses lab safety, and the reverse).
+  - **Coverage:** retrieved coverage is unchanged on every set.
+- **The sample list benchmark,** re-run because its retrieval changed:
+  - **Coverage:** still 100%.
+  - **Citations:** 25 of 25 pass, against 14 of 24 in the saved result. That saved result predates the citation-number correction, so most of this gain comes from the correction, not from this rule.
+- **End to end on the questions it changes** (seed 42):
+
+| Question | Before | After |
+|---|---|---|
+| List every fsspec release. | httpcore's releases presented as fsspec's | "no explicit mentions of specific fsspec releases" |
+| List every section of the fsspec document. | Rich's and pandas' sections expanded | fsspec's own 8 parts, 7 of 8 citations pass |
+| What are all the rules for exams? (handbook list dropped) | | The handbook's Examinations rules, 3 of 3 citations pass: the normal results still hold the handbook's passages |
+
+- **The limit that remains:** the rule depends on documents having distinct names. A question that names a project only in passing ("lists like pandas has") would drop a list it should keep, unless that document is the top result.
