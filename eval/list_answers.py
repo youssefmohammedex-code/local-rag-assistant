@@ -62,8 +62,14 @@ def norm(text: str) -> str:
 
 
 def coverage(answer: str, items: list[str]) -> float:
+    """Share of the expected items the answer names. An item's leading number ("3. Grading
+    System") is optional: an answer that drops the numbering still names the section."""
     text = norm(answer)
-    return sum(norm(item) in text for item in items) / len(items) if items else 0.0
+
+    def named(item: str) -> bool:
+        return norm(item) in text or norm(re.sub(r"^\s*\d+[.)]\s+", "", item)) in text
+
+    return sum(named(item) for item in items) / len(items) if items else 0.0
 
 
 def load_questions(files: list[Path], everything: bool) -> list[dict]:

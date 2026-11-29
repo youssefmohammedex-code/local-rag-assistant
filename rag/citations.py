@@ -172,6 +172,27 @@ def move_code_citations(answer: str, n_passages: int) -> str:
     return "\n".join(out)
 
 
+# A link whose target is the prompt's passage tag: [#14136](https://id="12").
+_LEAKED_ID_LINK = re.compile(r'\[([^\]\n]+)\]\(\s*(?:https?://)?id="?(\d+)"?\s*\)')
+
+
+def fix_leaked_id_links(answer: str, n_passages: int) -> str:
+    """Rewriting changelog entries, qwen2.5:7b replaced their GitHub links with the passage's id
+    tag: "[#14136](https://id="12")". That is never a real URL, so the link becomes its text and
+    the citation it meant ("#14136 [12]"), once per sentence."""
+    def fix(match: re.Match) -> str:
+        n = int(match.group(2))
+        return f"{match.group(1)} [{n}]" if 1 <= n <= n_passages else match.group(1)
+
+    answer = _LEAKED_ID_LINK.sub(fix, answer)
+    return re.sub(r"(\[\d+\])([.,;]?)[ \t]*\1", r"\1\2", answer)  # "#14136 [12]. [12]" -> "#14136 [12]."
+
+
+def tidy_citations(answer: str, n_passages: int) -> str:
+    """Every clean-up of a finished answer's citations."""
+    return move_code_citations(fix_leaked_id_links(answer, n_passages), n_passages)
+
+
 def overlap(claim_words: set[str], passage_words: set[str]) -> float:
     """Share of the claim's words in the passage; below the support threshold if any number or
     code in the claim is missing from the passage."""

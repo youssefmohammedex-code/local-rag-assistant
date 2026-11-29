@@ -9,7 +9,8 @@ from rag.filler import filler_headings, is_filler, sections, splice
 def test_filler_bodies():
     for body in ["- No specific versions mentioned [1].", "- Not relevant to the question [3]",
                  "- No specific release notes provided [1.2.4]", "- [38]", "", "- No relevant information provided",
-                 "- [Not applicable for this version]"]:
+                 "- [Not applicable for this version]", "- No specific 2.14 release mentioned [12].",
+                 "- No v0.10.0 changes are listed [3]"]:
         assert is_filler(body), body
     for body in ["- Fix SOCKS support for http URLs (#492) [12].", "- Python 3.8+ is required [10].",
                  "- Adds X. " + "More real content here. " * 10 + "Details are not mentioned elsewhere."]:
@@ -115,6 +116,14 @@ def test_duplicate_headings():
     answer = f"### v2.14.4\n{copied}\n### v2.14.3\n{copied}\n### v2.14.0\n- [5] Supports Python 3.14.\n"
     assert duplicate_headings(answer) == ["v2.14.4", "v2.14.3"]
     assert duplicate_headings("### a\n- One [1].\n\n### b\n- Two [2].\n") == []
+    # One sentence repeated under several releases, each with its own citation, is still a copy.
+    repeated = ("### v2.14.3\n- Same text here [12].\n\n### v2.14.2\n- Same text here [13].\n\n"
+                "### v2.14.1\n- Same text here [14].\n\n### v2.14.0\n- Own text [15].\n")
+    assert duplicate_headings(repeated) == ["v2.14.3", "v2.14.2", "v2.14.1"]
+    # Two items can truly share a sentence: orjson's two deprecated options.
+    pair = ("### OPT_SERIALIZE_DATACLASS\n- This is deprecated and has no effect in version 3. [17]\n\n"
+            "### OPT_SERIALIZE_UUID\n- This is deprecated and has no effect in version 3. [19]\n")
+    assert duplicate_headings(pair) == []
 
 
 def test_repair_rewrites_sections_copied_under_other_items(pipeline):

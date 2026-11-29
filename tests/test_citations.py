@@ -51,6 +51,16 @@ def test_a_citation_line_after_a_block_moves_up_and_real_code_is_untouched():
         assert move_code_citations(code, 10) == code
 
 
+def test_links_to_the_passage_tag_become_citations():
+    from rag.citations import fix_leaked_id_links
+    answer = ('* Build wheels for GraalPy by [@msimacek](https://github.com/msimacek) in '
+              '[#14136](https://id="12"). [12]\n* Add a schema in [#13873](https://id="16").\n'
+              '* Not a passage: [#1](https://id="99").\n* Real link: [docs](https://example.com/id=3).')
+    assert fix_leaked_id_links(answer, 20) == (
+        '* Build wheels for GraalPy by [@msimacek](https://github.com/msimacek) in #14136 [12].\n'
+        '* Add a schema in #13873 [16].\n* Not a passage: #1.\n* Real link: [docs](https://example.com/id=3).')
+
+
 def test_supported_miscited_and_unsupported():
     assert _status("The package depends on h11 and certifi [1].") == [("supported", None)]
     assert _status("Optional extras add HTTP/2 and SOCKS support [1].") == [("miscited", 2)]

@@ -13,7 +13,8 @@ from __future__ import annotations
 import re
 
 FILLER = re.compile(
-    r"not relevant|no relevant|\bno (?:specific |further |additional )?\w+(?: \w+)? (?:are |is )?"
+    # Words may be codes the model copied from the question: "No specific 2.14 release mentioned".
+    r"not relevant|no relevant|\bno (?:specific |further |additional )?[\w.-]+(?: [\w.-]+)? (?:are |is )?"
     r"(?:listed|mentioned|provided|given|specified)|no (?:specific )?(?:information|details|changes)"
     r"|not (?:mentioned|provided|listed|specified|applicable)|nothing (?:is )?(?:listed|mentioned)"
     r"|^\s*[-*]\s*\[[^\]\d][^\]]*\]\s*$",  # a placeholder bullet: "- [Not applicable for this version]"
@@ -22,6 +23,7 @@ FILLER = re.compile(
 MAX_FILLER_CHARS = 160  # a section this short that says "nothing here" is filler, not content
 
 _HEADING = re.compile(r"^#{2,4} +(.+?) *$", re.MULTILINE)
+_CITATIONS = re.compile(r"\s*\[\d+(?:\s*,\s*\d+)*\]")
 
 
 def sections(answer: str) -> list[tuple[str, int, int]]:
@@ -43,15 +45,22 @@ def filler_headings(answer: str) -> list[str]:
 
 
 def duplicate_headings(answer: str) -> list[str]:
-    """Sections whose body is word for word another section's body. Different list items don't
-    share every sentence and citation, so at most one of them is right: qwen copied v2.14.0's three
-    bullets, citation and all, under 13 other pydantic releases that had passages of their own."""
-    seen: dict[str, list[str]] = {}
+    """Sections whose body is word for word another section's body, citations aside. Different
+    list items don't share every sentence, so at most one of them is right: qwen copied v2.14.0's
+    three bullets, citation and all, under 13 other pydantic releases that had passages of their
+    own. Another repeated one sentence under 7 releases, each with a different citation: bodies that
+    differ only in citations count as copies when 3+ sections share them. Two can both be right
+    (orjson's OPT_SERIALIZE_DATACLASS and OPT_SERIALIZE_UUID are both "deprecated, no effect")."""
+    exact: dict[str, list[str]] = {}
+    uncited: dict[str, list[str]] = {}
     for heading, start, end in sections(answer):
         body = " ".join(answer[start:end].split())
         if body:
-            seen.setdefault(body, []).append(heading)
-    return [h for headings in seen.values() if len(headings) > 1 for h in headings]
+            exact.setdefault(body, []).append(heading)
+            uncited.setdefault(" ".join(re.sub(_CITATIONS, "", body).split()), []).append(heading)
+    copies = {h for hs in exact.values() if len(hs) > 1 for h in hs} | \
+        {h for hs in uncited.values() if len(hs) > 2 for h in hs}
+    return [h for h, _, _ in sections(answer) if h in copies]
 
 
 def insert_sections(answer: str, new: list[tuple[str, str]], order: list[str], same, before: str | None = None) -> str:
