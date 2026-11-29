@@ -126,6 +126,24 @@ def test_top2_expands_both_best_lists_without_duplicates(pipeline):
     assert len({h.id for h in hits}) == len(hits)
 
 
+PANDAS = ("# Pandas\n\n## Install\nInstall pandas with pip: pip install pandas.\n\n"
+          "## Releases\nThe list of changes to pandas between each pandas release is on GitHub.\n")
+
+
+def test_lists_come_only_from_documents_the_search_found(pipeline, monkeypatch):
+    # "Where can I find the list of changes between pandas releases?" expanded httpcore's changelog:
+    # the normal results were all pandas, but "list" made it a list question.
+    from rag import pipeline as pl
+    _setup(pipeline, list_char_budget=50_000)
+    (pipeline.settings.docs_dir / "pandas.md").write_text(PANDAS, encoding="utf-8")
+    pipeline.ingest()
+    question = "Where is the list of changes between pandas releases?"
+    assert {h.source for h in pipeline.store.search(question, 2, "hybrid")} == {"pandas.md"}
+    assert {h.source for h in pipeline.retrieve(question, k=2)} == {"pandas.md"}
+    monkeypatch.setattr(pl, "LISTS_FROM_FOUND_DOCUMENTS", False)  # before: the guide's modules came along
+    assert "guide.md" in {h.source for h in pipeline.retrieve(question, k=2)}
+
+
 def test_expansion_can_be_switched_off(pipeline):
     _setup(pipeline, expand_lists=False)
     assert len(pipeline.retrieve("Describe every module", k=4)) == 4

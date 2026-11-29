@@ -106,6 +106,11 @@ LIST_STRATEGY = "top2"  # "top1" | "top2" | "nested-both" | "ancestor"
 # 3, 4 and 5 gave identical results on 41 list questions. None disables it.
 SPREAD_MIN: int | None = 4
 
+# Expand only lists from documents the normal search found (the top k). "Where can I find the list of
+# changes between pandas releases?" found only the pandas guide, but the word "list" and the 11th-20th
+# candidates brought in httpcore's changelog, and the answer listed httpcore releases for pandas.
+LISTS_FROM_FOUND_DOCUMENTS = True
+
 
 def hits_per_child(node: tuple, hits: list[Hit]) -> int:
     """How many of a section's sub-sections the hits fall in: a list question about that section
@@ -476,7 +481,9 @@ class RAGPipeline:
         the best few normal hits, then add the first passage of *every* sub-section, trimming
         each one so the whole list fits the context budget."""
         candidates = self.store.search(question, max(k, LIST_CANDIDATES), mode, rerank)
-        picked = self.pick_lists(question, candidates)
+        found = {h.source for h in candidates[:k]}
+        picked = self.pick_lists(question, [h for h in candidates if h.source in found]
+                                 if LISTS_FROM_FOUND_DOCUMENTS else candidates)
         if not picked:
             return candidates[:k]
         if len(self._list_plans) > 100:
