@@ -24,6 +24,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [How-to answers with code left most sentences uncited](#how-to-answers-with-code-left-most-sentences-uncited)
   - [Cross-encoder re-ranking](#cross-encoder-re-ranking)
   - [Incremental re-indexing and the answer cache](#incremental-re-indexing-and-the-answer-cache)
+  - [Correcting wrong passage numbers](#correcting-wrong-passage-numbers)
 
 ## Retrieval evaluation harness
 
@@ -641,3 +642,42 @@ Measured on a copy of the 9 third-party documents (Ollama `nomic-embed-text`, la
 **Limits:**
 - **Only exact repeats are served:** a reworded question is answered again.
 - **The app's default temperature is 0.1,** so a fresh answer can differ a little from the saved one. Regenerate gives a new sample.
+
+### Correcting wrong passage numbers
+
+**Before:** the citation checker flagged a sentence as *miscited* when another passage said it, but the answer kept the wrong number. In the re-ranking run, wrong numbers were 20 of the 22 failed citations.
+
+**The 30 miscited sentences in the saved answers (20 dev, 10 held out), sorted by hand:**
+- **The section's position used as the passage id:** the handbook answer cited section "5. Attendance" as [5] and "6. Examinations" as [6].
+- **Swapped ids:** two neighbouring orjson FAQ answers cite each other's passage.
+- **One passage cited for a whole section:** Typer, Rich's "Textual" section, pydantic releases.
+- **Off by one release:** charset-normalizer facts written under the wrong release. Here the number is right for the fact, and the *fact* is in the wrong place, so a new number would hide the error.
+- **Partial matches:** the sentence adds words no passage has.
+
+**The rule** (`check_citations` sets `fix`, `correct_citations` applies it) replaces a miscited number only when the choice is unique:
+- **Under a heading:** exactly one retrieved passage from that heading's section contains every content word of the sentence (a score of 1.0). The heading's ordinal and link markup are ignored, so "### 5. Attendance" matches "Handbook > 5. Attendance".
+- **Without a heading:** exactly one retrieved passage supports the sentence at all, and it does so completely.
+- **Otherwise the flag stays:** a fact under the wrong heading, two equally good passages, or a partial match.
+- **The new number replaces all of the sentence's citations,** since the sentence came from that one passage.
+
+It runs after the answer is written, in the CLI, the app and `RAGPipeline.generate`. The app shows "N citation numbers corrected", with each change on hover. The CLI lists them. Saved answers from before the fix aren't served again (`CACHE_VERSION` 2).
+
+**Replayed on the 30:** it corrects 20, and all 20 are right by hand: the 10 handbook sentences, both orjson swaps, 3 Typer steps, Tidelift, the Textual sentence and 3 pydantic sentences. It keeps the other 10, which is right for each: the off-by-one releases, the pydantic v2.11.7 copies, the partial matches, "CLI" written under Installation, and one sentence two passages support equally.
+
+**These 30 were looked at while writing the rule,** so a fresh test was run: **32 new answers** (17 PDF questions, 12 handbook questions, 3 new list questions; seed 42) that no part of the rule had seen.
+
+| Fresh answers | Before | After |
+|---|---|---|
+| Cited sentences that pass the check | 112 of 145 (77%) | **134 of 145 (92%)** |
+| Miscited | 30 | 8 |
+| Numbers corrected, right by hand | | **22 of 22** |
+
+- **Where the 22 are:**
+  - **19 in one PDF answer** that listed nine httpcore releases and cited them in reverse order: [9] for 0.16.3, [8] for 0.16.2, down to [1].
+  - **3 in the Typer example-upgrade answer,** which cited a later step for the first one.
+- **The 8 kept are all partial matches,** where the best passage scores below 1.0:
+  - **No heading:** 5 sentences (0.80–0.93). One of them has 3 passages that each support it in part.
+  - **Under a heading:** 3. One is a PDF typo the model corrected: the passage says "us UNIX domain sockets", the answer "use". The other two are a reworded httpcore change and a Typer sentence that adds details.
+- **What it doesn't fix:** the PDF answer with 19 corrections answered "Where can I find the list of changes between pandas releases?" with httpcore's changelog. Its numbers are right now, but the answer is about the wrong project. That's a relevance failure, not a citation one.
+
+**Results:** `tests/test_citations.py` has the cases (corrected, misplaced, two candidates, partial, no heading).

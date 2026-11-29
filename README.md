@@ -21,12 +21,13 @@ Every design decision is backed by a measurement, usually on question sets writt
   - **Answer outline:** the answer is written against an outline, so the model can't silently skip items.
 - **Answers you can check:**
   - **Citation checker:** every cited sentence is matched against the passage it cites. Wrong passage ids, invented sentences and facts moved between sections are flagged in the UI.
+  - **Citation correction:** a wrong passage number is replaced when exactly one passage of that section contains the whole sentence. On 32 fresh answers, cited sentences that pass the check went from 77% to 92%, and all 22 corrections were right.
   - **Filler repair:** sections the model leaves empty ("No specific versions mentioned"), skips or copies from another item are regenerated from their own passages.
   - **Very long lists:** items that don't fit in the context are named in a closing note, so the answer doesn't look complete when it isn't.
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 188 tests, and they run on GitHub Actions without Ollama.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 191 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
@@ -40,6 +41,7 @@ Every design decision is backed by a measurement, usually on question sets writt
 | List answers, reproducible benchmark (12 public questions, 7 held out) | **12 of 12 at 100%** coverage (one was at 67% until a chooser fix) |
 | End-to-end answers on documents never tuned on (13 answerable, 3 unanswerable) | 11 correct with citations, **0 made up**, 3 of 3 refused |
 | Citation checker on answers not used to build it | **22 of 24** flags are real errors |
+| Correcting wrong passage numbers, 32 fresh answers | cited sentences passing the check 77% → **92%**; 22 of 22 corrections right |
 | Filler repair on 3 answers never used to build it | **102 of 102** empty sections filled, all citations checked |
 | Updating the index after editing 1 of 9 files (777 passages) | full rebuild 248 s → **26 s**; result identical to a full rebuild |
 | Asking a question again | 116 s → **under 4 s** (saved answer) |
@@ -54,7 +56,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **The list chooser sometimes can't decide:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. On whole-changelog questions it stays undecided on 5 of 12 phrasings, all nested lists (the changelog and one release's sub-list). Then the closing note and the repair of skipped sections don't run.
 - **How-to answers with code cite less:** on held-out how-to questions, 37% of sentences carry a citation (up from 15%), against about 60% for factual questions. Citations the model writes inside code are moved out so copied code still runs.
 - **Re-ranking can also push a right passage down:** on the 30 questions it was chosen on, it moved 5 answers up to rank 1 and 2 down. One of them fell out of the top 10.
-- **Wrong passage numbers are the most common citation error:** for example, an answer cites a section's own number ("5. Attendance" → [5]) as its passage id. The checker finds the right passage and shows it, but doesn't rewrite the answer.
+- **Wrong passage numbers are corrected only when the choice is unique:** one passage of the sentence's section (or, without a heading, the only matching passage) must contain the whole sentence. Near misses keep their flag, and a fact written under the wrong heading is flagged, not renumbered.
 - **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass.
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
@@ -205,7 +207,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 188 tests, no Ollama or re-ranking model needed (fakes stand in for them)
+pytest          # 191 tests, no Ollama or re-ranking model needed (fakes stand in for them)
 ```
 
 GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plus `ruff`, on every push.
