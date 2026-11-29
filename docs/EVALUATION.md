@@ -25,6 +25,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Cross-encoder re-ranking](#cross-encoder-re-ranking)
   - [Incremental re-indexing and the answer cache](#incremental-re-indexing-and-the-answer-cache)
   - [Correcting wrong passage numbers](#correcting-wrong-passage-numbers)
+  - [Lists from a document the question isn't about](#lists-from-a-document-the-question-isnt-about)
 
 ## Retrieval evaluation harness
 
@@ -681,3 +682,23 @@ It runs after the answer is written, in the CLI, the app and `RAGPipeline.genera
 - **What it doesn't fix:** the PDF answer with 19 corrections answered "Where can I find the list of changes between pandas releases?" with httpcore's changelog. Its numbers are right now, but the answer is about the wrong project. That's a relevance failure, not a citation one.
 
 **Results:** `tests/test_citations.py` has the cases (corrected, misplaced, two candidates, partial, no heading).
+
+### Lists from a document the question isn't about
+
+**Found by the fresh run above:** "Where can I find the list of changes between pandas releases?" was answered with httpcore's changelog, nine releases with citations.
+- **The cause:** the word "list" made it a list question.
+  - **The normal top 10 were all from the pandas guide,** and they contain the answer: the changes are listed on GitHub.
+  - **List selection looks at the top 20,** and that pool included httpcore passages. httpcore's changelog was the most list-like section, so it was expanded and dominated the context.
+
+**The rule:** a list is expanded only from a document the normal search found, its top k (`LISTS_FROM_FOUND_DOCUMENTS`).
+
+**Checked before keeping it:**
+- **Replayed on every list question,** public and private, at k=10 and k=4: the pandas question is the only one at k=10 whose picked list came from a document outside the top k.
+- **Retrieved list coverage is unchanged on all 4 sets,** private included, at both k. At k=4 the context shrinks on two sets: the handbook questions no longer bring in the lab-safety document's list, and the reverse.
+- **The list benchmark's answers can't change:** at k=10 its retrieved passages are identical with and without the rule, and answers are seeded.
+- **The pandas question now** gets a one-line answer that the changes are on GitHub, from the right passage. The citation number is wrong, and the correction above leaves it, because 8 pandas passages partly match the sentence. The checker still names the right passage.
+
+**On 12 new list questions written for this,** about documents that may lack the list asked for:
+- **Fixed:** "List all the pandas versions and what each one changed" no longer brings in httpcore's changelog.
+- **Unchanged and fine:** 9 of them.
+- **Still wrong: "List every fsspec release."** The fsspec document has no releases, so the normal search itself returns 5 httpcore changelog passages, and the answer lists httpcore's releases as if they were fsspec's. The rule can't help when the other document is among the normal results. That is now a known limit.
