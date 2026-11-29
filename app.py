@@ -194,6 +194,10 @@ with st.sidebar:
                                 help="Hybrid combines meaning-based search with keyword search, so exact "
                                      "IDs and names (e.g. D13, BR-05) are found too.")
         retrieval = "hybrid" if search_label == "Hybrid" else "vector"
+        rerank = st.toggle("Re-rank results", value=bool(defaults.rerank) and defaults.rerank != "off",
+                           help="A small cross-encoder reads the question and each of the top 20 passages "
+                                "together and re-orders them. About a second per question; the model "
+                                "(~91 MB) is downloaded the first time.")
 
     pipeline = get_pipeline(model)
     indexed = set(pipeline.store.sources())
@@ -290,7 +294,7 @@ if question:
             try:
                 start = time.perf_counter()
                 with st.spinner("Searching your documents…"):
-                    hits = pipeline.retrieve(question, top_k, retrieval)
+                    hits = pipeline.retrieve(question, top_k, retrieval, rerank)
                 placeholder, text, last_paint = st.empty(), "", 0.0
                 placeholder.markdown('<span class="meta">Thinking…</span>', unsafe_allow_html=True)
                 for token in pipeline.stream(question, hits, mode=mode):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import warnings
 from dataclasses import dataclass, replace
 
 import chromadb
@@ -13,6 +14,7 @@ import ollama
 from rag.bm25 import BM25, identifiers, reciprocal_rank_fusion
 from rag.chunking import Chunk
 from rag.config import Settings
+from rag.rerank import CrossEncoder, RerankUnavailable
 
 SEARCH_MODES = ("hybrid", "vector")
 CANDIDATE_POOL = 50  # candidates taken from each ranking before fusion
@@ -46,6 +48,8 @@ class VectorStore:
         self._bm25: tuple[list[str], BM25] | None = None
         self._heading_ids: dict[str, set[str]] = {}
         self._bm25_key: tuple | None = None
+        # (query, texts) -> relevance scores, or None to keep the fused ranking. Replaceable in tests.
+        self.reranker = CrossEncoder(settings.rerank) if settings.rerank not in ("", "off") else None
 
     def _get_collection(self):
         return self._client.get_or_create_collection(self.name, metadata={"hnsw:space": "cosine"})
@@ -119,21 +123,25 @@ class VectorStore:
             self._bm25_key = key
         return self._bm25
 
-    def search(self, query: str, k: int, mode: str = "hybrid") -> list[Hit]:
+    def search(self, query: str, k: int, mode: str = "hybrid", rerank: bool = True) -> list[Hit]:
         """Top-k chunks. "vector" ranks by embedding similarity only; "hybrid" fuses that ranking
-        with BM25 keyword ranking (Reciprocal Rank Fusion). Hit.score is always cosine similarity."""
+        with BM25 keyword ranking (Reciprocal Rank Fusion). Then, if a reranker is set and `rerank`,
+        a cross-encoder re-orders the first results. Hit.score is always cosine similarity."""
+        reranker = self.reranker if rerank else None
         if mode not in SEARCH_MODES:
             raise ValueError(f"search mode must be one of {SEARCH_MODES}")
         n = self.count()
         if n == 0:
             return []
         query_vector = self.embed([query], kind="query")[0]
+        rerank_pool = max(self.settings.rerank_pool, k) if reranker else 0
         # Fixed candidate pool so the ranking doesn't depend on k: top-4 is always a prefix of top-10.
-        pool = min(n, k if mode == "vector" else max(CANDIDATE_POOL, k))
+        pool = min(n, max(k, rerank_pool) if mode == "vector" else max(CANDIDATE_POOL, k, rerank_pool))
         vector_ids = self._collection.query(query_embeddings=[query_vector], n_results=pool, include=[])["ids"][0]
 
+        pinned: list[str] = []
         if mode == "vector":
-            ids, keyword_ids = vector_ids[:k], []
+            ranked, keyword_ids = vector_ids, []
         else:
             all_ids, bm25 = self._keyword_index()
             keyword_ids = [all_ids[i] for i in bm25.top(query, pool)]
@@ -145,11 +153,32 @@ class VectorStore:
             # goes first. Fusion alone favours passages that appear in both rankings, so many
             # near-misses (0.10.1, 0.10.2, ...) outranked the exact match.
             pinned = [cid for cid in keyword_ids if query_ids & self._heading_ids.get(cid, set())]
-            ids = (pinned + [cid for cid in fused if cid not in pinned])[:k]
+            ranked = pinned + [cid for cid in fused if cid not in pinned]
+        if reranker:
+            ranked = self._rerank(query, ranked[:rerank_pool], pinned)
+        ids = ranked[:k]
 
         via = {i: "both" if i in vector_ids and i in keyword_ids else ("keyword" if i in keyword_ids else "meaning")
                for i in ids}
         return self._hits(ids, query_vector, via)
+
+    def _rerank(self, query: str, ids: list[str], pinned: list[str]) -> list[str]:
+        """Re-order the first candidates by the cross-encoder. Sections whose heading carries the
+        exact code asked about stay first: that match is certain, a model score is not."""
+        rest = [cid for cid in ids if cid not in pinned]
+        texts = dict(zip(*self._documents(rest), strict=True))
+        try:
+            scores = self.reranker.score(query, [texts[cid] for cid in rest])
+        except RerankUnavailable as exc:  # e.g. offline before the model was ever downloaded
+            warnings.warn(f"Re-ranking is off for this session: {exc}", stacklevel=2)
+            self.reranker = None
+            return ids
+        order = sorted(range(len(rest)), key=lambda i: -scores[i])  # stable: ties keep the fused order
+        return [cid for cid in ids if cid in pinned] + [rest[i] for i in order]
+
+    def _documents(self, ids: list[str]) -> tuple[list[str], list[str]]:
+        got = self._collection.get(ids=ids, include=["documents"]) if ids else {"ids": [], "documents": []}
+        return got["ids"], got["documents"]
 
     def _hits(self, ids: list[str], query_vector: list[float], via: dict[str, str]) -> list[Hit]:
         """Build Hits in the given order, scoring each by cosine similarity to the query."""

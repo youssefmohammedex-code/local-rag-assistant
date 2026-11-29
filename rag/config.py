@@ -31,6 +31,11 @@ class Settings:
     top_k: int | None = field(default_factory=lambda: _env_int("RAG_TOP_K", None))
     # "hybrid" (embeddings + BM25 keyword search) or "vector" (embeddings only).
     retrieval: str = field(default_factory=lambda: os.getenv("RAG_RETRIEVAL", "hybrid"))
+    # Cross-encoder that re-orders the first `rerank_pool` search results: "minilm", "bge" or "off".
+    # Chosen on one question set, then checked on held-out ones (docs/EVALUATION.md). The model
+    # (~91 MB) is downloaded on first use; if that fails, search keeps its own ranking.
+    rerank: str = field(default_factory=lambda: os.getenv("RAG_RERANK", "minilm"))
+    rerank_pool: int = field(default_factory=lambda: _env_int("RAG_RERANK_POOL", 20))
     # List questions ("describe every module") get one extra passage per sub-section on top of the
     # normal top-k, within a total budget (~20k characters, about 5k tokens) that leaves room in
     # num_ctx for a long answer.

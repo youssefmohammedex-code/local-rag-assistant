@@ -362,11 +362,12 @@ class RAGPipeline:
     def default_k(self, mode: str | None = None) -> int:
         return self.settings.top_k or MODES[mode or self.settings.answer_mode].k
 
-    def retrieve(self, question: str, k: int | None = None, mode: str | None = None) -> list[Hit]:
+    def retrieve(self, question: str, k: int | None = None, mode: str | None = None,
+                 rerank: bool = True) -> list[Hit]:
         k, mode = k or self.default_k(), mode or self.settings.retrieval
         if not (self.settings.expand_lists and is_list_question(question)):
-            return self.store.search(question, k, mode)
-        return self._retrieve_list(question, k, mode)
+            return self.store.search(question, k, mode, rerank)
+        return self._retrieve_list(question, k, mode, rerank)
 
     def rank_lists(self, question: str, candidates: list[Hit]) -> list[tuple[str, str, list]]:
         """Possible sections to enumerate, best first. Each is summarized as "heading path:
@@ -405,12 +406,12 @@ class RAGPipeline:
                     return [other]
         return ranked[:1]
 
-    def _retrieve_list(self, question: str, k: int, mode: str) -> list[Hit]:
+    def _retrieve_list(self, question: str, k: int, mode: str, rerank: bool = True) -> list[Hit]:
         """List questions ("describe every module") need one passage per item, not the k most
         similar passages (which cluster on a few items). Pick the section being enumerated, keep
         the best few normal hits, then add the first passage of *every* sub-section, trimming
         each one so the whole list fits the context budget."""
-        candidates = self.store.search(question, max(k, LIST_CANDIDATES), mode)
+        candidates = self.store.search(question, max(k, LIST_CANDIDATES), mode, rerank)
         picked = self.pick_lists(question, candidates)
         if not picked:
             return candidates[:k]

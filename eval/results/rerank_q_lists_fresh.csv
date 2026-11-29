@@ -1,0 +1,3 @@
+llm,retrieval,rerank,pool,expand,chunk_size,overlap,chunks,retrieval_ms,context_chars,coverage,per_question
+qwen2.5:7b,hybrid,off,20,on,1000,150,777,2581.281599899133,16261.666666666666,1.0,100% 100% 100%
+qwen2.5:7b,hybrid,minilm,20,on,1000,150,777,4054.612533344577,16501.333333333332,0.8333333333333334,100% 100% 50%

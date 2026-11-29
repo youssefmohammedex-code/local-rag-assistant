@@ -77,6 +77,7 @@ def fake_embed(texts: list[str], kind: str = "document") -> list[list[float]]:
 def pipeline(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()
-    p = RAGPipeline(dataclasses.replace(Settings(), docs_dir=docs, db_dir=tmp_path / "db"))
+    # rerank off: a RAG_RERANK set on this machine must not make tests load a model.
+    p = RAGPipeline(dataclasses.replace(Settings(), docs_dir=docs, db_dir=tmp_path / "db", rerank=""))
     p.store.embed = fake_embed
     return p

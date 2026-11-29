@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import csv
 import dataclasses
+import itertools
 import json
 import statistics
 import time
@@ -118,6 +119,7 @@ def evaluate_config(settings: Settings, questions: list[dict], k: int, use_judge
     row = {
         "llm": settings.llm_model,
         "retrieval": settings.retrieval,
+        "rerank": settings.rerank or "off",
         "expand": "on" if settings.expand_lists else "off",
         "chunk_size": settings.chunk_size,
         "overlap": settings.chunk_overlap,
@@ -179,22 +181,34 @@ def main() -> None:
                         help="compare retrieval methods (default: the configured one)")
     parser.add_argument("--expand", nargs="+", default=None, choices=["on", "off"],
                         help="compare list-question expansion on/off (default: the configured one)")
+    parser.add_argument("--rerank", nargs="+", default=None, choices=["off", "minilm", "bge"],
+                        help="compare cross-encoder re-rankers (default: the configured one)")
+    parser.add_argument("--rerank-pool", type=int, nargs="+", default=None,
+                        help="compare how many search results the re-ranker re-orders")
+    parser.add_argument("--docs", type=Path, help="documents folder (default: RAG_DOCS_DIR / data/docs)")
+    parser.add_argument("--db", type=Path, help="index folder (default: RAG_DB_DIR / data/chroma)")
     args = parser.parse_args()
 
     questions = load_questions(args.questions)
     base = Settings()
+    if args.docs:
+        base = dataclasses.replace(base, docs_dir=args.docs)
+    if args.db:
+        base = dataclasses.replace(base, db_dir=args.db)
     rows = []
-    for model in args.models or [base.llm_model]:
-        for size in args.sizes:
-            for retrieval in args.retrieval or [base.retrieval]:
-                for expand in args.expand or ["on" if base.expand_lists else "off"]:
-                    settings = dataclasses.replace(base, llm_model=model, chunk_size=size, retrieval=retrieval,
-                                                   expand_lists=expand == "on",
-                                                   chunk_overlap=int(size * args.overlap_ratio))
-                    print(f"Evaluating llm={model} chunk_size={size} retrieval={retrieval} expand={expand} ...",
-                          flush=True)
-                    rows.append(evaluate_config(settings, questions, args.k, args.judge, args.reingest,
-                                                args.judge_model, args.mode))
+    variants = itertools.product(args.models or [base.llm_model], args.sizes, args.retrieval or [base.retrieval],
+                                 args.expand or ["on" if base.expand_lists else "off"],
+                                 args.rerank or [base.rerank or "off"], args.rerank_pool or [base.rerank_pool])
+    for model, size, retrieval, expand, rerank, pool in variants:
+        settings = dataclasses.replace(base, llm_model=model, chunk_size=size, retrieval=retrieval,
+                                       expand_lists=expand == "on", chunk_overlap=int(size * args.overlap_ratio),
+                                       rerank="" if rerank == "off" else rerank, rerank_pool=pool)
+        print(f"Evaluating llm={model} chunk_size={size} retrieval={retrieval} expand={expand} "
+              f"rerank={rerank} pool={pool} ...", flush=True)
+        row = evaluate_config(settings, questions, args.k, args.judge, args.reingest, args.judge_model, args.mode)
+        if args.rerank_pool:
+            row = {**dict(list(row.items())[:3]), "pool": pool, **dict(list(row.items())[3:])}
+        rows.append(row)
 
     judge_desc = f"on ({args.judge_model or 'self-graded'})" if args.judge else "off"
     meta = (f"Questions: {len(questions)} · embed: `{base.embed_model}` · k={args.k} · "
