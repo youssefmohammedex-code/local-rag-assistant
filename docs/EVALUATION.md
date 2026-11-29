@@ -700,5 +700,5 @@ It runs after the answer is written, in the CLI, the app and `RAGPipeline.genera
 
 **On 12 new list questions written for this,** about documents that may lack the list asked for:
 - **Fixed:** "List all the pandas versions and what each one changed" no longer brings in httpcore's changelog.
-- **Unchanged and fine:** 9 of them.
+- **Unchanged and fine:** 9 of them. One was answered in full: "What changed in each Rich release?" still expands httpcore's changelog as a second list, because the chooser couldn't decide. The answer stays on Rich: it summarizes the Rich guide's sections, which have no release notes, and doesn't borrow any httpcore release.
 - **Still wrong: "List every fsspec release."** The fsspec document has no releases, so the normal search itself returns 5 httpcore changelog passages, and the answer lists httpcore's releases as if they were fsspec's. The rule can't help when the other document is among the normal results. That is now a known limit.
