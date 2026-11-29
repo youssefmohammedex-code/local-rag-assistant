@@ -54,6 +54,9 @@ class CitationCheck:
     score: float  # best overlap among the cited passages
     best: int | None  # the passage that supports it best, when that is not a cited one
     best_score: float
+    supporting: int = 0  # how many passages support it (score >= SUPPORTED)
+    fix: int | None = None  # for a miscited claim: the passage id that is certainly right (see check_citations)
+    index: int = -1  # position among the answer's cited sentences
 
 
 def _stem(word: str) -> str:
@@ -78,31 +81,52 @@ def _is_code(word: str) -> bool:
     return len(word) == 1 or any(c.isdigit() for c in word)
 
 
+@dataclass
+class _Claim:
+    text: str
+    ids: list[int]
+    heading: str | None
+    line: int  # index in answer.split("\n")
+    spans: list[tuple[int, int]]  # where its citations are written in that line
+
+
+def _claims(answer: str) -> list[_Claim]:
+    found: list[_Claim] = []
+    heading = None
+    for number, line in enumerate(answer.split("\n")):
+        if match := re.match(r"^\s*#{1,6}\s+(.+)$", line):
+            heading = _CITATION.sub("", match.group(1)).strip(" *")
+            continue
+        offset = m.end() if (m := re.match(r"^\s*(?:[-*+]|\d+[.)])\s+", line)) else 0  # bullet or list number
+        body = line[offset:]
+        lead = re.match(r"^((?:\[\d+(?:\s*,\s*\d+)*\]\s*)+)(.*)$", body)
+        if lead and lead.group(2).strip() and not _CITATION.search(lead.group(2)):  # "- [22] Text": cited first
+            text = re.split(r"(?<=[.!?])\s+(?=[A-Z`*])", lead.group(2).strip())[-1]
+            found.append(_Claim(text.strip(), [int(n) for n in re.findall(r"\d+", lead.group(1))],
+                                heading, number, [(offset + lead.start(1), offset + len(lead.group(1).rstrip()))]))
+            continue
+        start = 0
+        for match in _CITATION.finditer(body):
+            text = body[start:match.start()]
+            text = re.split(r"(?<=[.!?])\s+(?=[A-Z`*])", text.strip())[-1] if text.strip() else ""
+            ids = [int(n) for n in re.findall(r"\d+", match.group(1))]
+            span = (offset + match.start(), offset + match.end())
+            if text.strip(" .,;:*") and ids:
+                found.append(_Claim(text.strip(), ids, heading, number, [span]))
+            elif ids and found and found[-1].line == number and not text.strip(" .,;:*"):
+                found[-1].ids += ids  # "[1][3]" or "[1] [3]"
+                found[-1].spans.append(span)
+            elif ids and found and not text.strip(" .,;:*"):
+                found[-1].ids += ids  # a citation alone at the start of the next line
+            start = match.end()
+    return found
+
+
 def claims(answer: str) -> list[tuple[str, list[int], str | None]]:
     """Cited sentences of an answer: (sentence without citations, cited ids, the markdown heading it
     is under or None). A citation covers the text since the previous citation or sentence end; text
     with no citation is not a claim."""
-    found = []
-    heading = None
-    for line in answer.splitlines():
-        if match := re.match(r"^\s*#{1,6}\s+(.+)$", line):
-            heading = _CITATION.sub("", match.group(1)).strip(" *")
-            continue
-        line = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", line)  # bullet or list number
-        lead = re.match(r"^((?:\[\d+(?:\s*,\s*\d+)*\]\s*)+)(.*)$", line)
-        if lead and lead.group(2).strip() and not _CITATION.search(lead.group(2)):
-            line = f"{lead.group(2).strip()} {lead.group(1).strip()}"  # "- [22] Text": cited first
-        start = 0
-        for match in _CITATION.finditer(line):
-            text = line[start:match.start()]
-            text = re.split(r"(?<=[.!?])\s+(?=[A-Z`*])", text.strip())[-1] if text.strip() else ""
-            ids = [int(n) for n in re.findall(r"\d+", match.group(1))]
-            if text.strip(" .,;:*") and ids:
-                found.append((text.strip(), ids, heading))
-            elif ids and found and not text.strip(" .,;:*"):
-                found[-1] = (found[-1][0], found[-1][1] + ids, found[-1][2])  # "[1][3]" or "[1] [3]"
-            start = match.end()
-    return found
+    return [(c.text, c.ids, c.heading) for c in _claims(answer)]
 
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
@@ -273,7 +297,8 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
              for p, s in zip(passages, sections or passages, strict=True)]
     split_words = [[(h, content_words(t)) for h, t in parts] for parts in split]
     results = []
-    for claim, cited, under in claims(answer):
+    for index, found in enumerate(_claims(answer)):
+        claim, cited, under = found.text, found.ids, found.heading
         words = content_words(claim)
         if len(words) < MIN_WORDS:
             continue
@@ -290,5 +315,57 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
             status = "miscited"
         else:
             status, best = "unsupported", None
-        results.append(CitationCheck(claim, cited, status, round(score, 2), best, round(best_score, 2)))
+        supporting = sum(s >= SUPPORTED for s in scores)
+        fix = None
+        if status == "miscited":
+            full = [i for i, s in enumerate(scores, 1) if s >= 1.0]
+            if under:
+                fix = _only([i for i in full if sections and _in_section(sections[i - 1], under)])
+            elif supporting == 1:
+                fix = _only(full)
+        results.append(CitationCheck(claim, cited, status, round(score, 2), best, round(best_score, 2),
+                                     supporting, fix, index))
     return results
+
+
+def _heading_key(heading: str) -> str:
+    """'5. Attendance' and 'Attendance', '[2.0.11](https://...) (2022-01-30)' and '2.0.11 (2022-01-30)'
+    compare equal: link targets, a leading ordinal, case and punctuation are ignored."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+    text = re.sub(r"^\s*\d+[.)]\s+", "", text)
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+def _in_section(section: str, heading: str) -> bool:
+    key = _heading_key(heading)
+    return bool(key) and any(_heading_key(part) == key for part in section.split(" > "))
+
+
+def _only(ids: list[int]) -> int | None:
+    return ids[0] if len(ids) == 1 else None
+
+
+def correct_citations(answer: str, checks: list[CitationCheck]) -> tuple[str, int]:
+    """Replace each miscited sentence's citation with the passage that is certainly right, and leave
+    every other citation as written. "Certainly right" (check_citations' `fix`) means one passage
+    contains every content word and code of the sentence, and it belongs to the section the sentence
+    is written under, or, with no heading, it is the only passage that supports the sentence.
+
+    The section rule matters: in a changelog answer a fix from 2.0.10, written under 2.0.11, matched
+    2.0.10's passage fully. Switching the citation would have made a misplaced fact look checked,
+    so such claims keep their flag. Returns (answer, citations corrected)."""
+    fixes = {c.index: c.fix for c in checks if c.fix is not None}
+    if not fixes:
+        return answer, 0
+    lines = answer.split("\n")
+    for index, found in reversed(list(enumerate(_claims(answer)))):
+        if index not in fixes:
+            continue
+        line = lines[found.line]
+        for n, (start, end) in reversed(list(enumerate(found.spans))):
+            if n:  # extra brackets of "[3][4]": dropped, with the space before them
+                line = line[:start].rstrip(" ") + line[end:]
+            else:
+                line = line[:start] + f"[{fixes[index]}]" + line[end:]
+        lines[found.line] = line
+    return "\n".join(lines), len(fixes)

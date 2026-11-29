@@ -61,6 +61,46 @@ def test_links_to_the_passage_tag_become_citations():
         '* Add a schema in #13873 [16].\n* Not a passage: #1.\n* Real link: [docs](https://example.com/id=3).')
 
 
+HANDBOOK = ["Handbook > 5. Attendance\n\nAttendance is mandatory for all lectures and laboratory sessions.",
+            "Handbook > 6. Examinations\n\nThe final exam counts for 40% of the course grade.",
+            "Handbook > 1. Registration\n\nStudents register during a two-week window.",
+            "Handbook > 6. Examinations\n\nThe final exam counts for 40% of the course grade, stated again.",
+            "Handbook > 3. Grading\n\nGrades use a 4.0 scale."]
+HB_SECTIONS = [p.split("\n")[0] for p in HANDBOOK]
+
+
+def _fix(answer, passages=HANDBOOK, sections=HB_SECTIONS):
+    from rag.citations import correct_citations
+    return correct_citations(answer, check_citations(answer, passages, sections, set(sections)))
+
+
+def test_a_citation_is_corrected_when_one_passage_of_that_section_says_it_all():
+    # The handbook answer cited section 5's position, [5], instead of the passage that says it.
+    fixed, n = _fix("### Attendance\n- Attendance is mandatory for all lectures and laboratory sessions [5].\n"
+                    "- Students register during a two-week window [3].")
+    assert n == 1 and fixed == ("### Attendance\n- Attendance is mandatory for all lectures and laboratory sessions "
+                                "[1].\n- Students register during a two-week window [3].")
+    lead, _ = _fix("### 5. Attendance\n- [5] Attendance is mandatory for all lectures and laboratory sessions.")
+    assert lead == "### 5. Attendance\n- [1] Attendance is mandatory for all lectures and laboratory sessions."
+    several, _ = _fix("### Attendance\nAttendance is mandatory for all lectures and laboratory sessions [5][3].")
+    assert several == "### Attendance\nAttendance is mandatory for all lectures and laboratory sessions [1]."
+
+
+def test_no_correction_when_the_fact_is_under_another_section_or_the_choice_is_not_unique():
+    # A fact written under the wrong heading keeps its flag: the error is where it is, not its number.
+    misplaced = "### Registration\n- Attendance is mandatory for all lectures and laboratory sessions [3]."
+    two_passages = "### Examinations\n- The final exam counts for 40% of the course grade [5]."  # [2] and [4]
+    partial = "### Attendance\n- Attendance is mandatory for every seminar and workshop and lecture [5]."
+    for answer in (misplaced, two_passages, partial):
+        assert _fix(answer) == (answer, 0), answer
+
+
+def test_without_a_heading_only_a_single_supporting_passage_is_used():
+    assert _fix("Attendance is mandatory for all lectures and laboratory sessions [5].")[0].endswith("[1].")
+    exam = "The final exam counts for 40% of the course grade [5]."
+    assert _fix(exam) == (exam, 0)
+
+
 def test_supported_miscited_and_unsupported():
     assert _status("The package depends on h11 and certifi [1].") == [("supported", None)]
     assert _status("Optional extras add HTTP/2 and SOCKS support [1].") == [("miscited", 2)]

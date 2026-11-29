@@ -339,12 +339,17 @@ if question:
                     with st.spinner(f"Filling in {n_filler} section(s) the model left empty…"):
                         text, n_repaired = pipeline.repair_filler(question, hits, text)
                 text = citations.tidy_citations(text, len(hits))  # code stays runnable, no fake links
+                text, corrected = pipeline.fix_citations(text, hits)
                 placeholder.empty()
                 stats = pipeline.last_stats
                 meta = (f"{html.escape(model)} · {len(hits)} passages · {stats.tokens} tokens · "
                         f"{stats.tokens_per_second:.1f} tok/s · {time.perf_counter() - start:.0f}s")
                 if n_repaired:
                     meta += f" · {n_repaired} empty section(s) filled in"
+                if corrected:
+                    changes = ", ".join(f"[{', '.join(map(str, c.cited))}] → [{c.fix}]" for c in corrected)
+                    meta += (f' · <span title="{html.escape(changes)}">{len(corrected)} citation number(s) '
+                             "corrected</span>")
                 checks = pipeline.check_citations(text, hits)
                 reply = {"role": "assistant", "content": text.strip(), "hits": hits, "meta": meta,
                          "checks": checks}

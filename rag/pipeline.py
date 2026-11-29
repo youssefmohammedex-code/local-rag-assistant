@@ -12,7 +12,7 @@ import ollama
 from rag.bm25 import identifiers
 from rag.cache import AnswerCache, cache_key
 from rag.chunking import chunk_pages
-from rag.citations import CitationCheck, check_citations, same_heading, segments, tidy_citations
+from rag.citations import CitationCheck, check_citations, correct_citations, same_heading, segments, tidy_citations
 from rag.config import Settings
 from rag.errors import NoDocumentsError
 from rag.filler import duplicate_headings, filler_headings, insert_sections, is_filler, splice
@@ -572,7 +572,7 @@ class RAGPipeline:
         """The full answer, with filler sections of a list answer regenerated (repair_filler).
         Streaming callers (app, CLI) call repair_filler themselves after the stream ends."""
         answer = "".join(self.stream(question, hits, mode)).strip()
-        return tidy_citations(self.repair_filler(question, hits, answer)[0], len(hits))
+        return self.fix_citations(tidy_citations(self.repair_filler(question, hits, answer)[0], len(hits)), hits)[0]
 
     def _stream_call(self, request: dict) -> Iterator[str]:
         """Stream one model call. Stops early, with a note, if the model starts repeating itself
@@ -705,6 +705,13 @@ class RAGPipeline:
         """Every section path in the documents the hits come from."""
         return {section for source in {h.source for h in hits}
                 for _, section in self.store.outline(source) if section}
+
+    def fix_citations(self, answer: str, hits: list[Hit]) -> tuple[str, list[CitationCheck]]:
+        """Correct the citation numbers that are certainly wrong (see rag.citations.correct_citations).
+        Returns (answer, the checks whose citation was replaced)."""
+        checks = self.check_citations(answer, hits)
+        fixed, _ = correct_citations(answer, checks)
+        return fixed, [c for c in checks if c.fix is not None]
 
     def check_citations(self, answer: str, hits: list[Hit]) -> list[CitationCheck]:
         """Verify an answer's citations against the passages it was given (see rag.citations)."""

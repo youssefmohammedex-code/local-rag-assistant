@@ -65,6 +65,10 @@ def cmd_ask(args: argparse.Namespace) -> None:
         print(f"\n\n--- {repaired} section(s) had only filler; regenerated answer ---\n\n{fixed}", end="")
         answer = fixed
     answer = citations.tidy_citations(answer, len(hits))
+    answer, corrected = pipeline.fix_citations(answer, hits)
+    if corrected:
+        print(f"\n\n--- {len(corrected)} citation number(s) corrected: "
+              + "; ".join(f"“{c.claim[:50]}” [{', '.join(map(str, c.cited))}] → [{c.fix}]" for c in corrected), end="")
     if pipeline.cache:
         pipeline.cache.put(pipeline.answer_key(args.question), answer.strip(), hits, time.perf_counter() - start)
     report_sources(pipeline, answer, hits)
