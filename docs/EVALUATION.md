@@ -23,6 +23,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Very long lists: whole changelogs](#very-long-lists-whole-changelogs)
   - [How-to answers with code left most sentences uncited](#how-to-answers-with-code-left-most-sentences-uncited)
   - [Cross-encoder re-ranking](#cross-encoder-re-ranking)
+  - [Incremental re-indexing and the answer cache](#incremental-re-indexing-and-the-answer-cache)
 
 ## Retrieval evaluation harness
 
@@ -589,3 +590,54 @@ MiniLM with a pool of 20 was frozen as the default before any other set was run.
 **The setting:** `RAG_RERANK` (`minilm`, `bge` or `off`) and `RAG_RERANK_POOL`, plus a "Re-rank results" switch in the app. The model is downloaded once on first use. If that fails, for example when offline, search keeps the hybrid ranking and says so.
 
 **Results:** `eval/results/rerank_*.md` (retrieval) and `eval/results/list_answers_*.md` (end to end).
+
+### Incremental re-indexing and the answer cache
+
+**Before:** adding or editing one file re-embedded the whole library, about 4 minutes for 9 files. Asking the same question again cost the full 1–5 minutes again.
+
+**Incremental re-indexing** (`RAGPipeline.update`, used by the app and by `python -m rag ingest`):
+- **Fingerprints:** each file is fingerprinted by a hash of its bytes, stored with its passages.
+- **What gets processed:** new and edited files are chunked and embedded, removed files are dropped, and the rest is kept.
+- **Why it equals a rebuild:** chunking never looks across files (tiny sections borrow context only from their own file), so updating file by file gives the same index as a full rebuild.
+- **Safe on failure:** every embedding is computed before the index is touched, as with a full rebuild, so a failure halfway leaves the index as it was.
+- **Rebuilt in full instead:**
+  - an index built with another embedding model, which is now recorded with the index;
+  - an index from before fingerprints were stored.
+
+Measured on a copy of the 9 third-party documents (Ollama `nomic-embed-text`, laptop CPU):
+
+| Step | Time | Passages embedded |
+|---|---|---|
+| Full build, 9 files | 248.5 s | 777 |
+| Update, nothing changed | 0.1 s | 0 |
+| Update, 1 file edited (python-dotenv.md) | **25.9 s** | 85 |
+| Update, 1 PDF added (httpcore guide) | **18.9 s** | 85 |
+| Update, 1 file removed | 0.1 s | 0 |
+| Full rebuild of the resulting 9 files | 244.2 s | 798 |
+
+**Checked against a fresh full build of the same files:**
+- **Identical index:** the same 798 chunk ids, the same text and metadata, and an embedding difference of 0.0.
+- **Retrieval:** on the 30 dev questions, the top 10 was identical on 29 questions in the first comparison. Three more rounds were identical on all 30, comparing both indexes and the same index twice.
+  - **The one difference didn't come from the index,** whose contents are identical. Most likely it came from Ollama's query embedding on that call.
+
+**The answer cache** (`rag/cache.py`, SQLite next to the index):
+- **The key:**
+  - the question, with case and spacing ignored;
+  - the model and every answer setting (mode, k, search, re-ranking, temperature, seed, list settings);
+  - a fingerprint of the indexed files.
+- **Invalidation:** editing, adding or removing any document changes the fingerprint, so no saved answer outlives the documents it came from.
+- **What a cache hit shows:**
+  - **In the app:** "⚡ Saved answer from … (it took 116s)", with a **Regenerate** button.
+  - **In the CLI:** a note, plus a `--no-cache` flag.
+- **Size limit:** the newest 500 answers are kept.
+
+| Same question asked again | Time |
+|---|---|
+| App, detailed answer | 116 s → **under 4 s** (the page redraw) |
+| CLI, concise answer, different case and spacing | 24 s → 3.2 s (mostly Python start-up); the lookup itself is 56 ms |
+
+**A bug the tests missed at first:** `AnswerCache` has `__len__`, so an *empty* cache is falsy in Python. Every `if pipeline.cache:` skipped saving the first answer, so the cache never filled. The unit tests used the cache directly and passed. The real CLI run showed no "Saved answer". A test now asks twice through the CLI and checks that the model ran once.
+
+**Limits:**
+- **Only exact repeats are served:** a reworded question is answered again.
+- **The app's default temperature is 0.1,** so a fresh answer can differ a little from the saved one. Regenerate gives a new sample.

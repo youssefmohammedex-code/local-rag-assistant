@@ -25,7 +25,8 @@ Every design decision is backed by a measurement, usually on question sets writt
   - **Very long lists:** items that don't fit in the context are named in a closing note, so the answer doesn't look complete when it isn't.
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 176 tests, and they run on GitHub Actions without Ollama.
+- **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 188 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
@@ -40,13 +41,15 @@ Every design decision is backed by a measurement, usually on question sets writt
 | End-to-end answers on documents never tuned on (13 answerable, 3 unanswerable) | 11 correct with citations, **0 made up**, 3 of 3 refused |
 | Citation checker on answers not used to build it | **22 of 24** flags are real errors |
 | Filler repair on 3 answers never used to build it | **102 of 102** empty sections filled, all citations checked |
+| Updating the index after editing 1 of 9 files (777 passages) | full rebuild 248 s → **26 s**; result identical to a full rebuild |
+| Asking a question again | 116 s → **under 4 s** (saved answer) |
 | Loop detector, replayed on 124 saved answers | stopped the 3 runaways, **0** of 121 normal answers |
 
 Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 
 ## Known limits
 
-- **Speed:** qwen2.5:7b writes about 3–4 tokens/s on a laptop CPU. A long list answer takes 3–5 minutes, and repairing a 45-item list with filler adds about 15.
+- **Speed:** qwen2.5:7b writes about 3–4 tokens/s on a laptop CPU. A long list answer takes 3–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
 - **Very long lists only get details for what fits:** about 30 releases fit in the context budget for retrieved passages. The rest are named in a closing note from the document's headings, without details.
 - **The list chooser sometimes can't decide:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. On whole-changelog questions it stays undecided on 5 of 12 phrasings, all nested lists (the changelog and one release's sub-list). Then the closing note and the repair of skipped sections don't run.
 - **How-to answers with code cite less:** on held-out how-to questions, 37% of sentences carry a citation (up from 15%), against about 60% for factual questions. Citations the model writes inside code are moved out so copied code still runs.
@@ -110,6 +113,8 @@ pip install -r requirements.txt
 
 The re-ranking model (~91 MB) is downloaded from Hugging Face the first time you ask a question, and used offline after that. Set `RAG_RERANK=off` to skip it.
 
+Run `python -m rag ingest` again after adding or editing documents: only the changed files are embedded (`--full` re-embeds everything).
+
 **3. Add documents** to `data/docs/` (a sample handbook is included), then index them:
 
 ```bash
@@ -148,6 +153,7 @@ Set these as environment variables, or pass the CLI flags `--chunk-size`, `--chu
 | `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | `1000` / `150` (best config in the eval) |
 | `RAG_ANSWER_MODE` | `detailed` (or `concise`) |
 | `RAG_RETRIEVAL` | `hybrid` (or `vector`) |
+| `RAG_ANSWER_CACHE` | `1`: a repeated question (same settings and documents) gets its saved answer; `0` turns it off. `ask --no-cache` or the app's **Regenerate** writes a new one |
 | `RAG_RERANK` / `RAG_RERANK_POOL` | `minilm` (or `bge`, `off`) / `20` results re-ordered; the model (~91 MB) is downloaded on first use, and search keeps its own ranking if that fails |
 | `RAG_EXPAND_LISTS` / `RAG_LIST_CHAR_BUDGET` | `1` / `20000` (set `0` to disable list expansion) |
 | `RAG_LIST_ANSWERS` | `checklist` (or `single`, `per-item`; see [list answers](docs/EVALUATION.md#long-list-answers-helping-the-7b-model-not-skip-items)) |
@@ -167,6 +173,7 @@ rag/
   chunking.py    boundary-aware overlapping chunker
   store.py       Chroma + Ollama embeddings, hybrid search
   rerank.py      cross-encoder re-ranking (ONNX, CPU)
+  cache.py       saved answers, keyed on question, settings and indexed files
   pipeline.py    retrieve → prompt → generate
   loops.py       stops an answer once the model starts repeating itself
   citations.py   checks each cited sentence against the passages it cites
@@ -181,7 +188,7 @@ tests/           unit tests (pytest, no Ollama needed)
 
 ## Reliability
 
-- **Re-indexing is safe:** all embeddings are computed before the old index is replaced. If Ollama is down mid-way, or the docs folder is empty or misconfigured, the existing index is kept. This was a real bug found by testing failure cases: a failed re-index used to wipe the index.
+- **Re-indexing is safe and incremental:** each file is fingerprinted, and only new, edited and removed files are processed. All embeddings are computed before the index is touched. If Ollama is down mid-way, or the docs folder is empty or misconfigured, the existing index is kept. This was a real bug found by testing failure cases: a failed re-index used to wipe the index.
 - **Nothing fails silently:** files with no extractable text (empty files, corrupt PDFs, scanned PDFs that need OCR) and unsupported files (.docx, .html, …) are reported, and replacing an uploaded file is announced.
 - **Real-world file quirks:** an edge-case audit of 23 crafted files found and fixed:
   - Windows-1252 text that was silently losing every accented letter and smart quote
@@ -198,7 +205,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 176 tests, no Ollama or re-ranking model needed (fakes stand in for them)
+pytest          # 188 tests, no Ollama or re-ranking model needed (fakes stand in for them)
 ```
 
 GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plus `ruff`, on every push.
@@ -213,7 +220,7 @@ GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plu
 - [ ] Measure run-to-run spread at the app's real temperature (`--temperature 0.1 --seed none --runs 3`)
 - [x] Cross-encoder re-ranking of the top search results
 - [ ] Arabic document support (multilingual embedding model) and evaluation
-- [ ] Answer caching and incremental re-indexing
+- [x] Answer caching and incremental re-indexing
 
 ## License
 
