@@ -14,6 +14,7 @@ Every design decision is backed by a measurement, usually on question sets writt
 ## Highlights
 
 - **Hybrid search:** embeddings plus a from-scratch BM25 with identifier and heading boosting, merged with Reciprocal Rank Fusion. Embeddings alone can't tell "decision D13" from "D21".
+- **Cross-encoder re-ranking:** a small model (MiniLM, ONNX on CPU) reads the question and each of the top 20 results together and re-orders them. On questions not used to set it up, the right passage comes first 95% of the time instead of 84%, for about 1 s per question.
 - **Complete answers to "list every X" questions:**
   - **List expansion:** retrieval adds one passage per sub-section of the section being listed. Top-k alone clusters on a few items.
   - **List chooser:** the model picks which of two candidate lists the question means. It's asked in both orders to cancel position bias, falls back to naming the list's heading when its letters disagree, and declines to choose when still unsure.
@@ -24,7 +25,7 @@ Every design decision is backed by a measurement, usually on question sets writt
   - **Very long lists:** items that don't fit in the context are named in a closing note, so the answer doesn't look complete when it isn't.
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 167 tests, and they run on GitHub Actions without Ollama.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 176 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
@@ -32,6 +33,7 @@ Every design decision is backed by a measurement, usually on question sets writt
 |---|---|
 | Passage retrieval, 20 held-out questions on private docs (hit@4) | vector 70% → **hybrid 100%** |
 | Passage retrieval, 30 blind questions on third-party docs (hit@4) | vector 80% → **hybrid 87%** |
+| Cross-encoder re-ranking, 57 questions not used to choose it (hit@1) | hybrid 84% → **hybrid + re-ranking 95%** (PDFs 71% → 94%) |
 | Retrieved coverage of list items, 29 list questions over 4 document sets | 68% → **97%** with list expansion |
 | Whole-changelog lists (35–48 releases) | retrieved coverage over 41 list questions 87% → **96%**; 3 changelogs answered at **100%** coverage, with details for every release that fits and the rest named in a note |
 | List answers, reproducible benchmark (12 public questions, 7 held out) | **12 of 12 at 100%** coverage (one was at 67% until a chooser fix) |
@@ -48,6 +50,8 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Very long lists only get details for what fits:** about 30 releases fit in the context budget for retrieved passages. The rest are named in a closing note from the document's headings, without details.
 - **The list chooser sometimes can't decide:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. On whole-changelog questions it stays undecided on 5 of 12 phrasings, all nested lists (the changelog and one release's sub-list). Then the closing note and the repair of skipped sections don't run.
 - **How-to answers with code cite less:** on held-out how-to questions, 37% of sentences carry a citation (up from 15%), against about 60% for factual questions. Citations the model writes inside code are moved out so copied code still runs.
+- **Re-ranking can also push a right passage down:** on the 30 questions it was chosen on, it moved 5 answers up to rank 1 and 2 down. One of them fell out of the top 10.
+- **Wrong passage numbers are the most common citation error:** for example, an answer cites a section's own number ("5. Attendance" → [5]) as its passage id. The checker finds the right passage and shows it, but doesn't rewrite the answer.
 - **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass.
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
@@ -73,6 +77,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 | Embeddings | `nomic-embed-text` (137M params) | Strong retrieval quality, fast on CPU, uses task prefixes |
 | Vector store | Chroma (persistent, cosine) | Zero setup, stores metadata for citations |
 | Hybrid search | Embeddings + BM25 keyword search (Snowball-stemmed), merged with Reciprocal Rank Fusion | Embeddings blur exact IDs ("D13" vs "D21"); keywords catch them. BM25 is written from scratch with identifier boosting and heading boosting |
+| Re-ranking | `ms-marco-MiniLM-L-6-v2` cross-encoder (22M params, ONNX) re-orders the top 20 | Reads question and passage together, so it judges relevance better than two separate embeddings. `bge-reranker-base` was tried: weaker here and 3–9× slower |
 | PDF structure | Headings detected from font size/weight, running headers/footers removed, sections that continue across pages | PDF text has no markup, so without this PDF passages had no headings and were cited only by page |
 | Tiny sections | A section under 400 characters ("Requirements: Python 3.8+") borrows the following text for context but keeps its own heading | A 20-character passage is a weak match next to longer passages that mention the same words |
 | LLM | `qwen2.5:7b` (swappable; `llama3.2:3b` for speed) | Most accurate in the model comparison below; fits in 16 GB RAM without a GPU |
@@ -102,6 +107,8 @@ python -m venv .venv
 .venv\Scripts\activate        # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
 ```
+
+The re-ranking model (~91 MB) is downloaded from Hugging Face the first time you ask a question, and used offline after that. Set `RAG_RERANK=off` to skip it.
 
 **3. Add documents** to `data/docs/` (a sample handbook is included), then index them:
 
@@ -141,6 +148,7 @@ Set these as environment variables, or pass the CLI flags `--chunk-size`, `--chu
 | `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | `1000` / `150` (best config in the eval) |
 | `RAG_ANSWER_MODE` | `detailed` (or `concise`) |
 | `RAG_RETRIEVAL` | `hybrid` (or `vector`) |
+| `RAG_RERANK` / `RAG_RERANK_POOL` | `minilm` (or `bge`, `off`) / `20` results re-ordered; the model (~91 MB) is downloaded on first use, and search keeps its own ranking if that fails |
 | `RAG_EXPAND_LISTS` / `RAG_LIST_CHAR_BUDGET` | `1` / `20000` (set `0` to disable list expansion) |
 | `RAG_LIST_ANSWERS` | `checklist` (or `single`, `per-item`; see [list answers](docs/EVALUATION.md#long-list-answers-helping-the-7b-model-not-skip-items)) |
 | `RAG_TOP_K` | per mode: `10` detailed, `4` concise |
@@ -157,7 +165,8 @@ rag/
   config.py      settings (env-overridable)
   loaders.py     PDF / Markdown / text loading
   chunking.py    boundary-aware overlapping chunker
-  store.py       Chroma + Ollama embeddings
+  store.py       Chroma + Ollama embeddings, hybrid search
+  rerank.py      cross-encoder re-ranking (ONNX, CPU)
   pipeline.py    retrieve → prompt → generate
   loops.py       stops an answer once the model starts repeating itself
   citations.py   checks each cited sentence against the passages it cites
@@ -189,7 +198,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 167 tests, no Ollama needed (a fake embedder stands in for it)
+pytest          # 176 tests, no Ollama or re-ranking model needed (fakes stand in for them)
 ```
 
 GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plus `ruff`, on every push.
@@ -202,7 +211,7 @@ GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plu
 - [x] Very long lists: list every item name from the document outline, with details for as many as fit
 - [ ] Treat items written inside a section's text (FAQ-style bold lines) as list items
 - [ ] Measure run-to-run spread at the app's real temperature (`--temperature 0.1 --seed none --runs 3`)
-- [ ] Cross-encoder re-ranking of the top-k passages
+- [x] Cross-encoder re-ranking of the top search results
 - [ ] Arabic document support (multilingual embedding model) and evaluation
 - [ ] Answer caching and incremental re-indexing
 

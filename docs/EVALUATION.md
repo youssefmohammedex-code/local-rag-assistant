@@ -22,6 +22,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Stopping repetition loops](#stopping-repetition-loops)
   - [Very long lists: whole changelogs](#very-long-lists-whole-changelogs)
   - [How-to answers with code left most sentences uncited](#how-to-answers-with-code-left-most-sentences-uncited)
+  - [Cross-encoder re-ranking](#cross-encoder-re-ranking)
 
 ## Retrieval evaluation harness
 
@@ -529,4 +530,62 @@ All answers are cold and seeded (`--cold`, seed 42, temperature 0); the before n
   - **Checked by hand,** the 21 that fail are not invented facts:
     - **15 name the right fact but give the wrong passage number.** The checker finds the right passage for each. Ten of them are in the student-handbook answer, which cited one passage for a whole section's facts.
     - **6 are paraphrases the word-overlap check can't confirm.** Each one is true in the document: charset-normalizer's percentile table, its `-n`/`-m` flags and its "brute forcing" line; Rich's examples list; httpcore's status, headers and content.
-  - **The saved answers in `eval/results/list_answers_*` are from this rerun.**
+  - **The saved answers in `eval/results/list_answers_*` were later replaced** by the run with re-ranking ([next section](#cross-encoder-re-ranking)).
+
+### Cross-encoder re-ranking
+
+**What it does:** hybrid search returns its top 20. A cross-encoder reads the question and each passage *together*, scores how well the passage answers it, and re-orders them. Embeddings compare two vectors computed separately, so they can't do this. A section whose heading carries the exact code asked about ("0.10.0", "D13") stays first, because that match is certain and a model score is not. The model runs on CPU with onnxruntime and tokenizers, which Chroma already installs (`rag/rerank.py`).
+
+**How it was chosen (dev set only):** 30 precise questions about third-party docs (`q_precise.jsonl`). Two models and three pool sizes were compared, k=10:
+
+| Re-ranker | Pool | hit@1 | hit@10 | MRR | Added time per question |
+|---|---|---|---|---|---|
+| none (hybrid) | — | 0.667 | 0.900 | 0.764 | — |
+| `ms-marco-MiniLM-L-6-v2` (22M, ~91 MB) | 10 | 0.733 | 0.900 | 0.796 | ~0.6 s |
+| `ms-marco-MiniLM-L-6-v2` | **20** | **0.767** | **0.967** | **0.833** | **~1.5 s** |
+| `ms-marco-MiniLM-L-6-v2` | 50 | 0.767 | 0.900 | 0.823 | ~3.8 s |
+| `bge-reranker-base` (278M, int8, ~280 MB) | 20 | 0.700 | 0.933 | 0.797 | ~4.7 s |
+| `bge-reranker-base` | 50 | 0.700 | 0.933 | 0.797 | ~14 s |
+
+MiniLM with a pool of 20 was frozen as the default before any other set was run. The larger model was weaker here, and 3–9× slower.
+
+**Checked on sets not used for the choice:**
+
+| Question set | Questions | hit@1 | MRR | hit@4 and hit@10 |
+|---|---|---|---|---|
+| PDF precise questions | 17 | 0.706 → **0.941** | 0.833 → 0.971 | 100% → 100% |
+| Sample handbook | 12 | 0.917 → **1.000** | 0.958 → 1.000 | 100% → 100% |
+| Private docs, held-out questions | 20 | 0.850 → **0.950** | 0.908 → 0.975 | 100% → 100% |
+| Private docs, original questions | 8 | 1.000 → 0.875 | 1.000 → 0.938 | 100% → 100% |
+| **All** | **57** | **48 → 54** first | | unchanged |
+
+**What it got wrong:**
+- **On the private set:** "who owns the Backend API module" now ranks a second document's team-ownership section first. That section answers the question too. The passage the benchmark expects moved to rank 2.
+- **On the dev set,** 5 questions moved up to rank 1 and 2 moved down:
+  - A dotenv question went from rank 1 to 5, behind the "File format" section.
+  - charset-normalizer's "98 % accuracy" passage fell out of the top 10. This is a real miss.
+- **With concise answers (k=4),** that miss costs one dev question at hit@4: 0.900 → 0.867.
+
+**List questions:** the list step looks at the same 20 candidates, so only their order changes. Across 19 list questions, retrieved coverage stayed the same on 17. On the httpcore changelog PDF it went up, 74% → 79%.
+- **The one exception went 100% → 50%, and was a false alarm.** Without re-ranking, the "New Contributors" text came from **v2.12.1's** section, a different release, and the coverage check only matches strings. Neither ranking retrieves v2.14.0's own "New Contributors".
+
+**End to end (12 list questions, cold, seed 42):**
+- **Coverage stays at 12 of 12 at 100%,** and no filler is left.
+- **Citations:** 149 of 171 cited sentences pass the check (87%), compared with 133 of 154 (86%) without re-ranking.
+- **The 22 that fail were checked by hand,** and none is an invented fact:
+  - **20 give the right fact with the wrong passage number.** In the handbook answer, the model cited each section's own number as the passage id: section 5, "Attendance", cites [5].
+  - **2 are true paraphrases** the checker can't confirm: Typer's `--formal` flag, and pydantic's Python 3.15 support.
+- **Time:** about 56 minutes, up from 45. Most of the extra is the filler repair below (pydantic: 685 s), plus a longer charset-normalizer answer.
+
+**Three defects this run exposed, fixed in general form:**
+- **Filler that names a code:** with the re-ranked passages, the pydantic 2.14 answer wrote "No specific 2.14 release mentioned" under 7 of 8 releases. The filler pattern allowed only plain words in that phrase, so "2.14" slipped through, and the benchmark's own filler count said 0.
+  - **The fix:** the pattern now allows codes.
+  - **Copies with different citations:** a body repeated under **3 or more** sections now counts as copied even when each copy cites a different passage. At 2, it doesn't: orjson's `OPT_SERIALIZE_DATACLASS` and `OPT_SERIALIZE_UUID` really are both "deprecated, no effect in version 3".
+  - **Replayed on every saved answer,** it flags only this one.
+  - **The limit:** a real pair is missed. The saved pydantic changelog answer copies v2.11.5's fixes under v2.11.7.
+- **Links pointing at the passage tag:** repairing those 7 sections, the model wrote GitHub links as `[#14136](https://id="12")`, borrowing the prompt's `<passage id="12">`. Such a link is never a real URL, so it now becomes `#14136 [12]`. With that, the repaired answer passes 20 of 21 citations, and the last one is true.
+- **The benchmark's own coverage check:** the handbook answer wrote "Grading System" for "3. Grading System" and was scored 0%, though all 8 sections were there. A list item's leading number is now optional.
+
+**The setting:** `RAG_RERANK` (`minilm`, `bge` or `off`) and `RAG_RERANK_POOL`, plus a "Re-rank results" switch in the app. The model is downloaded once on first use. If that fails, for example when offline, search keeps the hybrid ranking and says so.
+
+**Results:** `eval/results/rerank_*.md` (retrieval) and `eval/results/list_answers_*.md` (end to end).
