@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -111,35 +112,53 @@ def load_documents(docs_dir: Path, skipped: list[str] | None = None,
     """Load every supported file. Files that yield no text (empty files, scanned PDFs without a
     text layer, unreadable PDFs) are appended to `skipped`, and files of other types (.docx,
     .html, ...) to `unsupported`, instead of disappearing silently."""
+    pages: list[Page] = []
+    for source, path in document_files(docs_dir, unsupported).items():
+        file_pages = load_file(path, source)
+        if not file_pages and skipped is not None:
+            skipped.append(source)
+        pages += file_pages
+    return pages
+
+
+def document_files(docs_dir: Path, unsupported: list[str] | None = None) -> dict[str, Path]:
+    """{source: path} for every supported file, sorted by source. Other file types go to `unsupported`."""
     docs_dir = Path(docs_dir)
     if not docs_dir.exists():
         raise FileNotFoundError(f"Docs folder not found: {docs_dir}")
-
-    pages: list[Page] = []
+    files: dict[str, Path] = {}
     for path in sorted(docs_dir.rglob("*")):
-        suffix = path.suffix.lower()
         if not path.is_file() or is_ignored(path, docs_dir):
             continue
-        if suffix not in SUPPORTED_SUFFIXES:
-            if unsupported is not None:
-                unsupported.append(path.relative_to(docs_dir).as_posix())
-            continue
         source = path.relative_to(docs_dir).as_posix()
-        before = len(pages)
-        if suffix == ".pdf":
-            try:
-                for part, (number, section, body) in enumerate(read_pdf(path), start=1):
-                    pages.append(Page(source, number, body, section=section, part=part))
-            except Exception:  # corrupt or encrypted PDF: skip it, report it
-                pass
-        elif suffix == ".md":
-            text = read_text_file(path)
-            for part, (section, body) in enumerate(split_markdown(text), start=1):
-                pages.append(Page(source, 1, body, section=section, part=part))
-        else:
-            text = read_text_file(path)
-            if text.strip():
-                pages.append(Page(source, 1, text))
-        if len(pages) == before and skipped is not None:
-            skipped.append(source)
+        if path.suffix.lower() in SUPPORTED_SUFFIXES:
+            files[source] = path
+        elif unsupported is not None:
+            unsupported.append(source)
+    return files
+
+
+def load_file(path: Path, source: str) -> list[Page]:
+    """The pages of one file; empty if it has no extractable text."""
+    suffix = path.suffix.lower()
+    pages: list[Page] = []
+    if suffix == ".pdf":
+        try:
+            for part, (number, section, body) in enumerate(read_pdf(path), start=1):
+                pages.append(Page(source, number, body, section=section, part=part))
+        except Exception:  # corrupt or encrypted PDF: skip it, report it
+            return []
+    elif suffix == ".md":
+        text = read_text_file(path)
+        for part, (section, body) in enumerate(split_markdown(text), start=1):
+            pages.append(Page(source, 1, body, section=section, part=part))
+    else:
+        text = read_text_file(path)
+        if text.strip():
+            pages.append(Page(source, 1, text))
     return pages
+
+
+def file_hash(path: Path) -> str:
+    """Fingerprint of a file's bytes: an edit changes it, a touch or copy doesn't."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]

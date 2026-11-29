@@ -10,13 +10,14 @@ from dataclasses import dataclass
 import ollama
 
 from rag.bm25 import identifiers
+from rag.cache import AnswerCache, cache_key
 from rag.chunking import chunk_pages
 from rag.citations import CitationCheck, check_citations, same_heading, segments, tidy_citations
 from rag.config import Settings
 from rag.errors import NoDocumentsError
 from rag.filler import duplicate_headings, filler_headings, insert_sections, is_filler, splice
 from rag.filler import sections as answer_sections
-from rag.loaders import load_documents, pretty_source
+from rag.loaders import document_files, file_hash, load_file, pretty_source
 from rag.loops import LoopDetector
 from rag.store import Hit, VectorStore, children_in_outline
 
@@ -310,6 +311,12 @@ class IngestReport:
     files: int
     skipped: list[str]  # files that produced no text (e.g. scanned PDFs without a text layer)
     unsupported: list[str] = dataclasses.field(default_factory=list)  # e.g. .docx, .html
+    embedded: int = 0  # passages embedded by this run (the slow part)
+    added: list[str] = dataclasses.field(default_factory=list)
+    changed: list[str] = dataclasses.field(default_factory=list)
+    removed: list[str] = dataclasses.field(default_factory=list)
+    unchanged: int = 0  # files kept as they were
+    full: bool = False  # every file was re-embedded (a rebuild, or an index from another model)
 
 
 @dataclass
@@ -335,6 +342,7 @@ class RAGPipeline:
         self.list_scorer = self.store.similarities  # (question, texts) -> scores; replaceable in tests
         self._list_plans: dict[str, list[tuple[str, str, list]]] = {}  # question -> lists picked at retrieval
         self._answered_lists: dict[str, tuple | None] = {}  # question -> the list its answer was written for
+        self.cache = AnswerCache(self.settings.db_dir / "answer_cache.sqlite3") if self.settings.answer_cache else None
 
     def ingest(self, reset: bool = True) -> IngestReport:
         """Load, chunk and embed every document, then replace the index.
@@ -343,21 +351,77 @@ class RAGPipeline:
         Ollama is down (or anything else fails while embedding) the existing index is kept.
         An empty or misconfigured docs folder raises NoDocumentsError instead of wiping the index.
         """
-        skipped: list[str] = []
         unsupported: list[str] = []
-        pages = load_documents(self.settings.docs_dir, skipped=skipped, unsupported=unsupported)
-        chunks = chunk_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
+        files = document_files(self.settings.docs_dir, unsupported)
+        chunks, skipped, hashes = self._chunk_files(files)
         if not chunks:
-            raise NoDocumentsError(
-                f"No readable documents found in {self.settings.docs_dir} (supported: .pdf, .md, .txt). "
-                "The existing index was left unchanged."
-            )
+            raise self._no_documents()
         embeddings = self.store.embed_chunks(chunks)
         if reset:
             self.store.reset()
-        self.store.add(chunks, embeddings)
+        self.store.add(chunks, embeddings, hashes=hashes)
         return IngestReport(chunks=len(chunks), files=len({c.source for c in chunks}), skipped=skipped,
-                            unsupported=unsupported)
+                            unsupported=unsupported, embedded=len(chunks), added=sorted({c.source for c in chunks}),
+                            full=True)
+
+    def update(self) -> IngestReport:
+        """Bring the index up to date with the docs folder, embedding only what changed: new files
+        and files whose bytes changed are (re)indexed, removed files are dropped, the rest is kept.
+        Chunking never looks across files, so the result is the same as a full rebuild.
+
+        Safe like ingest(): every embedding is computed before the index is touched. An index built
+        with another embedding model, or before file fingerprints were stored, is rebuilt in full."""
+        if self.store.count() and not self.store.built_with_current_model():
+            return self.ingest(reset=True)
+        unsupported: list[str] = []
+        files = document_files(self.settings.docs_dir, unsupported)
+        stored = self.store.file_hashes()
+        current = {source: file_hash(path) for source, path in files.items()}
+        todo = {s: p for s, p in files.items() if not stored.get(s) or stored[s] != current[s]}
+        removed = sorted(set(stored) - set(files))
+        chunks, skipped, hashes = self._chunk_files(todo, current)
+        kept = [s for s in stored if s in files and s not in todo]
+        if not chunks and not kept:
+            raise self._no_documents()
+        embeddings = self.store.embed_chunks(chunks)  # the slow, failure-prone step: before any change
+        self.store.delete_sources([s for s in stored if s in todo] + removed)
+        self.store.add(chunks, embeddings, hashes=hashes)
+        indexed = {c.source for c in chunks}
+        return IngestReport(chunks=self.store.count(), files=len(indexed) + len(kept), skipped=skipped,
+                            unsupported=unsupported, embedded=len(chunks),
+                            added=sorted(s for s in indexed if s not in stored),
+                            changed=sorted(s for s in indexed if s in stored), removed=removed,
+                            unchanged=len(kept))
+
+    def _chunk_files(self, files: dict, hashes: dict[str, str] | None = None) -> tuple[list, list[str], dict]:
+        """Chunks of the given {source: path} files, the sources with no text, and their fingerprints."""
+        chunks, skipped = [], []
+        hashes = dict(hashes or {})
+        for source, path in files.items():
+            pages = load_file(path, source)
+            if not pages:
+                skipped.append(source)
+                continue
+            hashes.setdefault(source, file_hash(path))
+            chunks += chunk_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
+        return chunks, skipped, hashes
+
+    def _no_documents(self) -> NoDocumentsError:
+        return NoDocumentsError(
+            f"No readable documents found in {self.settings.docs_dir} (supported: .pdf, .md, .txt). "
+            "The existing index was left unchanged.")
+
+    def answer_key(self, question: str, k: int | None = None, mode: str | None = None,
+                   retrieval: str | None = None, rerank: bool = True, model: str | None = None) -> str:
+        """Cache key for an answer: the question plus everything else that shapes it."""
+        s = self.settings
+        mode = mode or s.answer_mode
+        return cache_key(question, model=model or s.llm_model, mode=mode, k=k or self.default_k(mode),
+                         retrieval=retrieval or s.retrieval,
+                         rerank=(s.rerank, s.rerank_pool) if rerank and self.store.reranker else None,
+                         temperature=s.temperature, seed=s.seed, list_answers=s.list_answers,
+                         expand_lists=s.expand_lists, list_char_budget=s.list_char_budget, num_ctx=s.num_ctx,
+                         max_answer_tokens=s.max_answer_tokens, index=self.store.fingerprint())
 
     def default_k(self, mode: str | None = None) -> int:
         return self.settings.top_k or MODES[mode or self.settings.answer_mode].k

@@ -6,6 +6,7 @@ import dataclasses
 import html
 import re
 import time
+import uuid
 from pathlib import Path
 
 import streamlit as st
@@ -127,6 +128,11 @@ def render_assistant(message: dict) -> None:
     st.markdown(with_citation_badges(message["content"]), unsafe_allow_html=True)
     if message.get("meta"):
         st.markdown(f'<div class="meta">{message["meta"]}</div>', unsafe_allow_html=True)
+    if message.get("question") and st.button("↻ Regenerate", key=f"regen-{message['id']}",
+                                             help="Write a new answer instead of the saved one."):
+        st.session_state.regenerate = True
+        st.session_state.pending_question = message["question"]
+        st.rerun()
     checks = message.get("checks") or []
     problems = citations.issues(checks)
     if problems:
@@ -144,18 +150,31 @@ def render_assistant(message: dict) -> None:
             st.markdown(source_cards(message["hits"], message["content"]), unsafe_allow_html=True)
 
 
-def reindex(pipeline: RAGPipeline, label: str, notes: list[str] | None = None) -> None:
-    """Rebuild the index and leave a message for the next run. On failure the old index is kept."""
+def index_summary(report, seconds: float) -> str:
+    """'Added 1 file, updated 1 · 42 passages embedded in 9s · 4 files unchanged.'"""
+    if report.full:
+        return f"Rebuilt the index: {report.chunks} passages from {report.files} file(s) in {seconds:.0f}s."
+    parts = [f"{verb} {len(files)} file{'s' if len(files) != 1 else ''}"
+             for verb, files in (("added", report.added), ("updated", report.changed), ("removed", report.removed))
+             if files]
+    if not parts:
+        return f"The index is up to date: {report.files} file(s), {report.chunks} passages, nothing to embed."
+    text = ", ".join(parts).capitalize() + f" · {report.embedded} passages embedded in {seconds:.0f}s"
+    return text + (f" · {report.unchanged} file(s) unchanged." if report.unchanged else ".")
+
+
+def reindex(pipeline: RAGPipeline, label: str, notes: list[str] | None = None, full: bool = False) -> None:
+    """Update the index (only new, changed and removed files; `full` rebuilds everything) and leave
+    a message for the next run. On failure the old index is kept."""
     start = time.perf_counter()
     try:
         with st.spinner(label):
-            report = pipeline.ingest(reset=True)
+            report = pipeline.ingest(reset=True) if full else pipeline.update()
     except Exception as exc:
         st.session_state.flash = [
             ("error", f"Indexing failed: {friendly_error(exc)} Your previous index is unchanged.")]
     else:
-        flash = [("success", f"Indexed {report.chunks} passages from {report.files} file(s) "
-                             f"in {time.perf_counter() - start:.0f}s.")]
+        flash = [("success", index_summary(report, time.perf_counter() - start))]
         flash += [("info", note) for note in notes or []]
         flash += [("warning", f"Skipped **{s}**: no extractable text (empty, unreadable, or a scanned PDF "
                               "that needs OCR).") for s in report.skipped]
@@ -226,10 +245,14 @@ with st.sidebar:
     if pending:
         st.warning(f"{len(pending)} file(s) not indexed yet.")
     if missing:
-        st.warning(f"{len(missing)} indexed file(s) were removed from disk. Re-index to drop them.")
-    if st.button("Re-index all documents", use_container_width=True,
-                 type="primary" if pending or missing else "secondary"):
-        reindex(pipeline, "Embedding documents… (about 1 s per 5 passages)")
+        st.warning(f"{len(missing)} indexed file(s) were removed from disk. Update the index to drop them.")
+    if st.button("Update index", use_container_width=True, type="primary" if pending or missing else "secondary",
+                 help="Embeds only new and edited files and drops removed ones. Edits made outside the app "
+                      "are picked up too."):
+        reindex(pipeline, "Updating the index… (about 1 s per 5 new passages)")
+    if st.button("Rebuild from scratch", use_container_width=True,
+                 help="Re-embeds every document. Only needed if something looks wrong with the index."):
+        reindex(pipeline, "Embedding every document… (about 1 s per 5 passages)", full=True)
 
     for source in sorted(indexed):
         st.markdown(f'<div class="doc" title="{html.escape(source)}">📄 {html.escape(pretty_source(source))}</div>',
@@ -288,7 +311,15 @@ if question:
         if chunk_count == 0:
             reply = {"role": "assistant",
                      "content": "Your library is empty. Add files in the sidebar, "
-                                "then click **Re-index all documents**."}
+                                "then click **Update index**."}
+            render_assistant(reply)
+        elif saved := (pipeline.cache.get(pipeline.answer_key(question, top_k, mode, retrieval, rerank))
+                       if pipeline.cache and not st.session_state.pop("regenerate", False) else None):
+            when = time.strftime("%d %b %H:%M", time.localtime(saved.created))
+            reply = {"role": "assistant", "content": saved.answer, "hits": saved.hits, "question": question,
+                     "id": uuid.uuid4().hex,
+                     "meta": f"⚡ Saved answer from {when} (it took {saved.seconds:.0f}s): same question, settings "
+                             "and documents", "checks": pipeline.check_citations(saved.answer, saved.hits)}
             render_assistant(reply)
         else:
             try:
@@ -317,6 +348,9 @@ if question:
                 checks = pipeline.check_citations(text, hits)
                 reply = {"role": "assistant", "content": text.strip(), "hits": hits, "meta": meta,
                          "checks": checks}
+                if pipeline.cache:  # keyed after retrieval: re-ranking may have switched itself off
+                    pipeline.cache.put(pipeline.answer_key(question, top_k, mode, retrieval, rerank),
+                                       reply["content"], hits, time.perf_counter() - start)
                 render_assistant(reply)
             except Exception as exc:  # most often: Ollama is not running or the model isn't pulled
                 reply = {"role": "assistant", "content": f"⚠️ {friendly_error(exc)}"}

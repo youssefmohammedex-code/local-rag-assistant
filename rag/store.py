@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import re
 import warnings
 from dataclasses import dataclass, replace
@@ -48,11 +49,41 @@ class VectorStore:
         self._bm25: tuple[list[str], BM25] | None = None
         self._heading_ids: dict[str, set[str]] = {}
         self._bm25_key: tuple | None = None
+        self._fingerprint_key: tuple | None = None
+        self._fingerprint = ""
         # (query, texts) -> relevance scores, or None to keep the fused ranking. Replaceable in tests.
         self.reranker = CrossEncoder(settings.rerank) if settings.rerank not in ("", "off") else None
 
     def _get_collection(self):
-        return self._client.get_or_create_collection(self.name, metadata={"hnsw:space": "cosine"})
+        # The embedding model is recorded so an index built with another model is rebuilt, not mixed.
+        return self._client.get_or_create_collection(
+            self.name, metadata={"hnsw:space": "cosine", "embed_model": self.settings.embed_model})
+
+    def built_with_current_model(self) -> bool:
+        return (self._collection.metadata or {}).get("embed_model") == self.settings.embed_model
+
+    def file_hashes(self) -> dict[str, str]:
+        """{source: fingerprint of the file it was indexed from}; "" for indexes built before
+        fingerprints were stored."""
+        if self.count() == 0:
+            return {}
+        return {m["source"]: m.get("file_hash", "") for m in self._collection.get(include=["metadatas"])["metadatas"]}
+
+    def fingerprint(self) -> str:
+        """Changes whenever the indexed content does: any file added, edited or removed, or another
+        collection or embedding model. Re-read only when the index was written."""
+        stamp = (self.name, self.count(), self._db_stamp())
+        if self._fingerprint_key != stamp:
+            files = sorted(self.file_hashes().items())
+            payload = repr((self.name, self.settings.embed_model, self.count(), files)).encode()
+            self._fingerprint = hashlib.sha256(payload).hexdigest()[:16]
+            self._fingerprint_key = stamp
+        return self._fingerprint
+
+    def delete_sources(self, sources: list[str]) -> None:
+        for source in sources:
+            self._collection.delete(where={"source": source})
+        self._bm25_key = self._fingerprint_key = None
 
     # nomic-embed-text is trained with task prefixes; using them noticeably improves retrieval.
     def _prefix(self, kind: str) -> str:
@@ -79,7 +110,7 @@ class VectorStore:
         with contextlib.suppress(Exception):  # collection did not exist
             self._client.delete_collection(self.name)
         self._collection = self._get_collection()
-        self._bm25_key = None
+        self._bm25_key = self._fingerprint_key = None
 
     def embed_chunks(self, chunks: list[Chunk], batch_size: int = 32) -> list[list[float]]:
         vectors: list[list[float]] = []
@@ -87,9 +118,12 @@ class VectorStore:
             vectors.extend(self.embed([c.text for c in chunks[i : i + batch_size]], kind="document"))
         return vectors
 
-    def add(self, chunks: list[Chunk], embeddings: list[list[float]] | None = None, batch_size: int = 256) -> None:
+    def add(self, chunks: list[Chunk], embeddings: list[list[float]] | None = None, batch_size: int = 256,
+            hashes: dict[str, str] | None = None) -> None:
         """Store chunks. Pass precomputed `embeddings` to separate the slow, failure-prone
-        embedding step from the write."""
+        embedding step from the write, and `hashes` ({source: file fingerprint}) so later updates
+        can tell which files changed."""
+        hashes = hashes or {}
         if embeddings is None:
             embeddings = self.embed_chunks(chunks)
         if len(embeddings) != len(chunks):
@@ -100,9 +134,10 @@ class VectorStore:
                 ids=[c.id for c in batch],
                 documents=[c.text for c in batch],
                 embeddings=embeddings[i : i + batch_size],
-                metadatas=[{"source": c.source, "page": c.page, "section": c.section} for c in batch],
+                metadatas=[{"source": c.source, "page": c.page, "section": c.section,
+                            "file_hash": hashes.get(c.source, "")} for c in batch],
             )
-        self._bm25_key = None
+        self._bm25_key = self._fingerprint_key = None
 
     def _db_stamp(self) -> tuple[int, ...]:
         """Changes whenever any process writes the index (Chroma keeps it in SQLite)."""

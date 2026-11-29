@@ -27,9 +27,13 @@ def _settings(args: argparse.Namespace) -> Settings:
 def cmd_ingest(args: argparse.Namespace) -> None:
     pipeline = RAGPipeline(_settings(args))
     start = time.perf_counter()
-    report = pipeline.ingest(reset=True)
+    report = pipeline.ingest(reset=True) if args.full else pipeline.update()
+    changes = ", ".join(f"{len(files)} {label}" for label, files in
+                        (("added", report.added), ("updated", report.changed), ("removed", report.removed)) if files)
     print(f"Indexed {report.chunks} chunks from {report.files} file(s) into '{pipeline.store.name}' "
-          f"in {time.perf_counter() - start:.1f}s")
+          f"in {time.perf_counter() - start:.1f}s: "
+          + (f"{changes}, {report.embedded} chunks embedded, {report.unchanged} file(s) unchanged"
+             if changes and not report.full else "full rebuild" if report.full else "already up to date"))
     for source in report.skipped:
         print(f"  Skipped {source}: no extractable text (empty, unreadable, or a scanned PDF that needs OCR)")
     if report.unsupported:
@@ -41,6 +45,15 @@ def cmd_ask(args: argparse.Namespace) -> None:
     pipeline = RAGPipeline(_settings(args))
     if pipeline.store.count() == 0:
         sys.exit(f"Collection '{pipeline.store.name}' is empty. Run `python -m rag ingest` first.")
+    key = pipeline.answer_key(args.question)
+    saved = pipeline.cache.get(key) if pipeline.cache and not args.no_cache else None
+    if saved:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(saved.created))
+        print(saved.answer)
+        print(f"\n(Saved answer from {when}; it took {saved.seconds:.0f}s. Use --no-cache for a new one.)")
+        report_sources(pipeline, saved.answer, saved.hits)
+        return
+    start = time.perf_counter()
     hits = pipeline.retrieve(args.question)
     answer = ""
     for token in pipeline.stream(args.question, hits):
@@ -51,7 +64,14 @@ def cmd_ask(args: argparse.Namespace) -> None:
         # The streamed answer had sections with nothing but filler; print the regenerated version.
         print(f"\n\n--- {repaired} section(s) had only filler; regenerated answer ---\n\n{fixed}", end="")
         answer = fixed
-    checks = pipeline.check_citations(citations.tidy_citations(answer, len(hits)), hits)
+    answer = citations.tidy_citations(answer, len(hits))
+    if pipeline.cache:
+        pipeline.cache.put(pipeline.answer_key(args.question), answer.strip(), hits, time.perf_counter() - start)
+    report_sources(pipeline, answer, hits)
+
+
+def report_sources(pipeline: RAGPipeline, answer: str, hits: list) -> None:
+    checks = pipeline.check_citations(answer, hits)
     if checks:
         print(f"\n\nCitation check: {citations.summary(checks)}")
         for line in citations.issues(checks):
@@ -70,7 +90,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--chunk-overlap", dest="chunk_overlap", type=int)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("ingest", help="index everything in data/docs").set_defaults(func=cmd_ingest)
+    ingest = sub.add_parser("ingest", help="index data/docs: only new, edited and removed files")
+    ingest.add_argument("--full", action="store_true", help="re-embed every document")
+    ingest.set_defaults(func=cmd_ingest)
 
     ask = sub.add_parser("ask", help="ask a question")
     ask.add_argument("question")
@@ -82,6 +104,7 @@ def main(argv: list[str] | None = None) -> None:
     ask.add_argument("--list-answers", dest="list_answers", choices=LIST_ANSWERS,
                      help="list questions: checklist = outline of the sections (default), single = plain answer, "
                           "per-item = one model call per few sections")
+    ask.add_argument("--no-cache", action="store_true", help="write a new answer even if this one was saved")
     ask.set_defaults(func=cmd_ask)
 
     args = parser.parse_args(argv)

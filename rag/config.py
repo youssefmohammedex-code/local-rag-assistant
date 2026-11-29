@@ -36,6 +36,9 @@ class Settings:
     # (~91 MB) is downloaded on first use; if that fails, search keeps its own ranking.
     rerank: str = field(default_factory=lambda: os.getenv("RAG_RERANK", "minilm"))
     rerank_pool: int = field(default_factory=lambda: _env_int("RAG_RERANK_POOL", 20))
+    # Reuse the saved answer when the same question is asked with the same settings and documents
+    # (rag/cache.py). "0" turns it off.
+    answer_cache: bool = field(default_factory=lambda: os.getenv("RAG_ANSWER_CACHE", "1") != "0")
     # List questions ("describe every module") get one extra passage per sub-section on top of the
     # normal top-k, within a total budget (~20k characters, about 5k tokens) that leaves room in
     # num_ctx for a long answer.

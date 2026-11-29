@@ -1,0 +1,89 @@
+"""Answer cache: asking the same question again returns the saved answer instantly.
+
+An answer takes 1-5 minutes on a laptop CPU, so a repeated question shouldn't cost that again.
+The key covers everything that shapes an answer: the question (case and spacing ignored), the
+model and answer settings, and a fingerprint of the indexed files. Editing, adding or removing
+a document changes the fingerprint, so no answer outlives the documents it came from. Stored in
+SQLite next to the index.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+import sqlite3
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from rag.store import Hit
+
+# Bump when prompts or answer post-processing change, so old answers aren't served by new code.
+CACHE_VERSION = 1
+MAX_ENTRIES = 500
+
+
+@dataclass
+class CachedAnswer:
+    answer: str
+    hits: list[Hit]
+    seconds: float  # how long the answer originally took
+    created: float  # unix time
+
+
+def normalize_question(question: str) -> str:
+    return " ".join(question.split()).casefold()
+
+
+def cache_key(question: str, **settings) -> str:
+    payload = json.dumps({"q": normalize_question(question), "v": CACHE_VERSION, **settings},
+                         sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+class AnswerCache:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._run("CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, answer TEXT, hits TEXT, "
+                  "seconds REAL, created REAL)")
+
+    def _run(self, *statements: tuple | str) -> list:
+        """Run statements in one transaction and close the file again (Windows keeps open files
+        locked). Returns the rows of the last one."""
+        db = sqlite3.connect(self.path, timeout=5)
+        try:
+            with db:
+                rows = []
+                for statement in statements:
+                    sql, params = (statement, ()) if isinstance(statement, str) else statement
+                    rows = db.execute(sql, params).fetchall()
+                return rows
+        finally:
+            db.close()
+
+    def get(self, key: str) -> CachedAnswer | None:
+        rows = self._run(("SELECT answer, hits, seconds, created FROM answers WHERE key = ?", (key,)))
+        if not rows:
+            return None
+        answer, hits, seconds, created = rows[0]
+        return CachedAnswer(answer, [Hit(**h) for h in json.loads(hits)], seconds, created)
+
+    def put(self, key: str, answer: str, hits: list[Hit], seconds: float) -> None:
+        hits_json = json.dumps([dataclasses.asdict(h) for h in hits], ensure_ascii=False)
+        self._run(("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?)",
+                   (key, answer, hits_json, seconds, time.time())),
+                  ("DELETE FROM answers WHERE key NOT IN (SELECT key FROM answers ORDER BY created DESC LIMIT ?)",
+                   (MAX_ENTRIES,)))
+
+    def clear(self) -> None:
+        self._run("DELETE FROM answers")
+
+    def __len__(self) -> int:
+        return self._run("SELECT COUNT(*) FROM answers")[0][0]
+
+    def __bool__(self) -> bool:
+        # Without this an empty cache is falsy (it has __len__), and `if pipeline.cache:` never saved
+        # the first answer, so the cache never filled.
+        return True
