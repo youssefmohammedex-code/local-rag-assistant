@@ -417,7 +417,7 @@ python -m eval.list_answers --cold --docs data/docs/sample --db data/chroma_eval
 **Baseline (seed 42, temperature 0):** 12 public list questions, 5 used in design and 7 held out.
 - **First run:** 11 were at 100%. Typer's "walk me through each part of the example upgrade" was at 67%, so the mean was 97.2%. This corrected the list-chooser results above, where that question showed 100% in one run, flagged there as possibly run-to-run variance.
 - **After fixing the chooser's position bias (next section):** **all 12 at 100%**.
-- **Citations:** 124 of 135 cited sentences pass the citation check. After the how-to citation change, the rerun gives 133 of 154; see [the how-to section](#how-to-answers-with-code-left-most-sentences-uncited).
+- **Citations:** 124 of 135 cited sentences pass the citation check. After the how-to citation change, the rerun gives 133 of 154; see [the how-to section](#how-to-answers-with-code-left-most-sentences-uncited). After [correcting wrong passage numbers](#correcting-wrong-passage-numbers), the rerun gives **167 of 172** (gen 113/117, PDF 29/30, sample 25/25), with coverage still 100%.
 - **Filler:** no answer has any left.
 - **Time:** about 45 minutes.
 - **Per-question tables:** `eval/results/list_answers_{gen,pdf,sample}.md`.
@@ -443,7 +443,22 @@ python -m eval.list_answers --cold --docs data/docs/sample --db data/chroma_eval
 | **16 list questions not used for this** (7 public, 9 on private docs) | letters decided 11, all correct. Of the 5 that needed the fallback: **3 correct picks, 2 still undecided (both lists kept, as before), 0 wrong** |
 | Reproducible rerun of the 9 package-doc list questions | Typer upgrade 67% → **100%**; python-dotenv use cases still 100%, now with exactly its 4 use cases. The **7 questions the letters decide reproduced the earlier answers character for character**, in a separate run on a later day |
 
-To measure the spread at the app's real setting instead, use `--temperature 0.1 --seed none --runs 3`. That takes about 3 hours.
+### Run-to-run spread at the app's real setting
+
+The benchmark above is reproducible on purpose: temperature 0 and a fixed seed. The app answers at temperature 0.1 with a random seed, so the same question can get a different answer each time. To measure how different, the 11 package-doc list questions were each answered 3 times at that setting (`--temperature 0.1 --seed none --runs 3`, about 2 h 45 min):
+
+| Set | Answers | Coverage | Filler left | Citations supported |
+|---|---|---|---|---|
+| gen (9 questions) | 27 | **100% in every run** | 0 | 270/290 (93%) |
+| PDF (2 questions) | 6 | **100% in every run** | 0 | 88/92 (96%) |
+
+**Findings:**
+- **The wording changes, the content doesn't.** No question got the same text 3 times, but every run named every expected item, with the same headings. For python-dotenv's use cases, the 3 answers differ only by a comma, a pair of backticks and one extra citation. orjson's FAQ question, which scored 100%, 80% and 60% across runs in an early version of list answers, now scores 100% in all 3.
+- **Answer length varies more on open questions:** charset-normalizer's section descriptions ranged from 1,327 to 2,217 characters across runs, all with the same 11 headings.
+- **One answer broke its links.** In 1 of 3 runs of "List every 2.14 release of pydantic", the model replaced all 15 GitHub pull-request links with passage numbers (`[#14136](https://12)`). The release list was complete and correct, but that run's citations fell to 1/9 supported, which is most of the gap to 100% on gen. A search of every saved benchmark answer found this in no other answer, including all fixed-seed runs. Restoring links from the cited passage would fix it; that isn't done yet.
+- **Hand-checked:** the broken-links answer and all 3 python-dotenv answers in full; the rest by their per-run counts (headings, length, citations).
+
+Per-question tables: `eval/results/list_answers_{gen,pdf}_t01.md`.
 
 ### Model comparison: `llama3.2:3b` vs `qwen2.5:7b`
 
