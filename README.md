@@ -118,13 +118,13 @@ pip install -r requirements.txt
 
 The re-ranking model (~91 MB) is downloaded from Hugging Face the first time you ask a question, and used offline after that. Set `RAG_RERANK=off` to skip it.
 
-Run `python -m rag ingest` again after adding or editing documents: only the changed files are embedded (`--full` re-embeds everything).
-
 **3. Add documents** to `data/docs/` (a sample handbook is included), then index them:
 
 ```bash
 python -m rag ingest
 ```
+
+Run `python -m rag ingest` again after adding or editing documents: only the changed files are embedded (`--full` re-embeds everything).
 
 **4. Ask questions:**
 
@@ -226,6 +226,8 @@ GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plu
 - [x] Cross-encoder re-ranking of the top search results
 - [ ] Arabic document support (multilingual embedding model) and evaluation
 - [x] Answer caching and incremental re-indexing
+
+Release notes: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
