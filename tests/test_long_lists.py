@@ -95,16 +95,19 @@ def test_skipped_sections_are_written_and_inserted(pipeline):
     modules = next(lst for lst in plan if lst[1].endswith("Modules"))
     pipeline._answered_lists[question] = modules
     items = pipeline.list_items(question, hits, lists=[modules])
-    written = [i.name for i in items if not i.name.endswith(("B — Part B", "C — Part C"))]
-    answer = "\n\n".join(f"### {n}\n- {n} is described here [1]." for n in written)
+    written = [i for i in items if not i.name.endswith(("B — Part B", "C — Part C"))]
+    answer = "\n\n".join(f"### {i.name}\n- {i.name[:8]} owns component {i.name[7]} [{i.passages[0]}]." for i in written)
     pipeline._llm = SummarizingLLM()
     fixed, repaired = pipeline.repair_filler(question, hits, answer)
     headings = [line[4:] for line in fixed.splitlines() if line.startswith("### ")]
     assert repaired == 2 and headings == [i.name for i in items]  # the two skipped ones, in document order
 
 
-def test_no_note_when_the_chooser_keeps_both_lists(pipeline):
+def test_no_note_when_the_chooser_keeps_both_lists(pipeline, monkeypatch):
     from test_list_answers import FakeLLM, _setup
+
+    from rag import pipeline as pl
+    monkeypatch.setattr(pl, "NESTED_BY_WORDING", False)  # the guide's two lists are nested (see nested_pick)
     question, hits = _setup(pipeline, "checklist")
     pipeline.settings = dataclasses.replace(pipeline.settings, list_char_budget=3000)
     hits = pipeline.retrieve(question, k=4)

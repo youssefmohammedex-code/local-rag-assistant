@@ -10,7 +10,7 @@ from pathlib import Path
 
 import ollama
 
-from rag.bm25 import identifiers, tokenize
+from rag.bm25 import STOPWORDS, identifiers, tokenize
 from rag.cache import AnswerCache, cache_key
 from rag.chunking import chunk_pages
 from rag.citations import CitationCheck, check_citations, correct_citations, same_heading, segments, tidy_citations
@@ -55,6 +55,7 @@ _LIST_QUESTION = re.compile(r"\b(all|every|each|list|enumerate)\b", re.IGNORECAS
 LIST_CANDIDATES = 20  # candidates whose sections (and their ancestors) are considered as "the list"
 MIN_ITEM_CHARS = 350  # never trim a list item below this (heading + first lines)
 MAX_NODE_CHILDREN = 60  # sub-headings included when describing a section for selection
+NESTED_BY_WORDING = True  # chooser undecided between nested lists: the question's wording decides (nested_pick)
 
 
 def is_list_question(question: str) -> bool:
@@ -163,6 +164,30 @@ def _is_ancestor(a: tuple, b: tuple) -> bool:
 
 def _nested(a: tuple, b: tuple) -> bool:
     return _is_ancestor(a, b) or _is_ancestor(b, a)
+
+
+def nested_pick(question: str, lists: list) -> int | None:
+    """For two nested lists the chooser can't decide between (a whole changelog and one release's
+    "Added / Fixed"), the question's wording decides. The inner list sits under one item of the outer
+    list (the release "0.10.0 (August 7th, 2020)", Typer's "Example upgrade"): if the question names
+    that item, by one of its codes or by most of its words, it asks about the inner list; otherwise
+    it asks about the outer one. Only the item counts, not the inner list's own heading: "What's
+    Changed" sits under every pydantic release, so "what changed in each release" doesn't name one.
+    None when the question names a code (a version) that neither the item nor the outer list's
+    heading has: it asks about something specific that wasn't found, and the whole list isn't it."""
+    if len(lists) != 2 or not _nested(lists[0], lists[1]):
+        return None
+    outer = 0 if _is_ancestor(lists[0], lists[1]) else 1
+    outer_path, inner_path = lists[outer][1], lists[1 - outer][1]
+    item = (inner_path[len(outer_path):].lstrip(" >") if outer_path else inner_path).split(" > ")[0]
+    q_codes, q_words = identifiers(question), set(tokenize(question))
+    item_codes = identifiers(item)
+    item_words = {w for w in tokenize(item) if w.isalpha() and w not in STOPWORDS}
+    if q_codes & item_codes or (item_words and 2 * len(item_words & q_words) >= len(item_words)):
+        return 1 - outer
+    if q_codes - identifiers(outer_path):
+        return None
+    return outer
 
 
 def list_heading(source: str, parent: str, kids: list) -> str:
@@ -585,7 +610,9 @@ class RAGPipeline:
         if letters[0] is not None and letters[0] == letters[1]:
             return letters[0]
         headings = [self._ask_choice(question, lists, order, by_heading=True) for order in ([0, 1], [1, 0])]
-        return headings[0] if headings[0] is not None and headings[0] == headings[1] else None
+        if headings[0] is not None and headings[0] == headings[1]:
+            return headings[0]
+        return nested_pick(question, lists) if NESTED_BY_WORDING else None
 
     def _ask_choice(self, question: str, lists: list, order: list[int], by_heading: bool) -> int | None:
         """One chooser question with the lists in `order`; the index of the list picked, or None."""
@@ -662,9 +689,10 @@ class RAGPipeline:
                                     instructions=checklist_instructions(items))
             yield from self._stream_call(request)
             plan = self._list_plans.get(question, [])
-            # Only a known list is completed. Tried and reverted: completing the outer of two nested lists
-            # when the chooser is undecided. Right for "every release in the changelog", wrong for
-            # "each part of the example upgrade" (the inner list), and no structural signal told them apart.
+            # Only a known list is completed. When the chooser is undecided between two nested lists, the
+            # question's wording decides (nested_pick): completing the outer list blindly was tried and
+            # reverted, right for "every release in the changelog", wrong for "each part of the example
+            # upgrade" (the inner list), and no structural signal told them apart.
             answered = plan[choice] if choice is not None else plan[0] if len(plan) == 1 else None
             self._answered_lists[question] = answered
             missing = items_without_passages(answered, hits) if answered else []

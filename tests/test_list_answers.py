@@ -3,6 +3,7 @@
 import dataclasses
 import re
 
+import pytest
 from test_lists import GUIDE, overlap_scorer
 
 
@@ -25,6 +26,14 @@ class FakeLLM:
         sections = re.findall(r"### (.+)", prompt) or ["answer"]
         yield {"message": {"content": f"call {len(self.prompts)}: {', '.join(sections)}"}, "done": False}
         yield {"message": {"content": ""}, "done": True, "eval_count": 5, "eval_duration": 1e9}
+
+
+@pytest.fixture
+def undecided(monkeypatch):
+    """Keep both lists when the fake chooser gives no usable reply, as before nested_pick: the guide's
+    "Guide" and "Guide > Modules" are nested, and "Describe every module" names "Modules"."""
+    from rag import pipeline as pl
+    monkeypatch.setattr(pl, "NESTED_BY_WORDING", False)
 
 
 def _setup(pipeline, strategy):
@@ -59,7 +68,7 @@ def test_per_item_calls_see_only_their_items_passages(pipeline):
     assert pipeline.last_stats.tokens == 5 * len(prompts)
 
 
-def test_checklist_is_one_call_listing_every_section(pipeline):
+def test_checklist_is_one_call_listing_every_section(pipeline, undecided):
     question, hits = _setup(pipeline, "checklist")
     items = pipeline.list_items(question, hits)
     pipeline.generate(question, hits)
@@ -107,7 +116,7 @@ def test_checklist_answers_from_the_list_both_orders_agree_on(pipeline):
         assert f"### {name}" in prompt
 
 
-def test_checklist_shows_passages_in_document_order_with_their_real_ids(pipeline):
+def test_checklist_shows_passages_in_document_order_with_their_real_ids(pipeline, undecided):
     question, hits = _setup(pipeline, "checklist")
     pipeline.generate(question, hits)
     shown = [int(n) for n in re.findall(r'<passage id="(\d+)"', pipeline._llm.prompts[0])]
@@ -117,7 +126,7 @@ def test_checklist_shows_passages_in_document_order_with_their_real_ids(pipeline
     assert shown != sorted(shown)  # retrieval order really was different
 
 
-def test_checklist_keeps_both_lists_when_the_orders_disagree(pipeline):
+def test_checklist_keeps_both_lists_when_the_orders_disagree(pipeline, undecided):
     question, hits = _setup(pipeline, "checklist")
     pipeline._llm = FakeLLM(chooser=lambda p: "A")  # position bias: always the first option
     pipeline.generate(question, hits)
@@ -158,6 +167,49 @@ def test_letters_that_agree_are_never_second_guessed(pipeline):
     pipeline._llm = FakeLLM(chooser=lambda p: _letter_of(p, "Modules:") if "single letter" in p else "Guide")
     pipeline.generate(question, hits)
     assert len(pipeline._llm.choices) == 2
+
+
+CHANGELOG = ("hc.pdf", "HTTP Core > Changelog", [("Version 1.0.9 (April 24th, 2025)", ""), ("1.0.0 (October 6th, 2023)", "")])
+RELEASE = ("hc.pdf", "HTTP Core > Changelog > 0.10.0 (August 7th, 2020)", [("Added", ""), ("Fixed", "")])
+PYDANTIC = ("pd.md", "Pydantic", [("Installation", ""), ("v2.14.0a1 (2026-05-22)", "")])
+WHATS_CHANGED = ("pd.md", "Pydantic > v2.14.0a1 (2026-05-22) > What's Changed", [("Packaging", ""), ("Fixes", "")])
+README = ("typer.md", "Typer", [("Install", ""), ("Example upgrade", "")])
+UPGRADE = ("typer.md", "Typer > Example upgrade", [("An example with one file", ""), ("Run it", "")])
+
+
+@pytest.mark.parametrize("question,lists,wanted", [
+    # The question doesn't name the release the inner list belongs to: the whole changelog.
+    ("List every release in the changelog of httpcore-guide.", [CHANGELOG, RELEASE], 0),
+    ("Which releases does the httpcore-guide changelog list?", [RELEASE, CHANGELOG], 1),
+    # "changed" is in "What's Changed", under every release: it doesn't name this one.
+    ("What changed in each pydantic release?", [WHATS_CHANGED, PYDANTIC], 1),
+    # The question names the item the inner list sits under: by its code, or by its words.
+    ("What are all the changes in httpcore 0.10.0?", [CHANGELOG, RELEASE], 1),
+    ("Walk me through each part of the Typer example upgrade.", [README, UPGRADE], 1),
+    # A version neither list has: something specific that wasn't found. Stay undecided.
+    ("List all the changes in httpcore 1.0.0.", [CHANGELOG, RELEASE], None),
+    # Not nested: nothing to decide by wording.
+    ("List every release and every module.", [CHANGELOG, README], None),
+])
+def test_nested_lists_are_decided_by_the_questions_wording(question, lists, wanted):
+    from rag.pipeline import nested_pick
+    assert nested_pick(question, lists) == wanted
+
+
+def test_the_wording_decides_the_guide_too(pipeline):
+    # "Describe every module" names "Modules", the item of "Guide" that the inner list sits under.
+    question, hits = _setup(pipeline, "checklist")
+    wanted = next(lst for lst in pipeline._list_plans[question] if lst[1].endswith("Modules"))
+    assert pipeline.choose_list(question) == pipeline._list_plans[question].index(wanted)
+
+
+def test_an_undecided_chooser_falls_back_to_the_wording_for_nested_lists(pipeline, monkeypatch):
+    from rag import pipeline as pl
+    pipeline._list_plans["List every release."] = [RELEASE, CHANGELOG]
+    pipeline._llm = FakeLLM(chooser=lambda p: "A" if "single letter" in p else "no idea")  # undecided
+    assert pipeline.choose_list("List every release.") == 1
+    monkeypatch.setattr(pl, "NESTED_BY_WORDING", False)  # before: both lists kept
+    assert pipeline.choose_list("List every release.") is None
 
 
 def test_heading_matches():
