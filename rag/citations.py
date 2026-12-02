@@ -347,6 +347,25 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
     return results
 
 
+def failed_sections(answer: str, checks: list[CitationCheck]) -> set[str]:
+    """Headings (as check_citations reads them: citations and * stripped) of the sections where at
+    least one sentence was checked and none is supported: the whole section is unbacked. qwen wrote
+    "This is the latest version as of April 24th, 2025 [1]" under 28 httpcore releases whose
+    passages held their real changes; no filler pattern names that, but no citation backs it."""
+    claims = _claims(answer)
+    supported: dict[str, bool] = {}
+    for c in checks:
+        heading = claims[c.index].heading
+        if heading is not None:
+            supported[heading] = supported.get(heading, False) or c.status == "supported"
+    return {heading for heading, ok in supported.items() if not ok}
+
+
+def claim_heading(heading: str) -> str:
+    """A section heading as check_citations reads it."""
+    return _CITATION.sub("", heading).strip(" *")
+
+
 def _heading_key(heading: str) -> str:
     """'5. Attendance' and 'Attendance', '[2.0.11](https://...) (2022-01-30)' and '2.0.11 (2022-01-30)'
     compare equal: link targets, a leading ordinal, case and punctuation are ignored."""

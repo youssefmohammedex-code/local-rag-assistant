@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Nested lists decided by the question's wording:** when the list chooser can't decide between a list and one nested inside it (a changelog and one release's changes), the question's wording picks one. On the undecided cases it was measured on, it decided 7 of 8 correctly and left the 8th undecided, as it should.
+- **Sections no citation supports are rewritten:** a list section where no checked sentence is backed by its citation is regenerated from its own passages, like filler, and the rewrite is kept only if its citations check out. This catches invented text that no filler pattern names. One httpcore answer had 28 sections of "This is the latest version as of <date>"; after the fix, 93 of its 106 cited sentences pass the check, up from 28 of 68. Saved answers are recomputed (cache version 4).
+
 ## 1.0.0 (2026-12-02)
 
 First release: a fully offline document assistant for a laptop CPU, with every design decision measured. See [docs/EVALUATION.md](docs/EVALUATION.md) for how each number was obtained, including what didn't work.

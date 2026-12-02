@@ -13,7 +13,16 @@ import ollama
 from rag.bm25 import STOPWORDS, identifiers, tokenize
 from rag.cache import AnswerCache, cache_key
 from rag.chunking import chunk_pages
-from rag.citations import CitationCheck, check_citations, correct_citations, same_heading, segments, tidy_citations
+from rag.citations import (
+    CitationCheck,
+    check_citations,
+    claim_heading,
+    correct_citations,
+    failed_sections,
+    same_heading,
+    segments,
+    tidy_citations,
+)
 from rag.config import Settings
 from rag.errors import NoDocumentsError
 from rag.filler import duplicate_headings, filler_headings, insert_sections, is_filler, splice
@@ -717,11 +726,19 @@ class RAGPipeline:
 
         Sections the answer skipped are written the same way, when it is clear which list the
         answer was for: given 35 charset-normalizer releases with passages, the model wrote only 11
-        and skipped all 24 of the 3.x releases at the top. They are inserted in document order."""
+        and skipped all 24 of the 3.x releases at the top. They are inserted in document order.
+
+        So are sections none of whose citations checks out (rag.citations.failed_sections), with one
+        more condition: the new text replaces the old only if at least one of its sentences is
+        supported, so a section the check merely misreads is never made worse."""
         items = self.list_items(question, hits)
         todo: list[tuple[str | None, ListItem]] = []  # (heading in the answer, or None if skipped)
         filler = filler_headings(answer)
-        for heading in filler + [h for h in duplicate_headings(answer) if h not in filler]:
+        copies = [h for h in duplicate_headings(answer) if h not in filler]
+        failed = failed_sections(answer, self.check_citations(answer, hits)) if items else set()
+        unbacked = [h for h, _, _ in answer_sections(answer)
+                    if claim_heading(h) in failed and h not in filler and h not in copies]
+        for heading in filler + copies + unbacked:
             item = next((i for i in items if same_heading(i.name, heading)), None)
             if item and all(item is not other for _, other in todo):
                 todo.append((heading, item))
@@ -752,10 +769,14 @@ class RAGPipeline:
                     body = next((b for h, b in written if re.fullmatch(r"\[?(\d+)\]?", h.strip())
                                  and int(h.strip("[] ")) in item.passages), None)
                 if body is not None and not is_filler(body):
+                    body = fix_item_citations(body, item.passages)
+                    if heading in unbacked and not any(
+                            c.status == "supported" for c in self.check_citations(f"### {heading}\n{body}", hits)):
+                        continue
                     if heading is None:
-                        added.append((item.name, fix_item_citations(body, item.passages)))
+                        added.append((item.name, body))
                     else:
-                        bodies[heading] = fix_item_citations(body, item.passages)
+                        bodies[heading] = body
         answer = splice(answer, bodies)
         if added:
             answer = insert_sections(answer, added, [i.name for i in answered_items], same_heading,

@@ -20,7 +20,7 @@ from pathlib import Path
 from rag.store import Hit
 
 # Bump when prompts or answer post-processing change, so old answers aren't served by new code.
-CACHE_VERSION = 3  # 2: citation numbers corrected; 3: broken links restored
+CACHE_VERSION = 4  # 2: citation numbers corrected; 3: broken links restored; 4: nested lists, unbacked sections
 MAX_ENTRIES = 500
 
 

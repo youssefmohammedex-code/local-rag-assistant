@@ -17,17 +17,17 @@ Every design decision is backed by a measurement, usually on question sets writt
 - **Cross-encoder re-ranking:** a small model (MiniLM, ONNX on CPU) reads the question and each of the top 20 results together and re-orders them. On questions not used to set it up, the right passage comes first 95% of the time instead of 84%, for about 1 s per question.
 - **Complete answers to "list every X" questions:**
   - **List expansion:** retrieval adds one passage per sub-section of the section being listed. Top-k alone clusters on a few items.
-  - **List chooser:** the model picks which of two candidate lists the question means. It's asked in both orders to cancel position bias, falls back to naming the list's heading when its letters disagree, and declines to choose when still unsure.
+  - **List chooser:** the model picks which of two candidate lists the question means. It's asked in both orders to cancel position bias, falls back to naming the list's heading when its letters disagree. When it's still unsure between a list and one nested inside it (a changelog and one release's changes), the question's wording decides.
   - **Answer outline:** the answer is written against an outline, so the model can't silently skip items.
 - **Answers you can check:**
   - **Citation checker:** every cited sentence is matched against the passage it cites. Wrong passage ids, invented sentences and facts moved between sections are flagged in the UI.
   - **Citation correction:** a wrong passage number is replaced when exactly one passage of that section contains the whole sentence. On 32 fresh answers, cited sentences that pass the check went from 77% to 92%, and all 22 corrections were right.
-  - **Filler repair:** sections the model leaves empty ("No specific versions mentioned"), skips or copies from another item are regenerated from their own passages.
+  - **Filler repair:** sections the model leaves empty ("No specific versions mentioned"), skips, copies from another item or fills with sentences no citation supports are regenerated from their own passages.
   - **Very long lists:** items that don't fit in the context are named in a closing note, so the answer doesn't look complete when it isn't.
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 196 tests, and they run on GitHub Actions without Ollama.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 208 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
@@ -44,6 +44,7 @@ Every design decision is backed by a measurement, usually on question sets writt
 | Citation checker on answers not used to build it | **22 of 24** flags are real errors |
 | Correcting wrong passage numbers, 32 fresh answers | cited sentences passing the check 77% → **92%**; 22 of 22 corrections right |
 | Filler repair on 3 answers never used to build it | **102 of 102** empty sections filled, all citations checked |
+| Rewriting sections no citation supports, replayed on the 8 saved answers it flags | every answer kept or improved; the invented httpcore answer went from 28 of 68 cited sentences passing to **93 of 106**, with nothing invented in any rewrite (checked by hand) |
 | Updating the index after editing 1 of 9 files (777 passages) | full rebuild 248 s → **26 s**; result identical to a full rebuild |
 | Asking a question again | 116 s → **under 4 s** (saved answer) |
 | Loop detector, replayed on 124 saved answers | stopped the 3 runaways, **0** of 121 normal answers |
@@ -54,7 +55,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 
 - **Speed:** qwen2.5:7b writes about 3–4 tokens/s on a laptop CPU. A long list answer takes 3–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
 - **Very long lists only get details for what fits:** about 30 releases fit in the context budget for retrieved passages. The rest are named in a closing note from the document's headings, without details.
-- **The list chooser sometimes can't decide:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. On whole-changelog questions it stays undecided on 5 of 12 phrasings, all nested lists (the changelog and one release's sub-list). Then the closing note and the repair of skipped sections don't run.
+- **The list chooser sometimes can't decide, or picks the wrong list:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. Between nested lists, the question's wording now decides (7 of 8 undecided cases, all correct). On 3 held-out changelog questions the chooser itself picked one release's sub-list instead of the changelog, and the wording rule never overrides it.
 - **How-to answers with code cite less:** on held-out how-to questions, 37% of sentences carry a citation (up from 15%), against about 60% for factual questions. Citations the model writes inside code are moved out so copied code still runs.
 - **Re-ranking can also push a right passage down:** on the 30 questions it was chosen on, it moved 5 answers up to rank 1 and 2 down. One of them fell out of the top 10.
 - **Wrong passage numbers are corrected only when the choice is unique:** one passage of the sentence's section (or, without a heading, the only matching passage) must contain the whole sentence. Near misses keep their flag, and a fact written under the wrong heading is flagged, not renumbered.

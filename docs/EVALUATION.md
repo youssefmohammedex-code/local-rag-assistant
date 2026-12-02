@@ -21,6 +21,8 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Model comparison: `llama3.2:3b` vs `qwen2.5:7b`](#model-comparison-llama323b-vs-qwen257b)
   - [Stopping repetition loops](#stopping-repetition-loops)
   - [Very long lists: whole changelogs](#very-long-lists-whole-changelogs)
+  - [Undecided between nested lists: the question's wording decides](#undecided-between-nested-lists-the-questions-wording-decides)
+  - [Sections no citation supports (rewritten like filler)](#sections-no-citation-supports-rewritten-like-filler)
   - [How-to answers with code left most sentences uncited](#how-to-answers-with-code-left-most-sentences-uncited)
   - [Cross-encoder re-ranking](#cross-encoder-re-ranking)
   - [Incremental re-indexing and the answer cache](#incremental-re-indexing-and-the-answer-cache)
@@ -538,7 +540,62 @@ All answers are cold and seeded (`--cold`, seed 42, temperature 0); the before n
 - **A yes/no question per list,** for when the chooser can't decide: in every undecided case the model said yes to both lists or no to both, so it never decided anything.
 - **Completing the outer list** when the two candidates are nested (the whole changelog and one release's "Added / Fixed"): right for "every release in the changelog", wrong for questions like Typer's "each part of the example upgrade", where the inner list is the answer. The document's structure can't tell these apart; only the question's wording can.
 
-**The limit that remains:** across 12 phrasings of whole-changelog questions, the chooser decided 7 (all correctly) and stayed undecided on 5, all of them nested lists. When it's undecided, both lists are kept, and filler repair still runs, but the note and the skipped-section repair don't, because it isn't clear which list the answer should complete. The three questions above are phrasings the chooser decides, one per changelog.
+**The limit this left:** across 12 phrasings of whole-changelog questions, the chooser decided 7 (all correctly) and stayed undecided on 5, all of them nested lists. When it's undecided, both lists are kept, and filler repair still runs, but the note and the skipped-section repair don't, because it isn't clear which list the answer should complete. The next section closes most of that gap with the question's wording.
+
+### Undecided between nested lists: the question's wording decides
+
+**The rule** (`nested_pick`, used only when the chooser is undecided and one list sits inside the other): take the item of the outer list that holds the inner list (a release such as `[1.1.0]`).
+- **The question names that item** (its version code, or at least half its words): the inner list is meant.
+- **The question names a code the outer list's heading doesn't have** ("List all the changes in httpcore 1.0.0", when 1.0.0 isn't the item): still undecided, because the question asks about something specific that wasn't found.
+- **Otherwise** the outer list: the question asks about the list as a whole.
+
+The inner list's own heading doesn't count. "What's Changed" sits under every pydantic release, so "what changed in each release" doesn't name one.
+
+**Measured only on what the chooser leaves undecided** (cold, seed 42, temperature 0):
+
+| Question set | Undecided by the chooser | Decided by the rule |
+|---|---|---|
+| 12 whole-changelog phrasings (used to design it) | 5, all nested | **5 of 5 correct** (the outer list) |
+| 11 held-out list questions (8 Markdown, 3 PDF) | 3, all nested | **2 correct** (the outer list); "List all the changes in httpcore 1.0.0" stays undecided, as it should |
+| 23 benchmark questions | 0 | nothing changes |
+| 10 questions on private documents | 1, not nested | nothing changes |
+
+**End to end:** 7 whole-changelog questions the rule now decides were answered in full (pydantic, python-dotenv, httpcore PDF). The rule picked the whole changelog in all 7, with 94–100% coverage and the "Also in this list, without details" note where releases didn't fit. Hand-checking them found one answer with invented sections, which led to the next section. Results are in `eval/results/nested_lists_{gen,pdf}.md` (the answers before that fix).
+
+**Chooser mistakes the rule can't fix,** seen on the held-out questions, all on questions the chooser does decide (the rule never overrides it):
+- "Summarize each release in the python-dotenv changelog" got one release's sub-list (`[1.1.0]`) instead of the changelog.
+- Two questions about pydantic v2.14.4 and v2.14.3 got another release's sub-list.
+
+### Sections no citation supports (rewritten like filler)
+
+**What happened:** in the httpcore answer to "List every release in the changelog", qwen2.5:7b wrote one bullet under each of the 28 newest releases: "This is the latest version as of April 24th, 2025 [1]", with a different date each time. That's invented. The passages it was shown held every one of those releases' real changes, and the two other httpcore phrasings used them. The filler detector missed it because none of its patterns says "nothing here". The citation checker flagged all 28.
+
+**The fix, without a new phrase list:** a section where at least one sentence was checked and none is supported (`rag.citations.failed_sections`) is regenerated by the same repair as filler. One condition guards against the checker's own mistakes (it uses word overlap): the new text replaces the old only if at least one of its sentences passes the check.
+
+**Flagged in saved answers** (detection only): 27 sections in the httpcore answer and 10 in python-dotenv's. In the earlier benchmark answers, most flag 0, and none flags more than 5.
+
+**Replayed on every saved answer it flags** (the same stored first pass, then the new repair):
+
+| Answer | Sections rewritten | Citations supported, before → after |
+|---|---|---|
+| httpcore PDF, "List every release in the changelog" (used to design it) | 27 | 28/68 → **93/106** |
+| python-dotenv, "List every release in the changelog" | 10 | 57/86 → **74/84** |
+| pydantic, "List every release in the changelog" | 4 (1 by this rule; 3 were copies of each other) | 77/79 → 78/79 |
+| httpcore PDF, "Which releases does the changelog list?" | 1 | 94/104 → 95/104 |
+| pydantic, "List every 2.14 release" (benchmark, and the same answer in one run at 0.1) | 1 | 20/21 → **22/22** |
+| pydantic, "List every 2.14 release", another run at 0.1 (the one with broken links) | 5 | 1/9 → **20/20** |
+| annotated-types, "Describe each constraint type" (run at 0.1) | 1 | 13/14 → **16/16** |
+| charset-normalizer, "Describe each top-level section" (run at 0.1) | 2 | 14/17 → **22/24** |
+
+**Checked by hand, every rewritten section against its passages:**
+- **httpcore:** the 27 invented bullets are now each release's real changes.
+- **python-dotenv:** the 10 sections keep the same changes with the right passage numbers. The old ones were off by one or two, and some pointed past the last passage. One old section (0.7.1) also listed two of 0.7.0's changes, and the rewrite dropped them.
+- **pydantic:** a section that said "I don't know" now has its release's changes.
+- **Nothing invented** in any rewrite. Three python-dotenv bullets carry leftover pull-request markers like `([#60])`, which are harmless.
+
+**Cost:** about one extra model call per 8 flagged sections, and none for answers whose citations check out. The 27 httpcore sections took 10 minutes.
+
+**Not covered:** wrong passage numbers in a section where at least one sentence is right are left to the existing number correction, which fixes only certain cases.
 
 ### How-to answers with code left most sentences uncited
 

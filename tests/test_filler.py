@@ -56,14 +56,16 @@ class SummarizingLLM:
 
 def test_repair_regenerates_only_filler_sections_without_the_question(pipeline):
     question, hits = _list_setup(pipeline)
-    names = [i.name for i in pipeline.list_items(question, hits) if i.name.startswith("Module")]
-    answer = "\n\n".join(f"### {n}\n" + ("- No specific information provided [1]." if n.endswith(("A", "C"))
-                                           else f"- {n} is described here [2].") for n in names)
+    modules = [i for i in pipeline.list_items(question, hits) if i.name.startswith("Module ")]
+    names = [i.name for i in modules]
+    answer = "\n\n".join(f"### {i.name}\n" + ("- No specific information provided [1]." if i.name.endswith(("A", "C"))
+                                                else f"- {i.name[:8]} owns component {i.name[7]} [{i.passages[0]}].")
+                         for i in modules)
     pipeline._llm = SummarizingLLM()
     fixed, repaired = pipeline.repair_filler(question, hits, answer)
     assert repaired == 2 and filler_headings(fixed) == []
     assert "### Module A — Part A\n- Module A — Part A owns its component" in fixed
-    assert "- Module B — Part B is described here [2]." in fixed  # untouched
+    assert f"- Module B owns component B [{modules[1].passages[0]}]." in fixed  # untouched
     prompt = pipeline._llm.prompts[0]
     assert question not in prompt and "Question: What does each of these sections" in prompt
     items = {i.name: i for i in pipeline.list_items(question, hits)}
@@ -133,6 +135,53 @@ def test_repair_rewrites_sections_copied_under_other_items(pipeline):
     pipeline._llm = SummarizingLLM()
     fixed, repaired = pipeline.repair_filler(question, hits, answer)
     assert repaired == 3 and all(f"- {n} owns its component" in fixed for n in names)
+
+
+def test_failed_sections_are_those_no_checked_sentence_supports():
+    from rag.citations import check_citations, failed_sections
+    passages = ["Version 1.0 adds a streaming parser for large files.", "Version 0.9 fixes socket leaks on timeouts."]
+    answer = ("### 1.0\n- This is the latest version as of April 2025 [1].\n\n"
+              "### 0.9\n- Fixes socket leaks on timeouts [2].\n- It was a popular release overall [2].\n\n"
+              "### 0.8\n- Yes [1].\n")  # too short to check: not counted as failed
+    assert failed_sections(answer, check_citations(answer, passages)) == {"1.0"}
+
+
+class UnbackedLLM:
+    """Rewrites each section with a sentence its passages don't contain."""
+
+    def __init__(self):
+        self.prompts = []
+
+    def chat(self, model, messages, options, stream=False):
+        prompt = messages[-1]["content"]
+        self.prompts.append(prompt)
+        out = [f"### {name}\n- This was the newest release as of spring 2025 [1].\n"
+               for name in re.findall(r"^### (.+)$", prompt, re.MULTILINE)]
+        yield {"message": {"content": "\n".join(out)}, "done": True}
+
+
+def _unbacked_answer(pipeline, question, hits):
+    """Module A: a sentence no passage supports (httpcore's "latest version as of" bullets); Module B: real."""
+    a, b = [i for i in pipeline.list_items(question, hits) if i.name.startswith("Module")][:2]
+    return a, b, (f"### {a.name}\n- This is the latest version as of April 24th, 2025 [{a.passages[0]}].\n\n"
+                  f"### {b.name}\n- Module B owns component B [{b.passages[0]}].\n")
+
+
+def test_repair_rewrites_a_section_no_citation_supports(pipeline):
+    question, hits = _list_setup(pipeline)
+    a, b, answer = _unbacked_answer(pipeline, question, hits)
+    pipeline._llm = SummarizingLLM()
+    fixed, repaired = pipeline.repair_filler(question, hits, answer)
+    assert repaired == 1 and "latest version" not in fixed
+    assert f"- {a.name} owns its component" in fixed and f"- Module B owns component B [{b.passages[0]}]." in fixed
+    assert len(pipeline._llm.prompts) == 1 and b.name not in pipeline._llm.prompts[0]
+
+
+def test_a_rewrite_no_citation_supports_either_is_not_kept(pipeline):
+    question, hits = _list_setup(pipeline)
+    _, _, answer = _unbacked_answer(pipeline, question, hits)
+    pipeline._llm = UnbackedLLM()
+    assert pipeline.repair_filler(question, hits, answer) == (answer, 0)
 
 
 def test_answers_without_filler_cost_no_call(pipeline):
