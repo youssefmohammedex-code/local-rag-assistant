@@ -595,7 +595,20 @@ The inner list's own heading doesn't count. "What's Changed" sits under every py
 
 **Cost:** about one extra model call per 8 flagged sections, and none for answers whose citations check out. The 27 httpcore sections took 10 minutes.
 
-**Not covered:** wrong passage numbers in a section where at least one sentence is right are left to the existing number correction, which fixes only certain cases.
+**Fresh end-to-end run** of the same 7 questions with both fixes (cold, seed 42, temperature 0; `eval/results/nested_lists_fixed_{gen,pdf}.md`):
+
+| Question | Before the fix | Fresh run |
+|---|---|---|
+| httpcore PDF, "List every release in the changelog" | 28/68 | **93/106** |
+| httpcore PDF, "Which releases does the changelog list?" | 94/104 | **95/95** |
+| python-dotenv, "List every release in the changelog" | 57/86 | **84/87** |
+| the 4 other answers (pydantic ×3, httpcore "what changed") | unchanged | unchanged |
+
+Coverage is unchanged, at 94–100%. The rewritten sections were compared with the documents again: the httpcore rewrites match the replay word for word, and nothing is invented in any of them. Two of the 7 first drafts (python-dotenv's, and httpcore's "Which releases") differ from the earlier run despite the same seed, so this run isn't an exact replay of the earlier one. In python-dotenv's, the differences are mostly corrected passage numbers. In httpcore's "Which releases", 6 releases lost bullets copied from a neighbouring release.
+
+**Not covered:**
+- **An invented sentence that shares its section's words passes:** one "This is the latest version as of November 11th, 2021 [1]" is left in the httpcore answer, under 0.14.0. Its passage contains that release's date and the word "version", so word overlap passes it and the section is never flagged. A rule for sentences that only restate their heading would catch it, but this is its only known case, so it's left as a known limit rather than tuned to one sentence.
+- **Wrong passage numbers in a section where at least one sentence is right** are left to the existing number correction, which fixes only certain cases.
 
 ### How-to answers with code left most sentences uncited
 
