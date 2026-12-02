@@ -455,10 +455,30 @@ The benchmark above is reproducible on purpose: temperature 0 and a fixed seed. 
 **Findings:**
 - **The wording changes, the content doesn't.** No question got the same text 3 times, but every run named every expected item, with the same headings. For python-dotenv's use cases, the 3 answers differ only by a comma, a pair of backticks and one extra citation. orjson's FAQ question, which scored 100%, 80% and 60% across runs in an early version of list answers, now scores 100% in all 3.
 - **Answer length varies more on open questions:** charset-normalizer's section descriptions ranged from 1,327 to 2,217 characters across runs, all with the same 11 headings.
-- **One answer broke its links.** In 1 of 3 runs of "List every 2.14 release of pydantic", the model replaced all 15 GitHub pull-request links with passage numbers (`[#14136](https://12)`). The release list was complete and correct, but that run's citations fell to 1/9 supported, which is most of the gap to 100% on gen. A search of every saved benchmark answer found this in no other answer, including all fixed-seed runs. Restoring links from the cited passage would fix it; that isn't done yet.
+- **One answer broke its links.** In 1 of 3 runs of "List every 2.14 release of pydantic", the model replaced all 15 GitHub pull-request links with passage numbers (`[#14136](https://12)`). The release list was complete and correct, but that run's citations fell to 1/9 supported, which is most of the gap to 100% on gen. A search of every saved benchmark answer found this in no other answer, including all fixed-seed runs. *(Fixed: see the next section.)*
 - **Hand-checked:** the broken-links answer and all 3 python-dotenv answers in full; the rest by their per-run counts (headings, length, citations).
 
 Per-question tables: `eval/results/list_answers_{gen,pdf}_t01.md`.
+
+### Restoring links the model replaced with passage numbers
+
+The answer clean-up already handled one form of this: links whose target was the prompt's passage tag (`[#14136](https://id="12")`) became their text plus a citation. The spread run showed a second form, the bare number (`[#14136](https://12)`), which a URL never is.
+
+**The fix (`fix_leaked_id_links`):**
+- **Both forms are recognised.** A target of only digits after `https://` is treated like the passage tag.
+- **The real URL is put back** when the passages link that same text: the cited passage is searched first, then the others. If passages give different URLs for the text, none is guessed.
+- **Otherwise the link becomes its text plus the citation**, as before. That happens, for example, with text extracted from a PDF, which usually loses its links.
+
+**Replayed on every saved gen and PDF list answer** (44 answers, same retrieval, new clean-up):
+
+| | Result |
+|---|---|
+| Answers changed | **1 of 44**: the broken pydantic answer; the other 43 are identical |
+| That answer's links | all 15 restored, each to the pull request its number names (checked by hand and mechanically) |
+| That answer's citations | 1/9 → **15/16** supported |
+| Spread run totals with the fix | 358/382 → **372/389** cited sentences pass the check |
+
+The fix is in the answer clean-up, so it doesn't need the model to behave. Cached answers from earlier versions are not reused (`CACHE_VERSION` 3).
 
 ### Model comparison: `llama3.2:3b` vs `qwen2.5:7b`
 

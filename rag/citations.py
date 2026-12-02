@@ -196,25 +196,44 @@ def move_code_citations(answer: str, n_passages: int) -> str:
     return "\n".join(out)
 
 
-# A link whose target is the prompt's passage tag: [#14136](https://id="12").
-_LEAKED_ID_LINK = re.compile(r'\[([^\]\n]+)\]\(\s*(?:https?://)?id="?(\d+)"?\s*\)')
+# A link whose target is the prompt's passage tag, [#14136](https://id="12"), or just its number,
+# [#14136](https://12). Neither is ever a real URL.
+_LEAKED_ID_LINK = re.compile(r'\[([^\]\n]+)\]\(\s*(?:(?:https?://)?id="?(\d+)"?|https?://(\d+)/?)\s*\)')
+_LINK = re.compile(r"\[([^\]\n]+)\]\(\s*(https?://[^)\s]+)\s*\)")
 
 
-def fix_leaked_id_links(answer: str, n_passages: int) -> str:
+def source_link(text: str, n: int, passages: list[str]) -> str | None:
+    """The URL a passage links `text` to: the cited passage first, then any other one; None if
+    no passage links it, or two disagree."""
+    for group in ([passages[n - 1]] if 1 <= n <= len(passages) else [], passages):
+        urls = {url for passage in group for t, url in _LINK.findall(passage) if t == text}
+        if len(urls) == 1:
+            return urls.pop()
+        if urls:
+            return None
+    return None
+
+
+def fix_leaked_id_links(answer: str, n_passages: int, passages: list[str] | None = None) -> str:
     """Rewriting changelog entries, qwen2.5:7b replaced their GitHub links with the passage's id
-    tag: "[#14136](https://id="12")". That is never a real URL, so the link becomes its text and
-    the citation it meant ("#14136 [12]"), once per sentence."""
+    tag ("[#14136](https://id="12")") or, at temperature 0.1, with the bare number
+    ("[#14136](https://12)"). The link gets back the URL its passage gives that text, with the
+    citation it meant ("[#14136](https://github.com/...) [12]"); when no passage has it, the
+    link becomes its text and the citation ("#14136 [12]"), once per sentence."""
     def fix(match: re.Match) -> str:
-        n = int(match.group(2))
-        return f"{match.group(1)} [{n}]" if 1 <= n <= n_passages else match.group(1)
+        text, n = match.group(1), int(match.group(2) or match.group(3))
+        url = source_link(text, n, passages or [])
+        link = f"[{text}]({url})" if url else text
+        return f"{link} [{n}]" if 1 <= n <= n_passages else link
 
     answer = _LEAKED_ID_LINK.sub(fix, answer)
     return re.sub(r"(\[\d+\])([.,;]?)[ \t]*\1", r"\1\2", answer)  # "#14136 [12]. [12]" -> "#14136 [12]."
 
 
-def tidy_citations(answer: str, n_passages: int) -> str:
-    """Every clean-up of a finished answer's citations."""
-    return move_code_citations(fix_leaked_id_links(answer, n_passages), n_passages)
+def tidy_citations(answer: str, n_passages: int, passages: list[str] | None = None) -> str:
+    """Every clean-up of a finished answer's citations. `passages`: the texts of the passages
+    in prompt order, to restore links the model broke."""
+    return move_code_citations(fix_leaked_id_links(answer, n_passages, passages), n_passages)
 
 
 def overlap(claim_words: set[str], passage_words: set[str]) -> float:

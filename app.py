@@ -338,7 +338,7 @@ if question:
                     placeholder.markdown(with_citation_badges(text), unsafe_allow_html=True)
                     with st.spinner(f"Filling in {n_filler} section(s) the model left empty…"):
                         text, n_repaired = pipeline.repair_filler(question, hits, text)
-                text = citations.tidy_citations(text, len(hits))  # code stays runnable, no fake links
+                text = citations.tidy_citations(text, len(hits), [h.text for h in hits])  # runnable code, real links
                 text, corrected = pipeline.fix_citations(text, hits)
                 placeholder.empty()
                 stats = pipeline.last_stats

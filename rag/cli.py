@@ -64,7 +64,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
         # The streamed answer had sections with nothing but filler; print the regenerated version.
         print(f"\n\n--- {repaired} section(s) had only filler; regenerated answer ---\n\n{fixed}", end="")
         answer = fixed
-    answer = citations.tidy_citations(answer, len(hits))
+    answer = citations.tidy_citations(answer, len(hits), [h.text for h in hits])
     answer, corrected = pipeline.fix_citations(answer, hits)
     if corrected:
         print(f"\n\n--- {len(corrected)} citation number(s) corrected: "

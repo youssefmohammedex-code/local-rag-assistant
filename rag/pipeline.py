@@ -604,7 +604,8 @@ class RAGPipeline:
         """The full answer, with filler sections of a list answer regenerated (repair_filler).
         Streaming callers (app, CLI) call repair_filler themselves after the stream ends."""
         answer = "".join(self.stream(question, hits, mode)).strip()
-        return self.fix_citations(tidy_citations(self.repair_filler(question, hits, answer)[0], len(hits)), hits)[0]
+        answer = tidy_citations(self.repair_filler(question, hits, answer)[0], len(hits), [h.text for h in hits])
+        return self.fix_citations(answer, hits)[0]
 
     def _stream_call(self, request: dict) -> Iterator[str]:
         """Stream one model call. Stops early, with a note, if the model starts repeating itself

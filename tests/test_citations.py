@@ -61,6 +61,31 @@ def test_links_to_the_passage_tag_become_citations():
         '* Add a schema in #13873 [16].\n* Not a passage: #1.\n* Real link: [docs](https://example.com/id=3).')
 
 
+def test_a_link_replaced_by_its_passage_number_gets_its_url_back():
+    # At temperature 0.1, one pydantic changelog answer wrote every pull-request link as
+    # "(https://12)": the passage number where the URL should be.
+    from rag.citations import fix_leaked_id_links
+    pr = "https://github.com/pydantic/pydantic/pull/"
+    passages = ["Changelog > v2.14.4\n\n* Bump jiter in [#14140](" + pr + "14140)",
+                "Changelog > v2.14.3\n\n* Build wheels for GraalPy in [#14136](" + pr + "14136)"]
+    answer = ("- Build wheels for GraalPy in [#14136](https://2). [2]\n"
+              "- Bump jiter in [#14140](https://2).\n"           # wrong passage: found in the other one
+              "- Something else in [#99](https://1).\n"          # no passage links it: text + citation
+              "- A version: [v2](https://12/) and a real [link](https://example.com/12).")
+    assert fix_leaked_id_links(answer, 2, passages) == (
+        f"- Build wheels for GraalPy in [#14136]({pr}14136) [2].\n"
+        f"- Bump jiter in [#14140]({pr}14140) [2].\n"
+        "- Something else in #99 [1].\n"
+        "- A version: v2 and a real [link](https://example.com/12).")
+
+
+def test_a_link_two_passages_disagree_on_is_not_guessed():
+    from rag.citations import source_link
+    passages = ["see [docs](https://a.example)", "see [docs](https://b.example)", "see [docs](https://a.example)"]
+    assert source_link("docs", 2, passages) == "https://b.example"  # the cited passage decides
+    assert source_link("docs", 9, passages) is None  # no cited passage, and the others disagree
+
+
 HANDBOOK = ["Handbook > 5. Attendance\n\nAttendance is mandatory for all lectures and laboratory sessions.",
             "Handbook > 6. Examinations\n\nThe final exam counts for 40% of the course grade.",
             "Handbook > 1. Registration\n\nStudents register during a two-week window.",
