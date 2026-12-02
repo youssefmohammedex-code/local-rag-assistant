@@ -7,9 +7,9 @@ Everything runs on a laptop CPU: local embeddings and a local LLM through [Ollam
 
 Every design decision is backed by a measurement, usually on question sets written before the code was tuned and on documents it was never tuned on. The full story, including what didn't work, is in **[docs/EVALUATION.md](docs/EVALUATION.md)**.
 
-![DocChat answering "What changed in httpcore 1.0.0?" from a PDF, with citations, a passing citation check and the cited source passage](docs/demo.gif)
+![DocChat answering "What changed in httpcore 1.0.0?" from a PDF with hybrid search and re-ranking, with citations, a passing citation check, the cited source passages, and the saved answer returned when the question is asked again](docs/demo.gif)
 
-*A question answered from httpcore's PDF documentation: every claim cites a passage, the citation check passes, and the cited passage is highlighted in Sources. The generation part is sped up; the real answer took 95 s on a laptop CPU.*
+*A question answered from httpcore's PDF documentation with hybrid search and re-ranking: every claim cites a passage, the citation check passes, and the cited passages are highlighted in Sources. Asked again, the saved answer comes back without calling the model. The generation part is sped up; the real answer took 117 s on a laptop CPU.*
 
 ## Highlights
 
