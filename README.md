@@ -27,7 +27,7 @@ Every design decision is backed by a measurement, usually on question sets writt
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with identical answers (fixed seed, temperature 0, no cached prompts). There are 208 tests, and they run on GitHub Actions without Ollama.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 208 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
