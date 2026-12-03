@@ -735,7 +735,12 @@ class RAGPipeline:
         todo: list[tuple[str | None, ListItem]] = []  # (heading in the answer, or None if skipped)
         filler = filler_headings(answer)
         copies = [h for h in duplicate_headings(answer) if h not in filler]
-        failed = failed_sections(answer, self.check_citations(answer, hits)) if items else set()
+        # Judged after correcting citation numbers, as the final answer will be: a right sentence citing
+        # the wrong passage number isn't unbacked, and rewriting it replaced a correct Typer section.
+        failed = set()
+        if items:
+            corrected = self.fix_citations(tidy_citations(answer, len(hits), [h.text for h in hits]), hits)[0]
+            failed = failed_sections(corrected, self.check_citations(corrected, hits))
         unbacked = [h for h, _, _ in answer_sections(answer)
                     if claim_heading(h) in failed and h not in filler and h not in copies]
         for heading in filler + copies + unbacked:

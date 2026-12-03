@@ -184,6 +184,18 @@ def test_a_rewrite_no_citation_supports_either_is_not_kept(pipeline):
     assert pipeline.repair_filler(question, hits, answer) == (answer, 0)
 
 
+def test_a_section_citing_the_wrong_passage_number_is_not_rewritten(pipeline):
+    # Right sentence, wrong number: citation correction fixes it, so it isn't unbacked.
+    question, hits = _list_setup(pipeline)
+    a, b = [i for i in pipeline.list_items(question, hits) if i.name.startswith("Module")][:2]
+    answer = (f"### {a.name}\n- {a.name[:8]} owns component {a.name[7]} [{b.passages[0]}].\n\n"
+              f"### {b.name}\n- {b.name[:8]} owns component {b.name[7]} [{b.passages[0]}].\n")
+    assert pipeline.fix_citations(answer, hits)[1], "the fixture must contain a citation correction fixes"
+    pipeline._llm = SummarizingLLM()
+    assert pipeline.repair_filler(question, hits, answer) == (answer, 0)
+    assert pipeline._llm.prompts == []
+
+
 def test_answers_without_filler_cost_no_call(pipeline):
     question, hits = _list_setup(pipeline)
     pipeline._llm = SummarizingLLM()

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fix: correct sections were rewritten as unsupported:** 1.1.0 judged whether a section's citations check out before correcting wrong citation numbers, so a right sentence citing the wrong passage counted as unsupported. In the 12-question benchmark this replaced a correct Typer section with text from a different part of the README, and shortened the charset-normalizer Changelog section from 13 bullets to 6. Sections are now judged after correction, as the final answer is. Saved answers are recomputed (cache version 5).
+
 ## 1.1.0 (2026-12-02)
 
 - **Nested lists decided by the question's wording:** when the list chooser can't decide between a list and one nested inside it (a changelog and one release's changes), the question's wording picks one. On the undecided cases it was measured on, it decided 7 of 8 correctly and left the 8th undecided, as it should.
