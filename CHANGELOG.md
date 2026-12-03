@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 (2026-12-03)
 
 - **Fix: a rewritten section could get another section's passages:** a section to rewrite is matched to its list item by heading, and the first match was taken. "An example with two subcommands" also contains "example", so it matched the README's outer "Example" section, and 1.1.0 replaced a correct Typer section with text from that section. An exact heading match now wins, then the most specific one. Saved answers are recomputed (cache version 5).
+- **Benchmark on 1.1.1:** 12 of 12 list questions at 100% coverage, 160 of 165 cited sentences pass the check, and every changed answer was read against the documents. python-dotenv's whole-changelog answer is at 86 of 87. A first fix, judging sections after citation correction, was reverted because it lost the 1.1.0 gains on python-dotenv and httpcore; see docs/EVALUATION.md.
 
 ## 1.1.0 (2026-12-02)
 
