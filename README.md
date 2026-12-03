@@ -17,6 +17,10 @@ Every design decision is backed by a measurement, usually on question sets writt
 
 *A question answered from httpcore's PDF documentation with hybrid search and re-ranking: every claim cites a passage, the citation check passes, and the cited passages are highlighted in Sources. Asked again, the saved answer comes back without calling the model. The generation part is sped up; the real answer took 117 s on a laptop CPU.*
 
+![DocChat asked "What scholarships does the university offer?" about the sample student handbook and lab rules, answering that the documents don't say, with 0 of 10 retrieved passages cited](docs/demo_refusal.gif)
+
+*When the documents don't have the answer, it says so instead of inventing one. The sample handbook never mentions scholarships (generation sped up 3x; the real answer took 12 s).*
+
 ## Highlights
 
 - **Hybrid search:** embeddings plus a from-scratch BM25 with identifier and heading boosting, merged with Reciprocal Rank Fusion. Embeddings alone can't tell "decision D13" from "D21".
