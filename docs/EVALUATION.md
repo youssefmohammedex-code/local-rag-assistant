@@ -636,6 +636,29 @@ Running both questions on 1.0.0 and on 1.1.0 again reproduced each version's ans
 
 **Still not covered:** charset-normalizer's "💼 For Enterprise" section is flagged on the draft, although its citations pass once their numbers are corrected. Rewriting it changes which sections are repaired together, and the Changelog section (which the draft skipped, so it's written by the repair) comes out with 6 correct bullets of 13. Nothing in it is wrong, but it's less complete.
 
+**Traced after 1.1.1, the Changelog's length is not a code step at all.** The question was run on 1.1.1 with every repair input logged (passages, flagged sections, the draft before and after):
+
+| How it was run | Draft's Changelog | Written by | Bullets in the answer |
+|---|---|---|---|
+| Alone | one vague sentence, no citation backs it | the rewrite of unbacked sections | **13** |
+| Right after the Typer example question | missing | the repair of skipped sections | **3** |
+| Benchmark (after Typer, with "For Enterprise" in the same repair call) | as above | the repair | **6** |
+
+Every time, the Changelog text comes from one repair call with the same 9 passages and the same instructions. All 22 bullets across the three runs are correct, and none of the versions is complete: the changelog has 35 releases, and 13 bullets cover two of them. What differs is Ollama's state: it reuses the previous request's prompt cache, which changes the arithmetic slightly, so at temperature 0 a long call's output still depends on what ran before it. This is why 1.0.0 and 1.1.0 each reproduced their own answer: each version reran the same calls in the same order, but 1.1.0's calls differ from 1.0.0's.
+
+A rule to make this one call write more (asking for every passage to be covered, say) would be tuned to a single section whose answers are all correct, so none was added. A top-level summary of a long changelog stays a known limit: it's correct but its length varies.
+
+**A check for answers that got shorter** (`eval/compare_answers.py`). The citation check scores what an answer says, not what it leaves out, so this went unnoticed until answers were read. The script compares two benchmark runs section by section and flags every section that went missing, lost list items, or kept less than 60% of its words. Run on the saved results, it flagged 4 sections:
+
+| Runs compared | Section flagged | Read by hand |
+|---|---|---|
+| 1.0.0 → 1.1.1, generated docs | charset-normalizer Changelog, 13 → 6 items | shorter, as traced above |
+| 1.0.0 → 1.1.1, PDFs | Rich "Textual", 17 → 8 words | same fact, reworded |
+| 1.0.0 → 1.1.1, sample | handbook "Academic Standing", 4 → 3 items | two bullets merged, nothing lost |
+| 1.1.0 → 1.1.1, generated docs | Typer "An example with two subcommands", 4 → 3 items | the 1.1.1 fix: the 4 were the wrong section's |
+
+The thresholds weren't adjusted to clear the 3 harmless flags. The script's job is to show which sections to read, and here that's 4 sections instead of every changed answer. It exits with status 1 when it flags anything, so it can gate a release check.
+
 ### How-to answers with code left most sentences uncited
 
 **Found while recording the README demo:** "How do I load variables from a .env file with python-dotenv?" got a correct, well-structured answer with code, and 0 of 10 passages cited. The benchmarks had no how-to questions, so this was never measured.

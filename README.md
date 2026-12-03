@@ -27,7 +27,7 @@ Every design decision is backed by a measurement, usually on question sets writt
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 209 tests, and they run on GitHub Actions without Ollama.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 214 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
@@ -61,7 +61,8 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Wrong passage numbers are corrected only when the choice is unique:** one passage of the sentence's section (or, without a heading, the only matching passage) must contain the whole sentence. Near misses keep their flag, and a fact written under the wrong heading is flagged, not renumbered.
 - **Lists are kept to the document the question is about by its name:** a list is dropped if its document never mentions a word of the question that names another found document. "List every fsspec release" used to get httpcore's releases; now it says there are none. This relies on documents having distinct names. When the name and the search disagree, the search's top result wins.
 - **Broken links are restored only from the passages:** in 1 of 33 answers at the app's real setting, the model replaced every link with a passage number (`https://12`). The clean-up puts back the URL a passage gives that link text. When no passage has one (text extracted from a PDF usually loses its links), the link is shown as plain text with its citation.
-- **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass. So did one invented httpcore bullet, "This is the latest version as of November 11th, 2021", because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers).
+- **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass. So did one invented httpcore bullet, "This is the latest version as of November 11th, 2021", because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
+- **The same question can get a shorter section in another run:** even at temperature 0, Ollama's prompt cache makes a long call's output depend on what ran before it. Traced on charset-normalizer, its top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages.
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
 
@@ -211,7 +212,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 196 tests, no Ollama or re-ranking model needed (fakes stand in for them)
+pytest          # 214 tests, no Ollama or re-ranking model needed (fakes stand in for them)
 ```
 
 GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plus `ruff`, on every push.

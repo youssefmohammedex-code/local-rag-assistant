@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **A check for answers that got shorter:** `eval/compare_answers.py` compares two benchmark runs section by section and flags sections that went missing, lost list items or lost most of their words. The citation check can't see what an answer leaves out.
+- **charset-normalizer's shorter Changelog traced:** it isn't a step dropping bullets. One repair call with the same passages writes 13, 6 or 3 correct bullets depending on what Ollama ran just before. It's documented as a known limit, with no rule tuned to it; see docs/EVALUATION.md.
+
 ## 1.1.1 (2026-12-03)
 
 - **Fix: a rewritten section could get another section's passages:** a section to rewrite is matched to its list item by heading, and the first match was taken. "An example with two subcommands" also contains "example", so it matched the README's outer "Example" section, and 1.1.0 replaced a correct Typer section with text from that section. An exact heading match now wins, then the most specific one. Saved answers are recomputed (cache version 5).
