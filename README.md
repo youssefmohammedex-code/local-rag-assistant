@@ -7,6 +7,12 @@ Everything runs on a laptop CPU: local embeddings and a local LLM through [Ollam
 
 Every design decision is backed by a measurement, usually on question sets written before the code was tuned and on documents it was never tuned on. The full story, including what didn't work, is in **[docs/EVALUATION.md](docs/EVALUATION.md)**.
 
+**In short:**
+- **Finds the right passage:** hybrid search (embeddings + a from-scratch BM25) plus a cross-encoder puts the right passage first in 95% of 57 questions it wasn't tuned on, up from 84%.
+- **Answers "list every X" completely:** 12 of 12 benchmark list questions at 100% coverage, including 7 held out while building it.
+- **Shows its sources and checks them:** every sentence cites a passage, and a checker flags citations the passage doesn't support. On documents never tuned on, 0 of 13 answers made anything up, and 3 of 3 unanswerable questions were refused.
+- **Measured honestly:** held-out questions, reproducible runs, changed answers read by hand, and the fixes that didn't work are documented too.
+
 ![DocChat answering "What changed in httpcore 1.0.0?" from a PDF with hybrid search and re-ranking, with citations, a passing citation check, the cited source passages, and the saved answer returned when the question is asked again](docs/demo.gif)
 
 *A question answered from httpcore's PDF documentation with hybrid search and re-ranking: every claim cites a passage, the citation check passes, and the cited passages are highlighted in Sources. Asked again, the saved answer comes back without calling the model. The generation part is sped up; the real answer took 117 s on a laptop CPU.*
@@ -62,7 +68,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Lists are kept to the document the question is about by its name:** a list is dropped if its document never mentions a word of the question that names another found document. "List every fsspec release" used to get httpcore's releases; now it says there are none. This relies on documents having distinct names. When the name and the search disagree, the search's top result wins.
 - **Broken links are restored only from the passages:** in 1 of 33 answers at the app's real setting, the model replaced every link with a passage number (`https://12`). The clean-up puts back the URL a passage gives that link text. When no passage has one (text extracted from a PDF usually loses its links), the link is shown as plain text with its citation.
 - **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass. So did one invented httpcore bullet, "This is the latest version as of November 11th, 2021", because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
-- **The same question can get a shorter section in another run:** even at temperature 0, Ollama's prompt cache makes a long call's output depend on what ran before it. Traced on charset-normalizer, its top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages.
+- **A summary section's length can vary:** charset-normalizer's top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages. It depends on which other section is repaired in the same call and, in the app (which doesn't use `--cold`), on Ollama's prompt cache. Benchmark runs use `--cold`, so their answers don't depend on question order.
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
 

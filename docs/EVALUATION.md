@@ -636,23 +636,25 @@ Running both questions on 1.0.0 and on 1.1.0 again reproduced each version's ans
 
 **Still not covered:** charset-normalizer's "💼 For Enterprise" section is flagged on the draft, although its citations pass once their numbers are corrected. Rewriting it changes which sections are repaired together, and the Changelog section (which the draft skipped, so it's written by the repair) comes out with 6 correct bullets of 13. Nothing in it is wrong, but it's less complete.
 
-**Traced after 1.1.1, the Changelog's length is not a code step at all.** The question was run on 1.1.1 with every repair input logged (passages, flagged sections, the draft before and after):
+**Traced after 1.1.1:** the question was rerun on 1.1.1 with every repair input logged (flagged sections, the draft, each repair call's passages):
 
-| How it was run | Draft's Changelog | Written by | Bullets in the answer |
+| How it was run | Draft's Changelog | Repair call that writes it | Bullets |
 |---|---|---|---|
-| Alone | one vague sentence, no citation backs it | the rewrite of unbacked sections | **13** |
-| Right after the Typer example question | missing | the repair of skipped sections | **3** |
-| Benchmark (after Typer, with "For Enterprise" in the same repair call) | as above | the repair | **6** |
+| `--cold`, alone (the benchmark's setting) | skipped | together with "For Enterprise" (passages 1–5, 8–10, 18, 19) | **6**, the answer identical to the benchmark's |
+| warm cache, alone | one vague sentence, flagged | Changelog alone | **13** |
+| warm cache, right after the Typer question | skipped | Changelog alone | **3** |
 
-Every time, the Changelog text comes from one repair call with the same 9 passages and the same instructions. All 22 bullets across the three runs are correct, and none of the versions is complete: the changelog has 35 releases, and 13 bullets cover two of them. What differs is Ollama's state: it reuses the previous request's prompt cache, which changes the arithmetic slightly, so at temperature 0 a long call's output still depends on what ran before it. This is why 1.0.0 and 1.1.0 each reproduced their own answer: each version reran the same calls in the same order, but 1.1.0's calls differ from 1.0.0's.
+- **With `--cold`, the question order doesn't matter:** run alone, the answer is identical to the benchmark's character for character. The 13 → 6 is the mechanism described above: in 1.1.x "For Enterprise" is flagged, so it's repaired in the same call as the Changelog, and that call writes less. In 1.0.0 nothing flagged "For Enterprise".
+- **The warm runs show how fragile this one call is:** with the cached prompt left from an earlier request, the same Changelog-only call wrote 13 bullets or 3. The app runs warm, so in the app this section's length varies too.
+- All 22 bullets across the runs are correct. No version is complete either: the changelog has 35 releases, and 13 bullets cover two of them.
 
-A rule to make this one call write more (asking for every passage to be covered, say) would be tuned to a single section whose answers are all correct, so none was added. A top-level summary of a long changelog stays a known limit: it's correct but its length varies.
+A rule to make this one call write more (requiring every passage to be covered, say) would be tuned to a single section whose answers are all correct, so none was added. A top-level summary of a long changelog stays a known limit: correct, but its length varies.
 
 **A check for answers that got shorter** (`eval/compare_answers.py`). The citation check scores what an answer says, not what it leaves out, so this went unnoticed until answers were read. The script compares two benchmark runs section by section and flags every section that went missing, lost list items, or kept less than 60% of its words. Run on the saved results, it flagged 4 sections:
 
 | Runs compared | Section flagged | Read by hand |
 |---|---|---|
-| 1.0.0 → 1.1.1, generated docs | charset-normalizer Changelog, 13 → 6 items | shorter, as traced above |
+| 1.0.0 → 1.1.1, generated docs | charset-normalizer Changelog, 13 → 6 items | shorter, as traced above (repaired together with another section) |
 | 1.0.0 → 1.1.1, PDFs | Rich "Textual", 17 → 8 words | same fact, reworded |
 | 1.0.0 → 1.1.1, sample | handbook "Academic Standing", 4 → 3 items | two bullets merged, nothing lost |
 | 1.1.0 → 1.1.1, generated docs | Typer "An example with two subcommands", 4 → 3 items | the 1.1.1 fix: the 4 were the wrong section's |
