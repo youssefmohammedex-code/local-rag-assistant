@@ -419,7 +419,7 @@ python -m eval.list_answers --cold --docs data/docs/sample --db data/chroma_eval
 **Baseline (seed 42, temperature 0):** 12 public list questions, 5 used in design and 7 held out.
 - **First run:** 11 were at 100%. Typer's "walk me through each part of the example upgrade" was at 67%, so the mean was 97.2%. This corrected the list-chooser results above, where that question showed 100% in one run, flagged there as possibly run-to-run variance.
 - **After fixing the chooser's position bias (next section):** **all 12 at 100%**.
-- **Citations:** 124 of 135 cited sentences pass the citation check. After the how-to citation change, the rerun gives 133 of 154; see [the how-to section](#how-to-answers-with-code-left-most-sentences-uncited). After [correcting wrong passage numbers](#correcting-wrong-passage-numbers), the rerun gives **167 of 172** (gen 113/117, PDF 29/30, sample 25/25), with coverage still 100%.
+- **Citations:** 124 of 135 cited sentences pass the citation check. After the how-to citation change, the rerun gives 133 of 154; see [the how-to section](#how-to-answers-with-code-left-most-sentences-uncited). After [correcting wrong passage numbers](#correcting-wrong-passage-numbers), the rerun gives **167 of 172** (gen 113/117, PDF 29/30, sample 25/25), with coverage still 100%. On 1.1.1, after [rewriting sections no citation supports](#sections-no-citation-supports-rewritten-like-filler), it gives **160 of 165** (gen 106/110, PDF 29/30, sample 25/25), coverage still 100%. The count is lower although no answer got worse: charset-normalizer's Changelog section has 6 correct bullets instead of 13 (see that section's last part); `eval/results/list_answers_v111_{gen,pdf,sample}.md`.
 - **Filler:** no answer has any left.
 - **Time:** about 45 minutes.
 - **Per-question tables:** `eval/results/list_answers_{gen,pdf,sample}.md`.
@@ -609,6 +609,32 @@ Coverage is unchanged, at 94–100%. The rewritten sections were compared with t
 **Not covered:**
 - **An invented sentence that shares its section's words passes:** one "This is the latest version as of November 11th, 2021 [1]" is left in the httpcore answer, under 0.14.0. Its passage contains that release's date and the word "version", so word overlap passes it and the section is never flagged. A rule for sentences that only restate their heading would catch it, but this is its only known case, so it's left as a known limit rather than tuned to one sentence.
 - **Wrong passage numbers in a section where at least one sentence is right** are left to the existing number correction, which fixes only certain cases.
+
+**A rewrite given another section's passages (found after 1.1.0, fixed in 1.1.1):** rerunning the 12-question benchmark on 1.1.0 gave 161 of 166 supported citations, about the same as before. Checking the 6 changed answers by hand found a regression the count hid:
+- **Typer, "Walk me through each part of the example upgrade":** the correct section "An example with two subcommands" was replaced by sentences about the earlier "Run it" example. They passed the check (9/10, up from 8/9) because they really are in the passages they cite; they're just the wrong section's.
+- **charset-normalizer:** the Changelog section came out with 6 correct bullets instead of 13 (`eval/results/list_answers_v11_*`).
+
+Running both questions on 1.0.0 and on 1.1.0 again reproduced each version's answer, so it wasn't run-to-run variance.
+
+**First fix, tried and reverted:** judge sections after citation numbers are corrected, as the final answer is. Typer and charset-normalizer were back to their 1.0 answers, but two of the gains above went (`eval/results/nested_lists_reverted_*`): python-dotenv 84/87 → 74/84, and httpcore "Which releases" 95/95 → 84/105, with 0.17.0 missing and the 0.17.x releases' changes shifted one release down. Those drafts put a release's changes under its neighbour's heading, and correction can renumber a citation but can't move a sentence, so the sections were no longer flagged.
+
+**The real cause:** a section to rewrite is matched to its list item by heading, and the first match was taken. Items from both candidate lists are searched, and "An example with two subcommands" also contains "example", the README's outer section, whose passages are the "Run it" ones. Now an exact heading match wins, then the most specific (longest) one (`rag.citations.best_heading_match`). Sections are judged on the draft again.
+
+**Rerun of the 4 affected questions** (`eval/results/four_v111_{gen,pdf}.md`), checked by hand against the documents:
+
+| Question | 1.1.0 | Judged after correction (reverted) | 1.1.1 |
+|---|---|---|---|
+| Typer, example upgrade | 9/10, wrong section | 8/9 | **8/9, correct section** |
+| charset-normalizer, top-level sections | 23/24 | 30/31 | 23/24 (same answer as 1.1.0) |
+| python-dotenv, every release | 84/87 | 74/84 | **86/87** |
+| httpcore PDF, "Which releases" | 95/95 | 84/105 | **95/95** (same answer as 1.1.0) |
+
+- **python-dotenv:** 0.10.2 now lists all 4 of its changes, each correct. 0.10.0 lost "Drop Python 3.3 support", and in 0.6.0 one thank-you name came out as a passage number ("Thanks [44]"). The other 8 changed sections differ only in formatting.
+- **The full 12-question benchmark on 1.1.1** gives 160 of 165. 11 answers are identical to 1.1.0, and Typer's is the corrected one.
+
+**Lesson:** a rising citation count isn't proof of a better answer. Sentences from the wrong section still pass a check that only asks whether the cited passage contains them, so changed answers are read, not only counted.
+
+**Still not covered:** charset-normalizer's "💼 For Enterprise" section is flagged on the draft, although its citations pass once their numbers are corrected. Rewriting it changes which sections are repaired together, and the Changelog section (which the draft skipped, so it's written by the repair) comes out with 6 correct bullets of 13. Nothing in it is wrong, but it's less complete.
 
 ### How-to answers with code left most sentences uncited
 

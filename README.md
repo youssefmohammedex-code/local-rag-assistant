@@ -27,7 +27,7 @@ Every design decision is backed by a measurement, usually on question sets writt
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 208 tests, and they run on GitHub Actions without Ollama.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 209 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
@@ -38,7 +38,7 @@ Every design decision is backed by a measurement, usually on question sets writt
 | Cross-encoder re-ranking, 57 questions not used to choose it (hit@1) | hybrid 84% → **hybrid + re-ranking 95%** (PDFs 71% → 94%) |
 | Retrieved coverage of list items, 29 list questions over 4 document sets | 68% → **97%** with list expansion |
 | Whole-changelog lists (35–48 releases) | retrieved coverage over 41 list questions 87% → **96%**; 3 changelogs answered at **100%** coverage, with details for every release that fits and the rest named in a note |
-| List answers, reproducible benchmark (12 public questions, 7 held out) | **12 of 12 at 100%** coverage (one was at 67% until a chooser fix); 167 of 172 cited sentences pass the check |
+| List answers, reproducible benchmark (12 public questions, 7 held out) | **12 of 12 at 100%** coverage (one was at 67% until a chooser fix); 160 of 165 cited sentences pass the check, every changed answer read by hand |
 | Same list questions at the app's real setting (temperature 0.1, 3 runs each, 33 answers) | **100%** coverage in every run; 358 of 382 cited sentences pass the check, **372 of 389** after the link fix (replayed) |
 | End-to-end answers on documents never tuned on (13 answerable, 3 unanswerable) | 11 correct with citations, **0 made up**, 3 of 3 refused |
 | Citation checker on answers not used to build it | **22 of 24** flags are real errors |
@@ -61,7 +61,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Wrong passage numbers are corrected only when the choice is unique:** one passage of the sentence's section (or, without a heading, the only matching passage) must contain the whole sentence. Near misses keep their flag, and a fact written under the wrong heading is flagged, not renumbered.
 - **Lists are kept to the document the question is about by its name:** a list is dropped if its document never mentions a word of the question that names another found document. "List every fsspec release" used to get httpcore's releases; now it says there are none. This relies on documents having distinct names. When the name and the search disagree, the search's top result wins.
 - **Broken links are restored only from the passages:** in 1 of 33 answers at the app's real setting, the model replaced every link with a passage number (`https://12`). The clean-up puts back the URL a passage gives that link text. When no passage has one (text extracted from a PDF usually loses its links), the link is shown as plain text with its citation.
-- **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass. So did one invented httpcore bullet, "This is the latest version as of November 11th, 2021", because its passage contains that date.
+- **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass. So did one invented httpcore bullet, "This is the latest version as of November 11th, 2021", because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers).
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
 
