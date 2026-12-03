@@ -184,16 +184,17 @@ def test_a_rewrite_no_citation_supports_either_is_not_kept(pipeline):
     assert pipeline.repair_filler(question, hits, answer) == (answer, 0)
 
 
-def test_a_section_citing_the_wrong_passage_number_is_not_rewritten(pipeline):
-    # Right sentence, wrong number: citation correction fixes it, so it isn't unbacked.
-    question, hits = _list_setup(pipeline)
-    a, b = [i for i in pipeline.list_items(question, hits) if i.name.startswith("Module")][:2]
-    answer = (f"### {a.name}\n- {a.name[:8]} owns component {a.name[7]} [{b.passages[0]}].\n\n"
-              f"### {b.name}\n- {b.name[:8]} owns component {b.name[7]} [{b.passages[0]}].\n")
-    assert pipeline.fix_citations(answer, hits)[1], "the fixture must contain a citation correction fixes"
-    pipeline._llm = SummarizingLLM()
-    assert pipeline.repair_filler(question, hits, answer) == (answer, 0)
-    assert pipeline._llm.prompts == []
+def test_a_nested_heading_matches_its_own_item_not_the_outer_one():
+    # Typer: the outer list's "Example" and the inner "An example with two subcommands" both match by
+    # substring; taking the first gave the rewrite the outer section's passages.
+    from rag.citations import best_heading_match, same_heading
+    names = ["Example", "Example upgrade", "An example with two subcommands", "Run the upgraded example"]
+    heading = "An example with two subcommands"
+    assert next(i for i, n in enumerate(names) if same_heading(n, heading)) == 0  # the old choice
+    assert best_heading_match(names, heading) == 2
+    assert best_heading_match(names, "example with two subcommands") == 2  # no exact match: the most specific
+    assert best_heading_match(names, "5. Example") == 0  # leading ordinal: same_heading's punctuation rule
+    assert best_heading_match(names, "License") is None
 
 
 def test_answers_without_filler_cost_no_call(pipeline):

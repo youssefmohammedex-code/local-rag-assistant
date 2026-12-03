@@ -295,6 +295,17 @@ def same_heading(a: str | None, b: str | None) -> bool:
     return bool(a and b) and (a == b or (min(len(a), len(b)) >= 4 and (a in b or b in a)))
 
 
+def best_heading_match(names: list[str], heading: str) -> int | None:
+    """Index of the name that best matches `heading`: an exact match first (same_heading's
+    normalisation), else the longest name same_heading accepts, the most specific one. The first
+    accepted name was taken before, and "An example with two subcommands" matched the outer section
+    "Example" by substring."""
+    key = re.sub(r"[^a-z0-9]+", " ", heading.lower()).strip()
+    matches = [i for i, name in enumerate(names) if same_heading(name, heading)]
+    exact = [i for i in matches if re.sub(r"[^a-z0-9]+", " ", names[i].lower()).strip() == key]
+    return (exact or sorted(matches, key=lambda i: -len(names[i])) or [None])[0]
+
+
 def _versions(text: str) -> set[str]:
     """Version-like codes (0.14.5, v2.11.8), not dates or ordinals that many sections share."""
     return {code.lstrip("v") for code in identifiers(text) if re.fullmatch(r"v?\d+(?:\.\d+)+[a-z0-9]*", code)}

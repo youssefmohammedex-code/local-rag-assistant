@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Fix: correct sections were rewritten as unsupported:** 1.1.0 judged whether a section's citations check out before correcting wrong citation numbers, so a right sentence citing the wrong passage counted as unsupported. In the 12-question benchmark this replaced a correct Typer section with text from a different part of the README, and shortened the charset-normalizer Changelog section from 13 bullets to 6. Sections are now judged after correction, as the final answer is. Saved answers are recomputed (cache version 5).
+- **Fix: a rewritten section could get another section's passages:** a section to rewrite is matched to its list item by heading, and the first match was taken. "An example with two subcommands" also contains "example", so it matched the README's outer "Example" section, and 1.1.0 replaced a correct Typer section with text from that section. An exact heading match now wins, then the most specific one. Saved answers are recomputed (cache version 5).
 
 ## 1.1.0 (2026-12-02)
 

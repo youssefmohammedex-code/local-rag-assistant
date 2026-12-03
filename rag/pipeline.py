@@ -15,6 +15,7 @@ from rag.cache import AnswerCache, cache_key
 from rag.chunking import chunk_pages
 from rag.citations import (
     CitationCheck,
+    best_heading_match,
     check_citations,
     claim_heading,
     correct_citations,
@@ -735,16 +736,15 @@ class RAGPipeline:
         todo: list[tuple[str | None, ListItem]] = []  # (heading in the answer, or None if skipped)
         filler = filler_headings(answer)
         copies = [h for h in duplicate_headings(answer) if h not in filler]
-        # Judged after correcting citation numbers, as the final answer will be: a right sentence citing
-        # the wrong passage number isn't unbacked, and rewriting it replaced a correct Typer section.
-        failed = set()
-        if items:
-            corrected = self.fix_citations(tidy_citations(answer, len(hits), [h.text for h in hits]), hits)[0]
-            failed = failed_sections(corrected, self.check_citations(corrected, hits))
+        # Judged on the draft as written. Judging after citation correction was tried and reverted: it
+        # missed drafts that put a release's changes under its neighbour's heading (correction can renumber
+        # a citation but not move a sentence), and dotenv fell from 84/87 supported to 74/84.
+        failed = failed_sections(answer, self.check_citations(answer, hits)) if items else set()
         unbacked = [h for h, _, _ in answer_sections(answer)
                     if claim_heading(h) in failed and h not in filler and h not in copies]
         for heading in filler + copies + unbacked:
-            item = next((i for i in items if same_heading(i.name, heading)), None)
+            match = best_heading_match([i.name for i in items], heading)
+            item = items[match] if match is not None else None
             if item and all(item is not other for _, other in todo):
                 todo.append((heading, item))
         answered = self._answered_lists.get(question)
