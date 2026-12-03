@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-03)
 
 - **A check for answers that got shorter:** `eval/compare_answers.py` compares two benchmark runs section by section and flags sections that went missing, lost list items or lost most of their words. The citation check can't see what an answer leaves out.
-- **charset-normalizer's shorter Changelog traced:** it isn't a step dropping bullets. One repair call with the same passages writes 13, 6 or 3 correct bullets depending on what Ollama ran just before. It's documented as a known limit, with no rule tuned to it; see docs/EVALUATION.md.
+- **charset-normalizer's shorter Changelog traced:** no step drops bullets. Since 1.1.0 the section is repaired in the same call as the flagged "For Enterprise" section, and that call writes 6 correct bullets instead of 13. Benchmark runs (`--cold`) reproduce it regardless of question order. With a warm prompt cache, as in the app, the same call wrote 13 or 3. It's documented as a known limit, with no rule tuned to it; see docs/EVALUATION.md.
 
 ## 1.1.1 (2026-12-03)
 
