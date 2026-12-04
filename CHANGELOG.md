@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A shorter README opening:** what it is, the main demo, five headline numbers measured on questions and documents it wasn't tuned on, and two smaller demos side by side, including a new one of a follow-up question. Highlights are one line each; the details stay in docs/EVALUATION.md.
+
 ## 1.7.0 (2026-12-04)
 
 - **Follow-ups that refer to the answer:** the rewrite now also sees the start of the last answer, so "What does the last one do?" after an answer listing three orjson options is searched as "What does the OPT_UTC_Z option do?". Words that point at an item of the answer ("the second one", "the last one") may be replaced, like "it".

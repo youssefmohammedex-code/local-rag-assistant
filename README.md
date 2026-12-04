@@ -2,44 +2,48 @@
 
 [![tests](https://github.com/youssefmohammedex-code/local-rag-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/youssefmohammedex-code/local-rag-assistant/actions/workflows/tests.yml)
 
-Ask questions about your own documents (PDF, Markdown, text) and get cited answers, **100% offline**.
-Everything runs on a laptop CPU: local embeddings and a local LLM through [Ollama](https://ollama.com), a [Chroma](https://www.trychroma.com) vector store, and a Streamlit chat UI. No API keys, no cloud and no cost.
-
-Every design decision is backed by a measurement, usually on question sets written before the code was tuned and on documents it was never tuned on. The full story, including what didn't work, is in **[docs/EVALUATION.md](docs/EVALUATION.md)**.
-
-**In short:**
-- **Finds the right passage:** hybrid search (embeddings + a from-scratch BM25) plus a cross-encoder puts the right passage first in 95% of 57 questions it wasn't tuned on, up from 84%.
-- **Answers "list every X" completely:** 12 of 12 benchmark list questions at 100% coverage, including 7 held out while building it.
-- **Shows its sources and checks them:** every sentence cites a passage, and a checker flags citations the passage doesn't support. On documents never tuned on, 0 of 13 answers made anything up, and 3 of 3 unanswerable questions were refused.
-- **Measured honestly:** held-out questions, reproducible runs, changed answers read by hand, and the fixes that didn't work are documented too.
+Ask questions about your own documents (PDF, Markdown, text) and get answers with citations you can check, **100% offline on a laptop CPU**. [Ollama](https://ollama.com) runs the models (qwen2.5:7b and nomic-embed-text), [Chroma](https://www.trychroma.com) stores the index, and DocChat is the Streamlit chat UI. No API keys, no cloud, no cost; `docker compose up` starts all of it.
 
 ![DocChat answering "What changed in httpcore 1.0.0?" from a PDF with hybrid search and re-ranking, with citations, a passing citation check, the cited source passages, and the saved answer returned when the question is asked again](docs/demo.gif)
 
-*A question answered from httpcore's PDF documentation with hybrid search and re-ranking: every claim cites a passage, the citation check passes, and the cited passages are highlighted in Sources. Asked again, the saved answer comes back without calling the model. The generation part is sped up; the real answer took 117 s on a laptop CPU.*
+*A question answered from httpcore's PDF documentation: every claim cites a passage, the citation check passes, and the cited passages are highlighted in Sources. Asked again, the saved answer comes back without calling the model. Generation is sped up; the real answer took 117 s on a laptop CPU.*
 
-![DocChat asked "What scholarships does the university offer?" about the sample student handbook and lab rules, answering that the documents don't say, with 0 of 10 retrieved passages cited](docs/demo_refusal.gif)
+**Measured on questions and documents it wasn't tuned on** (method and every finding in **[docs/EVALUATION.md](docs/EVALUATION.md)**):
 
-*When the documents don't have the answer, it says so instead of inventing one. The sample handbook never mentions scholarships (generation sped up 3x; the real answer took 12 s).*
+| | |
+|---|---|
+| Right passage ranked first | **95%** of 57 questions (84% without re-ranking) |
+| "List every X" answers covering every item | **12 of 12** benchmark questions, 7 of them held out |
+| Answers that made something up | **0 of 13** on documents never tuned on; **3 of 3** unanswerable questions refused |
+| Sentences edited to say something false, caught by the meaning check | **202 of 257**, with **0 of 457** real sentences wrongly flagged |
+| Follow-up questions finding the right passage | **15 of 16**, against 12 when searched as typed |
+
+Every design decision is backed by a measurement like these, usually on question sets written before the code was tuned. Fixes that didn't work are documented too.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/demo_followup.gif" alt="DocChat asked &quot;Does Rich work in Jupyter notebooks?&quot; and then &quot;What is the minimum Python version?&quot;; the follow-up is searched as a standalone question about Rich and answered: Python 3.8 or later"></td>
+<td width="50%"><img src="docs/demo_refusal.gif" alt="DocChat asked &quot;What scholarships does the university offer?&quot; about the sample student handbook and lab rules, answering that the documents don't say, with 0 of 10 retrieved passages cited"></td>
+</tr>
+<tr>
+<td><em>Follow-ups: "What is the minimum Python version?" after a question about Rich is searched with what it refers to, shown under the question (generation sped up 12x; the real answers took 118 s and 70 s).</em></td>
+<td><em>When the documents don't have the answer, it says so instead of inventing one (generation sped up 3x).</em></td>
+</tr>
+</table>
 
 ## Highlights
 
-- **Hybrid search:** embeddings plus a from-scratch BM25 with identifier and heading boosting, merged with Reciprocal Rank Fusion. Embeddings alone can't tell "decision D13" from "D21".
-- **Cross-encoder re-ranking:** a small model (MiniLM, ONNX on CPU) reads the question and each of the top 20 results together and re-orders them. On questions not used to set it up, the right passage comes first 95% of the time instead of 84%, for about 1 s per question.
-- **Complete answers to "list every X" questions:**
-  - **List expansion:** retrieval adds one passage per sub-section of the section being listed. Top-k alone clusters on a few items.
-  - **List chooser:** the model picks which of two candidate lists the question means. It's asked in both orders to cancel position bias, falls back to naming the list's heading when its letters disagree. When it's still unsure between a list and one nested inside it (a changelog and one release's changes), the question's wording decides.
-  - **Answer outline:** the answer is written against an outline, so the model can't silently skip items.
+- **Search:** embeddings plus a from-scratch BM25 (with identifier and heading boosts), merged with Reciprocal Rank Fusion, then re-ordered by a cross-encoder (MiniLM, ONNX on CPU, about 1 s). Embeddings alone can't tell "decision D13" from "D21".
+- **Complete "list every X" answers:** retrieval adds a passage for every sub-section being listed, the model picks which candidate list the question means (asked in both orders to cancel position bias), and the answer follows an outline so no item is silently skipped. Lists too long for the context name the rest in a closing note.
 - **Answers you can check:**
-  - **Citation checker:** every cited sentence is matched against the passage it cites. Wrong passage ids, invented sentences and facts moved between sections are flagged in the UI.
-  - **Meaning check:** a small inference model (ONNX, CPU) reads the passage line each supported sentence copies, and flags the sentence if that line says the opposite. On held-out documents it caught 202 of 257 sentences edited to say something false with the same words (negations, antonyms, swapped versions), and flagged 0 of 457 real sentences.
-  - **Citation correction:** a wrong passage number is replaced when exactly one passage of that section contains the whole sentence. On 32 fresh answers, cited sentences that pass the check went from 77% to 92%, and all 22 corrections were right.
-  - **Filler repair:** sections the model leaves empty ("No specific versions mentioned"), skips, copies from another item or fills with sentences no citation supports are regenerated from their own passages.
-  - **Very long lists:** items that don't fit in the context are named in a closing note, so the answer doesn't look complete when it isn't.
-  - **Loop detection:** answers that start repeating are stopped.
-- **Follow-up questions:** "Which Python version does it need?" after a question about httpcore is rewritten by the model into a standalone question before searching, from the earlier questions and the start of the last answer, so "What does the last one do?" works too. The app shows what it searched for. A guard keeps every word the user typed except words pointing back at the conversation ("it", "the second one"), so a switch to a new topic can't be turned back into the old one. The answer model sees the question as typed and the earlier questions, so a wrong rewrite can't steer the answer on its own. On held-out conversations the right passage reached the top 5 for 15 of 16 follow-ups, against 12 when searching the question as typed.
-- **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
-- **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 228 tests, and they run on GitHub Actions without Ollama.
+  - every cited sentence is matched against its passage, and wrong ids, invented sentences and facts moved between sections are flagged in the UI;
+  - a small inference model flags sentences their passage contradicts;
+  - wrong passage numbers are corrected when only one passage fits (cited sentences passing the check: 77% → 92%);
+  - empty, skipped or unsupported sections of long answers are regenerated, and answers that start looping are stopped.
+- **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and the last answer, so "What does the last one do?" works. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
+- **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
+- **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly.
+- **Engineering:** 228 tests run on GitHub Actions without Ollama, plus lint and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
