@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Follow-ups that refer to the answer:** the rewrite now also sees the start of the last answer, so "What does the last one do?" after an answer listing three orjson options is searched as "What does the OPT_UTC_Z option do?". Words that point at an item of the answer ("the second one", "the last one") may be replaced, like "it".
+- **A wrong rewrite no longer steers the answer on its own:** a rewritten follow-up is answered with the question as typed and the earlier questions in view, and the searched question as a hint. A follow-up's saved answer is keyed on its conversation.
+- **Measured:** 14 new conversations (12 that refer to the answer), and the 36 earlier ones now come with a real model answer. On development, the right passage reached the top 5 in 22 of 23 conversations (20 before), and answers were right 19 of 19 (16 before). On the new held-out conversations the gain was smaller: 5 of 6 found (4 before) and 19 of 21 answers right for both. A follow-up costs about 3 s more. See docs/EVALUATION.md.
+
 ## 1.6.0 (2026-12-04)
 
 - **Follow-up questions:** a question after the first is rewritten by the chat model into a standalone one before searching ("Which Python version does it require?" after "What is httpcore?" becomes "Which Python version does httpcore require?"). A guard keeps every word the user typed, so a topic switch can't be turned back into the old topic. The app shows "Searched for: ..." under the question; the CLI takes earlier questions with `ask --after "..."`. On 20 held-out conversations the right passage reached the top 5 in 19, against 16 searched as typed and 18 with the previous question pasted in front (which broke a topic switch). It costs 6–10 s per follow-up on a laptop CPU; `RAG_FOLLOWUPS=0` turns it off. See docs/EVALUATION.md.

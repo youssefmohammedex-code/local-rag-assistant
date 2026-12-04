@@ -31,6 +31,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Where the time goes, and a smaller model](#where-the-time-goes-and-a-smaller-model)
   - [Checking what a cited sentence means](#checking-what-a-cited-sentence-means)
   - [Follow-up questions](#follow-up-questions)
+  - [Follow-ups that refer to the answer](#follow-ups-that-refer-to-the-answer)
 
 ## Retrieval evaluation harness
 
@@ -987,7 +988,7 @@ Expected passage in the top 5, version 3:
 | 16 follow-ups, at rank 1 | 10 | 11 | **12** | 13 |
 | 4 topic switches, in the top 5 | 4 | 3 | **4** | 4 |
 
-Pasting the previous question in front finds as many follow-ups, but it breaks a topic switch: "What version constraint should I put in requirements.txt for orjson?" after a question about httpcore fell to rank 6, because httpcore's words pull the search toward httpcore. The rewrite left all 8 topic switches working, in both splits. Results: `eval/results/followups_dev.jsonl` and `followups_heldout.jsonl`, with each searched question.
+Pasting the previous question in front finds as many follow-ups, but it breaks a topic switch: "What version constraint should I put in requirements.txt for orjson?" after a question about httpcore fell to rank 6, because httpcore's words pull the search toward httpcore. The rewrite left all 8 topic switches working, in both splits. Results: `eval/results/followups_dev_1.6.0.jsonl` and `followups_heldout_1.6.0.jsonl`, with each searched question.
 
 **Reading the rewrites by hand** (held-out): most are what a person would write ("Which async backends does httpcore support?"). The misses:
 - **A detail is carried over:** "What's the default maximum interval between display refreshes?" after a question about tqdm in CI became "...for tqdm in CI jobs?". The extra words pulled the search away, and it was the one follow-up the rewrite didn't find (the hand-written question only reached rank 9).
@@ -999,6 +1000,52 @@ Pasting the previous question in front finds as many follow-ups, but it breaks a
 **Cost:** one model call of up to 80 tokens per question after the first: 6–10 s on the laptop CPU (median 7 s on development, 8 s on held-out). The first question of a conversation, and `RAG_FOLLOWUPS=0`, skip it. The rewrite uses the same context size as answers, so Ollama doesn't reload the model.
 
 **Limits:**
-- Only the earlier **questions** are used, not the answers. A follow-up about something only the answer mentioned ("What does the second option do?") isn't resolved.
+- Only the earlier **questions** are used, not the answers. A follow-up about something only the answer mentioned ("What does the second option do?") isn't resolved. (Changed in 1.7.0, see [Follow-ups that refer to the answer](#follow-ups-that-refer-to-the-answer).)
 - The collections are small (4–10 documents), so a follow-up as typed is often found anyway: 12 of 16 held-out follow-ups. The gain is larger when the subject's name is what separates the right passage from similar ones (httpcore's Python version: not retrieved as typed, rank 2 rewritten; pandas' list of changes: not retrieved, rank 1).
 - 36 conversations; the numbers are evidence, not guarantees.
+
+### Follow-ups that refer to the answer
+
+**Why:** two limits of the first version. The rewrite saw only the earlier questions, so "What does the last one do?" after an answer listing three orjson options had nothing to resolve. And the rewritten question was also the one answered, so a wrong rewrite steered the answer: "What is the minimum Python version?" after a question about Rich in Jupyter was searched, and answered, as "...for Jupyter notebooks".
+
+**What changed:**
+- **The rewrite sees the start of the last answer:** up to 600 characters, with citations, code and markup removed, under the earlier questions. The prompt now also asks it to replace a reference to an item of the answer ("the second one") with that item's name.
+- **The guard lets those references go:** a rewrite must keep the user's words, except words that point back at the conversation. "last", "first" to "tenth", "former", "latter", "previous" and "above" joined "it" and "they". Without this, every rewrite of "What does the last one do?" dropped "last" and was rejected, so giving the rewrite the answer changed nothing at first (development, before this fix: 21 of 23 found either way).
+- **The answer model sees the conversation:** a rewritten follow-up is answered from the passages found with the rewrite, but the prompt shows the earlier questions and the question as typed ("answer this one"), with the searched question as a hint. A question that wasn't rewritten is answered exactly as before. A follow-up's saved answer is keyed on its conversation too.
+
+**Test set:** 14 conversations were added to `eval/followups.jsonl`: 12 whose follow-up only makes sense with the previous answer ("Why should I be careful with the last one?"), with the answer written by hand from the documents, and 2 topic switches after an answer. 6 + 1 are development (orjson, python-dotenv, Rich, fsspec), 6 + 1 held out (httpcore, Typer, pandas, annotated-types). The 36 earlier conversations got the answer qwen2.5:7b gave to their first question (concise mode, seed 7), mistakes included: one says orjson doesn't support JSON Lines, one is a refusal. In the app the rewrite always sees a real answer.
+
+**The 20 earlier held-out conversations were already measured once, for 1.6.0.** Here they only check that nothing got worse. The new held-out rows were run once, after the design was fixed on development.
+
+**Search** (expected passage in the top 5; `python -m eval.followup_check`):
+
+| | as typed | previous question pasted | rewrite from questions (1.6.0) | rewrite from questions + answer | hand-written |
+|---|---|---|---|---|---|
+| Development, 23 conversations | 19 | 20 | 20 | **22** | 22 |
+| of which 6 refer to the answer | 4 | 5 | 5 | **6** | 6 |
+| Held-out, 16 earlier follow-ups | 12 | 15 | 15 | **15** | 14 |
+| Held-out, 6 that refer to the answer | 5 | 4 | 4 | **5** | 6 |
+| Held-out, 5 topic switches | 5 | 4 | 5 | **5** | 5 |
+
+On development, "What does the last one do exactly?" became "What does the OPT_UTC_Z option do exactly in orjson?" and went from not found to rank 1. On held-out the gain is one conversation over the 1.6.0 rewrite and none over searching as typed: these collections are small, so a reference like "the last one" often still finds its passage through the question's other words. Two held-out rewrites went wrong: "How do I use the third one without negotiating it first?" (HTTP/2 prior knowledge) became "How do I use http2 without negotiating it first?", which missed its passage, and "What does the second one provide?" (python-dateutil) became "What does pandas provide?".
+
+**Answers** (concise mode, every rewritten follow-up, read by hand; right = answers what was asked, correctly):
+
+| | Development (19) | Held-out (21) |
+|---|---|---|
+| A: the rewritten question only (1.6.0) | 16 | 19 |
+| B: conversation, without the searched question | 17 | 19 |
+| C: conversation + the searched question as a hint (used) | **19** | 19 |
+
+- **A** fails when the rewrite is wrong: it answered about Jupyter instead of Rich, refused after a garbled rewrite, and hedged on "Where should we gather during a fire evacuation at the library?" (the rewrite added "at the library").
+- **B** fails on references to the answer: it can't see the answer, so "the second function" became `load_dotenv` instead of `dotenv_values`, and "the second one" became NumPy, the first item.
+- **C** got every development answer right. On held-out it tied: both misses come from the two wrong rewrites above. In one of them A's refusal was better: the HTTP/2 prior-knowledge passage wasn't retrieved, A said it didn't know, and C answered "install the http2 extra", which the passages don't support.
+
+Results: `eval/results/followups_dev.jsonl`, `followups_heldout.jsonl` (search) and `followups_answers_dev.jsonl`, `followups_answers_heldout.jsonl` (the three answers to each rewritten follow-up).
+
+**Cost:** the answer adds about 150 tokens to the rewrite prompt: median 7.0 s → 9.7 s per follow-up on held-out. (The development run was slower overall, 12 → 16 s, with the laptop under load.) The answer prompt grows by the earlier questions, a few dozen tokens.
+
+**Limits:**
+- Only the start of the **last** answer is used. A reference to an earlier answer, or to an item past the first 600 characters of a long answer, isn't resolved.
+- The rewrite can still pick the wrong item (2 of 6 held-out references). The answer model then answers what was searched, and the "Searched for: ..." line is how the user notices.
+- 50 conversations, 40 answers per variant read by hand by one person; the held-out difference between the variants is zero, so the answer gain rests on 19 development follow-ups.

@@ -1,0 +1,20 @@
+{"id": "H1", "kind": "follow-up", "raw": null, "concat": 2, "rewrite": 2, "standalone": 2, "seconds": 6.7, "searched": "Which Python version does httpcore require?"}
+{"id": "H2", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.07, "searched": "Which async backends does httpcore support?"}
+{"id": "H3", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.66, "searched": "How do I install httpcore with HTTP/2 and SOCKS support?"}
+{"id": "H4", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.45, "searched": "How can I turn off the Rich formatting globally in typer-slim?"}
+{"id": "H5", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.66, "searched": "Which package does Typer use to detect the shell when installing completion?"}
+{"id": "H6", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.95, "searched": "How do I reduce the log spam from tqdm in CI jobs?"}
+{"id": "H7", "kind": "follow-up", "raw": null, "concat": 4, "rewrite": null, "standalone": 9, "seconds": 8.87, "searched": "What's the default maximum interval between display refreshes for tqdm in CI jobs?"}
+{"id": "H8", "kind": "follow-up", "raw": 3, "concat": 2, "rewrite": 1, "standalone": 1, "seconds": 8.96, "searched": "- Under which license is the GCC runtime library shipped with OpenBLAS distributed?"}
+{"id": "H9", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.3, "searched": "When is charset-normalizer's language detection unreliable?"}
+{"id": "H10", "kind": "follow-up", "raw": 6, "concat": null, "rewrite": 5, "standalone": null, "seconds": 8.32, "searched": "What accuracy does the charset-normalizer language detection report in its benchmark?"}
+{"id": "H11", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 9.55, "searched": "Which Python versions did pydantic v2.14.0 drop and add?"}
+{"id": "H12", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.2, "searched": "How do I say a datetime must be naive?"}
+{"id": "HC1", "kind": "standalone", "raw": 2, "concat": 6, "rewrite": 2, "standalone": 2, "seconds": 7.88, "searched": "What version constraint should I put in requirements.txt for orjson?"}
+{"id": "HC2", "kind": "standalone", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.61, "searched": "How do I reduce tqdm log spam in CI jobs for typer-slim?"}
+{"id": "HC4", "kind": "standalone", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.6, "searched": "What changes were introduced in python-dotenv 0.10.0?"}
+{"id": "H13", "kind": "follow-up", "raw": 1, "concat": 2, "rewrite": 2, "standalone": 1, "seconds": 9.07, "searched": "What are the required dependencies for using httpcore directly instead of a higher-level client?"}
+{"id": "H14", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.94, "searched": "What changed in httpcore version 1.0.5?"}
+{"id": "H15", "kind": "follow-up", "raw": 3, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.06, "searched": "How do I install pandas with conda?"}
+{"id": "H16", "kind": "follow-up", "raw": null, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.38, "searched": "Where can I find the list of changes between the releases of pandas?"}
+{"id": "HC3", "kind": "standalone", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.37, "searched": "How do I auto-format the fsspec code?"}
