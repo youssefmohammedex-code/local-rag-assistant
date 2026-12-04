@@ -4,6 +4,6 @@ from rag.config import Settings
 from rag.errors import NoDocumentsError, friendly_error
 from rag.pipeline import Answer, IngestReport, RAGPipeline
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"
 
 __all__ = ["Settings", "RAGPipeline", "Answer", "IngestReport", "NoDocumentsError", "friendly_error"]

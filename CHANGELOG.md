@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 (2026-12-05)
 
 - **Type checking:** `mypy` now checks `rag/` and `app.py` in CI (settings in `mypy.ini`). It found no wrong behaviour, only spots where a value could be `None` as far as the types say (a missing regex match, a model not loaded yet) and the mixins' use of the pipeline's attributes; those are now handled or declared. Answers are unchanged: the 228 tests pass as before.
 - **`rag/pipeline.py` split up:** list questions (`rag/lists.py`), answer repair (`rag/repair.py`) and prompts (`rag/prompts.py`) are now their own modules, and `pipeline.py` went from 885 to about 340 lines. Nothing changes: on all 19 public list questions the old and new code return the same hits, send the model the same 85 requests and produce the same answers (checked with a fake model).
