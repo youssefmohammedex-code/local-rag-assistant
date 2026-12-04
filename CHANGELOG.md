@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 (2026-12-04)
 
 - **One-command setup with Docker:** `docker compose up` starts Ollama and DocChat, pulls the models once into volumes, indexes `data/docs` and serves the app on port 8501. Only the code is copied into the image; documents and indexes are mounted from `./data`. A CI job runs the whole setup on every push with `qwen2.5:0.5b`: it checks the image holds no data and answers a question from the sample documents.
 
