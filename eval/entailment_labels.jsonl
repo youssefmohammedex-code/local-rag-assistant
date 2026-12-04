@@ -1,0 +1,160 @@
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Improve logging with per-module logger names.", "cited": [23], "label": "S"}
+{"question": "List all the types orjson can serialize natively.", "claim": "orjson serializes `datetime.datetime` objects to RFC 3339 format.", "cited": [1], "label": "N"}
+{"question": "List every release in the changelog of pydantic.", "claim": "This is the first beta release of the 2.13 version, mainly providing bug fixes and performance improvements for validation and serialization.", "cited": [3], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Fixed tunnel proxy support.", "cited": [5], "label": "N"}
+{"question": "What changed in each httpcore release?", "claim": "Add ‘UnsupportedProtocol’ exception. (Pull #128)", "cited": [1], "label": "S"}
+{"question": "List every release in the changelog of pydantic.", "claim": "See the documentation for more details", "cited": [15], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Add 'retries' option to SOCKS proxy classes. (#643)", "cited": [25], "label": "S"}
+{"question": "What are all the questions in orjson's FAQ?", "claim": "Will it deserialize to dataclasses, UUIDs, decimals, etc or support object_hook?", "cited": [1], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "This is the latest version as of November 17th, 2021.", "cited": [1], "label": "N"}
+{"question": "What changed in each pydantic release?", "claim": "Pydantic v2.11 is focused on build time performance of Pydantic models and core schema generation", "cited": [50], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Enable loading from current directory", "cited": [38], "label": "S"}
+{"question": "What are all the sections of the httpcore guide?", "claim": "Version 0.14.3 (November 17th, 2021) includes fixes for race conditions and failed connections", "cited": [9], "label": "P", "note": "race condition fix is there, \"failed connections\" is not"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "This is the latest version as of January 18th, 2022.", "cited": [1], "label": "N"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Fix support for async cancellations.", "cited": [17], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Improved interactive mode detection", "cited": [35], "label": "N"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Supports unsubstituted type variables with both a default and a bound or constraints", "cited": [52], "label": "S"}
+{"question": "What changed in each pydantic release?", "claim": "First alpha release of the upcoming 2.12 release, which adds initial support for Python 3.14", "cited": [39], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "This change was backported as it was previously …", "cited": [46], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Use `pip install python-dotenv[cli]`", "cited": [39], "label": "S"}
+{"question": "Summarize each section of the Rich README.", "claim": "Install with pip or a favorite PyPI package manager", "cited": [13], "label": "N"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Support HTTP/2 on HTTPS tunnelling proxies.", "cited": [34], "label": "S"}
+{"question": "What changed in each pydantic release?", "claim": "Rebuild dataclass fields before schema generation by [@Viicos] in [#11949]", "cited": [44], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Fix ‘ImportError’ occurring on Python 3.9 when using the HTTP/1.1 sync client in a multithreaded context.", "cited": [42], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added support for UTF-8 in unquoted values", "cited": [38], "label": "N"}
+{"question": "What changed in each pydantic release?", "claim": "Build wheels for GraalPy 3.13 by [@msimacek](https://github.com/msimacek) in [#14136](https://github.com/pydantic/pydantic/pull/14136)", "cited": [23], "label": "S"}
+{"question": "List every release in the changelog of pydantic.", "claim": "Earlier changes can be found", "cited": [5], "label": "S"}
+{"question": "List every release in the changelog of pydantic.", "claim": "Install Pydantic using `pip install -U pydantic` or `conda install pydantic -c conda-forge`", "cited": [16], "label": "S"}
+{"question": "Summarize each section of the Rich README.", "claim": "Example: `from rich import pretty; pretty.install()`", "cited": [13], "label": "S"}
+{"question": "What changed in each pydantic release?", "claim": "Pydantic v2.11 is an early alpha release aimed at collecting feedback from users with core schema build issues", "cited": [4], "label": "S"}
+{"question": "Summarize each section of the Rich README.", "claim": "Textual is a sister project of Rich for building sophisticated User Interfaces in the terminal", "cited": [16], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added support for newlines in values", "cited": [38], "label": "N"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Add `find_dotenv` method that will try to find a `.env` file", "cited": [46], "label": "S"}
+{"question": "Describe each top-level section of the charset-normalizer documentation.", "claim": "Various changes and fixes, including performance improvements and breaking changes", "cited": [8, 9, 4, 3, 2], "label": "S", "note": "loose summary of the cited changelog sections"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "This is the fifth 2.12 patch release, addressing an issue with the `MISSING` sentinel and providing several documentation improvements", "cited": [10], "label": "S"}
+{"question": "Summarize each section of the Rich README.", "claim": "Rich contains a number of builtin renderables you can use to create elegant output in your CLI and help you debug your code", "cited": [5], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added support for `export` prefix in the line", "cited": [41], "label": "N"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Add full support for Python 3.15 specific features, such as support for `frozendict`, making use of `TypeForm` and stabilizing the `MISSING` sentinel type by [@Viicos](https://github.com/Viicos) in #13587", "cited": [15], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Add DEBUG level logging. (#648)", "cited": [25], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Support 'h11' 0.14.", "cited": [29], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Include 'max_keepalive_connections' on 'AsyncHTTPProxy'/ 'SyncHTTPProxy' classes.", "cited": [4], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added backslashes support in values", "cited": [37], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "This wheel can only be used with [Pyodide 314.0](https://github.com/pyodide/pyodide/issues/6233) and greater, still in development", "cited": [10], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Ensure HTTP proxy CONNECT requests include ‘timeout’ configuration", "cited": [30], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Disabled \".env not found\" warning by default", "cited": [44], "label": "N"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Fixes backport v1.10.24 changes by [@Viicos]", "cited": [40], "label": "S"}
+{"question": "Describe each top-level section of the charset-normalizer documentation.", "claim": "Use the CLI with options like `-v`, `-a`, `-n`, etc.", "cited": [7, 12], "label": "S"}
+{"question": "List all the other use cases python-dotenv describes.", "claim": "Set `PYTHON_DOTENV_DISABLED=1` to disable `load_dotenv()` from loading `.env` files or streams", "cited": [5], "label": "S"}
+{"question": "Walk me through each part of the Typer example upgrade.", "claim": "You get great editor support, including completion and type checks everywhere", "cited": [3], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Add 'socket_options' argument to 'ConnectionPool' and 'HTTProxy' classes.", "cited": [22], "label": "N"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added support for special characters `\\`", "cited": [45], "label": "N"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Require Python 3.5 or a later version; Python 2 and 3.4 are no longer supported", "cited": [22], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Fix pool timeout to account for the total time spent retrying.", "cited": [19], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "It is recommended to wait for the final 314.0 release (and for Pydantic to publish a new wheel in a future 2.14 release)", "cited": [10], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "‘certifi’ is now included in the install dependancies", "cited": [6], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Fixed parsing of variable without a value", "cited": [37], "label": "N"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Improve logging with per-module logger names.", "cited": [22], "label": "N"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Fixed issue with single quotes", "cited": [46], "label": "N"}
+{"question": "List all the other use cases python-dotenv describes.", "claim": "`load_dotenv` and `dotenv_values` can accept streams via their `stream` argument, allowing configuration to be loaded from sources other than the filesystem", "cited": [2], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Increase the allowable HTTP header size to 100kB.", "cited": [25], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Support HTTP/1.1 informational responses.", "cited": [29], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "This is the latest version as of March 27th, 2024.", "cited": [1], "label": "N"}
+{"question": "What changed in each httpcore release?", "claim": "New ‘TimeoutException’ base class.", "cited": [5], "label": "N"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "This is the latest version as of May 17th, 2022.", "cited": [1], "label": "N"}
+{"question": "Summarize each section of the Rich README.", "claim": "Example: `print(\"Hello, [bold magenta]World[/bold magenta]!\", \":vampire:\", locals())`", "cited": [12], "label": "S"}
+{"question": "Summarize each section of the Rich README.", "claim": "Click the following headings for details: Progress Bars", "cited": [3], "label": "S"}
+{"question": "Walk me through each part of the Typer example upgrade.", "claim": "Explicitly create a `typer.Typer` app", "cited": [1], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Bump speedate to v0.18.0 by [@Viicos](https://github.com/Viicos) in [#14007](https://13).", "cited": [13], "label": "S", "note": "content supported; the link target is broken"}
+{"question": "Summarize each section of the Rich README.", "claim": "Rich can be installed in the Python REPL", "cited": [13], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "'max_connections' becomes optional.", "cited": [4], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added iPython Support", "cited": [48], "label": "N"}
+{"question": "What changed in each pydantic release?", "claim": "This is the fifth 2.12 patch release, addressing an issue with the `MISSING` sentinel and providing several documentation improvements.", "cited": [34], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Requests which raise a PoolTimeout need to be removed from the pool queue.", "cited": [31], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Raise a neater RuntimeError when the correct async deps are not installed.", "cited": [19], "label": "S"}
+{"question": "Walk me through each part of the Typer example upgrade.", "claim": "You declare the types of parameters as function parameters, using standard Python types", "cited": [3], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Bumped jiter to v0.19.0", "cited": [11], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Add 'socket_options' argument to 'ConnectionPool' and 'HTTProxy' classes.", "cited": [23], "label": "S"}
+{"question": "Describe each top-level section of the charset-normalizer documentation.", "claim": "Install using pip: `pip install charset-normalizer -U`", "cited": [6], "label": "S"}
+{"question": "What changed in each pydantic release?", "claim": "Fixes more regressions and reverts a change in the `build()` method of the `AnyUrl` and Dsn types", "cited": [9], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Handle HTTP/1.1 half-closed connections gracefully.", "cited": [21], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Fix `ValidationInfo.field_name` missing with `model_validate_json()` by [@Viicos](https://github.com/Viicos) in [#13084](https://github.com/pydantic/pydantic/pull/13084)", "cited": [30], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Don’t raise exceptions on ungraceful connection closes.", "cited": [10], "label": "N"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "The \"trace\" extension gives a hook into inspecting the internal events that occur during the request/response cycle.", "cited": [1], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "’h2’ is now strictly optional.", "cited": [4], "label": "S"}
+{"question": "Describe each top-level section of the charset-normalizer documentation.", "claim": "Optional: Module `md.py` can be compiled using Mypyc to provide an extra speedup up to 4x faster than v2.1", "cited": [19], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Allowed inheritance of both 'httpcore.AsyncByteStream' and 'httpcore.SyncByteStream' without type conflicts", "cited": [10], "label": "S"}
+{"question": "List every release in the changelog of pydantic.", "claim": "This is the first beta release of the 2.14 version, providing some new features and performance improvements for model builds.", "cited": [25], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Improved interactive mode detection", "cited": [34], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Handle unicode exception in setup.py [\\#46]", "cited": [4], "label": "S"}
+{"question": "Describe each constraint type that annotated-types provides.", "claim": "`Lt(x)` - value must be \"Less Than\" `x` - equivalent to exclusive maximum", "cited": [7], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Fix broken error messaging when URL scheme is missing, or a non HTTP(S) scheme is used.", "cited": [35], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Add DEBUG level logging.", "cited": [24], "label": "N"}
+{"question": "Summarize each section of the Rich README.", "claim": "Import and construct a `Console` object for more control over rich terminal content", "cited": [14], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Only instantiate SSL context if required.", "cited": [34], "label": "S"}
+{"question": "What are all the sections of the httpcore guide?", "claim": "To provide a *really clear interface split* between the networking code and client logic, so that each is easier to understand and reason about in isolation.", "cited": [2], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Support HTTP/2 prior knowledge, using ‘httpcore.SyncConnectionPool(http1=False)’. (Pull #333)", "cited": [39], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Adds experimental support for free threading", "cited": [51], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Required by some proxy implementations.", "cited": [26], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Add 'target' request extension.", "cited": [16], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "The ‘AsyncByteSteam’ and ‘SyncByteStream’ classes are now pure interface classes. (#133)", "cited": [2], "label": "N"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Disabled \".env not found\" warning by default", "cited": [43], "label": "N"}
+{"question": "What changed in each httpcore release?", "claim": "Add Python 3.9 to officially supported versions.", "cited": [44], "label": "N"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Add `find_dotenv` method that will try to find a `.env` file. (Thanks [@isms])", "cited": [46], "label": "S"}
+{"question": "Describe each constraint type that annotated-types provides.", "claim": "`doc()` can be used to add documentation information in `Annotated`.", "cited": [17], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Only instantiate SSL context if required", "cited": [34], "label": "S"}
+{"question": "Describe each top-level section of the charset-normalizer documentation.", "claim": "Build with static metadata using 'build' frontend", "cited": [19], "label": "S"}
+{"question": "What changed in each pydantic release?", "claim": "Bump libc from 0.2.155 to 0.2.185 by [@Viicos](https://github.com/Viicos) in [#13109](https://github.com/pydantic/pydantic/pull/13109)", "cited": [28], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "This is the latest version as of November 17th, 2022.", "cited": [1], "label": "N"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Abort SSL connections on close rather than waiting for remote EOF when using 'asyncio'.", "cited": [41], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Fixes preserve field description when rebuilding model fields by [@Viicos] in [#11698]", "cited": [47], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added tests for docs", "cited": [40], "label": "N"}
+{"question": "Summarize each section of the Rich README.", "claim": "Click the following headings for details: Syntax Highlighting", "cited": [5], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Publish `pydantic-core` wheels for PyPy 8.0 (`pp80` ABI) by [@Viicos](https://github.com/Viicos) in [#14083](https://13).", "cited": [13], "label": "S", "note": "content supported; the link target is broken"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Adds full support for Python 3.15 specific features, such as support for `frozendict`", "cited": [25], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Improved error messaging when URL scheme is missing, or a non HTTP(S) scheme is used. (Pull #354)", "cited": [37], "label": "N"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Do not mutate `model_config` attribute by [@Viicos](https://github.com/Viicos) in #13825", "cited": [17], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Fix support for connection 'Upgrade' and 'CONNECT' when some data in the stream has been read.", "cited": [16], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Fix SOCKS support for 'http://' URLs.", "cited": [32], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Fixes copy `FieldInfo` instance if necessary during `FieldInfo` build by [@Viicos] in [#11898]", "cited": [43], "label": "S"}
+{"question": "Summarize each section of the Rich README.", "claim": "Rich works with Jupyter notebooks with no additional configuration required", "cited": [11], "label": "S"}
+{"question": "Summarize each section of the Rich README.", "claim": "Rich works with Jupyter notebooks without additional configuration", "cited": [11], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Add 'UnsupportedProtocol' exception.", "cited": [3], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "This is the latest version as of September 8th, 2023.", "cited": [1], "label": "N"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Raise 'RuntimeError' if attempting to use UNIX domain sockets on Windows.", "cited": [27], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Fixed `str`/`unicode` inconsistency in Python 2: values are always `str` now", "cited": [36], "label": "N"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Remove any spaces around unquoted key/value. (Thanks [@paulochf])", "cited": [44], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Fix proxy headers missing on HTTP forwarding.", "cited": [34], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Add connect retries. (Pull #221)", "cited": [42], "label": "N"}
+{"question": "List all the sections of the Typer README.", "claim": "Modify the file `main.py` to include two subcommands with their parameters", "cited": [12], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Add support for special characters `\\` [@pjona]", "cited": [6], "label": "S"}
+{"question": "Describe each top-level section of the charset-normalizer documentation.", "claim": "Python 3.5 requires charset-normalizer < 2.1", "cited": [15], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Enable TCP_NODELAY for all synchronous sockets.", "cited": [23], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Add proxy_auth argument to HTTPProxy", "cited": [33], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Add ‘.get_connection_info()’ method. (Pull #102, #137)", "cited": [1], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Build wheels for GraalPy 3.13 by [@msimacek](https://github.com/msimacek) in [#14136](https://github.com/pydantic/pydantic/pull/14136)", "cited": [12], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Enhance `dotenv run`, switch to `execvpe` for better resource management and signal handling ([#523]) by [@eekstunt]", "cited": [17], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Relax 'trio' dependency pinning.", "cited": [14], "label": "S"}
+{"question": "What changed in each pydantic release?", "claim": "Fixes `ValidationInfo.data` missing with `model_validate_json()` by [@davidhewitt] in [#13079]", "cited": [31], "label": "S"}
+{"question": "List every release in the changelog of pydantic.", "claim": "Changes allow config and bases to be specified together in `create_model()` by [@Viicos] in [#11714]", "cited": [44], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "HTTP/2 support becomes optional. (Pull #121, #130)", "cited": [2], "label": "N"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "It features the work of 20 external contributors and provides useful new features, along with initial Python 3.14 support", "cited": [5], "label": "S"}
+{"question": "List all the other use cases python-dotenv describes.", "claim": "[1.1.1] - 2025-06-24 - Fixed", "cited": [10], "label": "S", "note": "restates the cited section's heading"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Fixed handling of lines with just a comment", "cited": [32], "label": "S"}
+{"question": "Walk me through each part of the Typer example upgrade.", "claim": "The help for the `goodbye` command includes an optional `--formal` flag", "cited": [5], "label": "N"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Drop Python 3.7 support.", "cited": [21], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Use Python 3.11 non-beta in CI", "cited": [7], "label": "S"}
+{"question": "List every release in the changelog of python-dotenv.", "claim": "Added support for UTF-8 in unquoted values", "cited": [37], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "The 0.13 release updates the core API in order to match the HTTPX Transport API, introduced in HTTPX 0.18 onwards.", "cited": [2, 7], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Add 'LocalProtocolError', 'RemoteProtocolError' exceptions.", "cited": [2], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Add PyEmscripten platform tag support by [@Viicos](https://github.com/Viicos), [@greateggsgreg](https://github.com/greateggsgreg) and [@sinaatalay](https://github.com/sinaatalay) in [#13199](https://10).", "cited": [10], "label": "S", "note": "content supported; the link target is broken"}
+{"question": "Summarize each section of the Rich README.", "claim": "Syntax highlight code, render markdown, display CSVs in tables, and more directly from the command prompt", "cited": [9], "label": "S"}
+{"question": "Which releases does the httpcore-guide changelog list?", "claim": "Improve error message for specific case of 'RemoteProtocolError' where server disconnects without sending a response.", "cited": [40], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "Release a new `pydantic-core` version, as a corrupted CPython 3.10 `manylinux2014_aarch64` wheel got uploaded", "cited": [36], "label": "S"}
+{"question": "Describe each constraint type that annotated-types provides.", "claim": "`Timezone` can be used with a specific timezone string or `tzinfo` object.", "cited": [15], "label": "S"}
+{"question": "List every 2.14 release of pydantic.", "claim": "Avoid Python tuple allocation during model fields validation", "cited": [14], "label": "S"}
+{"question": "What changed in each httpcore release?", "claim": "Add better TRACE logs. (Pull #101)", "cited": [1], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "The highlights of the v2.13 release are available in the [blog post](https://pydantic.dev/articles/pydantic-v2-13-release)", "cited": [3], "label": "S"}
+{"question": "Which releases does the pydantic changelog list?", "claim": "The next 2.13 minor release will include a new *polymorphic serialization* feature addressing the remaining unexpected changes to the *serialize as any* behavior", "cited": [10], "label": "S"}
+{"question": "Describe each top-level section of the charset-normalizer documentation.", "claim": "Sphinx warnings when generating the documentation", "cited": [9], "label": "S"}
+{"question": "List every release in the changelog of httpcore-guide.", "claim": "Switched to ‘anyio’ as the default backend implementation when running with ‘asyncio’.", "cited": [37], "label": "N"}
+{"question": "List every release in the changelog of pydantic.", "claim": "The Changelog section is empty and does not contain any specific information", "cited": [9], "label": "P", "note": "filler: the passage is only markup comments, but the section is not empty (its releases are sub-sections)"}
