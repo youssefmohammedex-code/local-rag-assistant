@@ -1,0 +1,8 @@
+# Only the code goes into the image. Documents and indexes are mounted at run time (docker-compose.yml),
+# so private documents in data/docs can never end up in an image.
+*
+!requirements.txt
+!rag/
+!app.py
+!.streamlit/
+rag/**/__pycache__

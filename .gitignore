@@ -7,6 +7,7 @@ venv/
 
 # Local vector index (rebuilt by `python -m rag ingest`)
 data/chroma/
+data/chroma-docker/
 
 # Your private documents: only the sample folder is committed
 data/docs/*

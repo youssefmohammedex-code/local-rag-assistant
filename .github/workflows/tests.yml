@@ -25,6 +25,34 @@ jobs:
       # No Ollama needed: the tests use a fake embedder and fake models.
       - run: python -m pytest -q
 
+  # The one-command setup, end to end: build, start Ollama and DocChat, index the sample documents and
+  # answer a question. A small chat model keeps it fast; the app's default is qwen2.5:7b.
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      RAG_LLM_MODEL: qwen2.5:0.5b
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose up -d --build
+      - name: Wait for DocChat
+        run: |
+          for i in $(seq 1 90); do
+            curl -fs http://localhost:8501/_stcore/health && exit 0
+            sleep 10
+          done
+          exit 1
+      - name: The image holds code only, no documents or indexes
+        run: docker run --rm local-rag-assistant sh -c 'ls -A /app && test ! -e /app/data'
+      - name: Ask a question
+        run: |
+          docker compose exec -T app python -m rag ask --mode concise "How much does late registration cost?" | tee answer.txt
+          grep -q "Sources:" answer.txt
+          grep -q "student-handbook" answer.txt
+      - if: always()
+        run: docker compose logs --no-color | tail -n 200
+      - if: always()
+        run: docker compose down -v
+
   lint:
     runs-on: ubuntu-latest
     steps:
