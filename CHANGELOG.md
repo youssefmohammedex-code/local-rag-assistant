@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 (2026-12-04)
 
 - **The citation check reads meaning, not only words:** a small inference model (`cross-encoder/nli-deberta-v3-xsmall`, ~87 MB, ONNX on CPU) reads the passage line each supported sentence copies, and marks the sentence "contradicted" when that line says the opposite. Given whole passages, the model called copied changelog bullets contradictions of their own lists, so it gets only the best-matching 1–3 lines. Chosen on dev documents, then measured once on held-out ones: it caught 202 of 257 sentences edited to say something false with the same words and flagged 0 of 457 real sentences. It changes no current benchmark answer. It runs only in the check shown with an answer, never in generation; `RAG_ENTAILMENT=0` turns it off. See docs/EVALUATION.md.
 
