@@ -38,7 +38,7 @@ def test_the_cli_saves_an_answer_and_serves_it_the_second_time(counted, monkeypa
     assert pipeline.cache  # an empty cache must still count as "on"
     calls = []
 
-    def stream(question, hits, mode=None):
+    def stream(question, hits, mode=None, conversation=None):
         calls.append(question)
         yield "Alpha one text about storage [1]."
 

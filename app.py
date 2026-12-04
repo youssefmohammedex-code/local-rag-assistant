@@ -16,7 +16,7 @@ from rag.config import Settings
 from rag.errors import friendly_error
 from rag.filler import filler_headings
 from rag.loaders import SUPPORTED_SUFFIXES, pretty_source
-from rag.pipeline import MODES, RAGPipeline
+from rag.pipeline import MODES, Conversation, RAGPipeline
 from rag.store import Hit
 
 st.set_page_config(page_title="DocChat · Local RAG", page_icon="📚", layout="centered")
@@ -309,6 +309,8 @@ for message in messages:
 if question:
     # Earlier questions, as they were searched, so a follow-up can be rewritten (rag/followup.py).
     history = [m.get("searched") or m["content"] for m in messages if m["role"] == "user"]
+    answers = [m["content"] for m in messages if m["role"] == "assistant" and m.get("hits")]
+    last_answer = answers[-1] if answers and messages and messages[-1]["role"] == "assistant" else None
     user_message = {"role": "user", "content": question}
     messages.append(user_message)
     with st.chat_message("user", avatar="🧑"):
@@ -316,11 +318,14 @@ if question:
         if not st.session_state.pop("skip_rewrite", False) and chunk_count and history:
             try:
                 with st.spinner("Reading your question in the context of the conversation…"):
-                    question = pipeline.standalone_question(question, history)
+                    question = pipeline.standalone_question(question, history, last_answer)
             except Exception:  # Ollama problems are reported by the answer step below
                 pass
         user_message["searched"] = question
-        if question != user_message["content"]:
+        # A rewritten follow-up is answered with the conversation in view, so a wrong rewrite can't steer it.
+        conversation = Conversation(tuple(history), user_message["content"]) \
+            if question != user_message["content"] else None
+        if conversation:
             st.markdown(f'<div class="meta">🔎 Searched for: {html.escape(question)}</div>', unsafe_allow_html=True)
 
     with st.chat_message("assistant", avatar="📚"):
@@ -329,7 +334,8 @@ if question:
                      "content": "Your library is empty. Add files in the sidebar, "
                                 "then click **Update index**."}
             render_assistant(reply)
-        elif saved := (pipeline.cache.get(pipeline.answer_key(question, top_k, mode, retrieval, rerank))
+        elif saved := (pipeline.cache.get(pipeline.answer_key(question, top_k, mode, retrieval, rerank,
+                                                                   conversation=conversation))
                        if pipeline.cache and not st.session_state.pop("regenerate", False) else None):
             when = time.strftime("%d %b %H:%M", time.localtime(saved.created))
             reply = {"role": "assistant", "content": saved.answer, "hits": saved.hits, "question": question,
@@ -344,7 +350,7 @@ if question:
                     hits = pipeline.retrieve(question, top_k, retrieval, rerank)
                 placeholder, text, last_paint = st.empty(), "", 0.0
                 placeholder.markdown('<span class="meta">Thinking…</span>', unsafe_allow_html=True)
-                for token in pipeline.stream(question, hits, mode=mode):
+                for token in pipeline.stream(question, hits, mode=mode, conversation=conversation):
                     text += token
                     if time.perf_counter() - last_paint > 0.08:
                         placeholder.markdown(with_citation_badges(text) + " ▍", unsafe_allow_html=True)
@@ -370,7 +376,7 @@ if question:
                 reply = {"role": "assistant", "content": text.strip(), "hits": hits, "meta": meta,
                          "checks": checks}
                 if pipeline.cache:  # keyed after retrieval: re-ranking may have switched itself off
-                    pipeline.cache.put(pipeline.answer_key(question, top_k, mode, retrieval, rerank),
+                    pipeline.cache.put(pipeline.answer_key(question, top_k, mode, retrieval, rerank, conversation=conversation),
                                        reply["content"], hits, time.perf_counter() - start)
                 render_assistant(reply)
             except Exception as exc:  # most often: Ollama is not running or the model isn't pulled

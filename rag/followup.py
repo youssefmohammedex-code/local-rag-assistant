@@ -12,8 +12,12 @@ import re
 from rag.bm25 import tokenize
 
 # Words that point back at the conversation: a rewrite replaces them ("it" and "its" are stopwords already).
-REFERENCE_WORDS = frozenset("they them there these those one ones he she him her".split())
+# Ordinals and "last"/"former"/"latter" point at an item of the previous answer ("What does the last one do?").
+REFERENCE_WORDS = frozenset(tokenize(
+    "they them there these those one ones he she him her same above previous mentioned former latter last "
+    "first second third fourth fifth sixth seventh eighth ninth tenth"))
 HISTORY_TURNS = 3  # earlier questions shown to the model
+ANSWER_CHARS = 600  # how much of the last answer the rewrite sees (~150 tokens: ~4 s on a laptop CPU)
 MAX_GROWTH = 3  # a rewrite longer than this many times the question (plus 12 words) is rejected
 
 PROMPT = """You rewrite questions from a conversation about documents so that they can be understood on their own.
@@ -23,8 +27,10 @@ Earlier questions, oldest first:
 
 Latest question: {question}
 
-Rewrite the latest question so it can be understood without the earlier questions:
+Rewrite the latest question so it can be understood without the conversation:
 - Replace words like "it", "its", "they" and "there" with what they refer to.
+- Replace a reference to an item of the last answer, such as "the second one" or "the last one", with that \
+item's name.
 - If the latest question does not name the library, tool or document it is about, add the one the \
 earlier questions are about.
 - Add nothing else from the earlier questions, and keep the rest of the wording.
@@ -34,9 +40,24 @@ _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")  # the prompt lists earlier 
 _PREFIX = re.compile(r"^\s*(?:rewritten question|standalone question|question|rewrite|answer)\s*:\s*", re.I)
 
 
-def rewrite_prompt(question: str, history: list[str]) -> str:
+def rewrite_prompt(question: str, history: list[str], last_answer: str | None = None) -> str:
     shown = [h.strip() for h in history if h.strip()][-HISTORY_TURNS:]
-    return PROMPT.format(history="\n".join(f"- {h}" for h in shown), question=question.strip())
+    earlier = "\n".join(f"- {h}" for h in shown)
+    answer = shorten_answer(last_answer or "")
+    if answer:
+        earlier += f"\n\nAnswer to the last of them (shortened):\n{answer}"
+    return PROMPT.format(history=earlier, question=question.strip())
+
+
+def shorten_answer(answer: str, limit: int = ANSWER_CHARS) -> str:
+    """The start of an answer for the rewrite prompt: citations, code and markup removed, cut at a word."""
+    text = re.sub(r"```.*?```", " ", answer, flags=re.S)
+    text = re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]", "", text)
+    text = re.sub(r"\*\*|`|^\s*(?:#+|>)\s*", "", text, flags=re.M)  # keep the _ in names like load_dotenv
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0] + " …"
 
 
 def clean_rewrite(reply: str, question: str) -> str:

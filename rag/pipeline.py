@@ -12,7 +12,7 @@ from pathlib import Path
 import ollama
 
 from rag.bm25 import STOPWORDS, identifiers, tokenize
-from rag.cache import AnswerCache, cache_key
+from rag.cache import AnswerCache, cache_key, normalize_question
 from rag.chunking import chunk_pages
 from rag.citations import (
     CitationCheck,
@@ -36,7 +36,7 @@ from rag.filler import (
     splice,
 )
 from rag.filler import sections as answer_sections
-from rag.followup import clean_rewrite, rewrite_prompt
+from rag.followup import HISTORY_TURNS, clean_rewrite, rewrite_prompt
 from rag.loaders import document_files, file_hash, load_file, pretty_source
 from rag.loops import LoopDetector
 from rag.store import Hit, VectorStore, children_in_outline
@@ -240,8 +240,31 @@ CITATION_RULE = ('After each fact, put the passage id in brackets, for example: 
                  "id of the passage it comes from. Cite inside the sentences, not in a list at the end.")
 
 
+@dataclass(frozen=True)
+class Conversation:
+    """A follow-up's context for the answer prompt: the earlier questions and the question as typed.
+    The pipeline is given the standalone question (what was searched); the answer model sees all three,
+    so a rewrite that picked the wrong subject can't steer the answer on its own."""
+    earlier: tuple[str, ...]
+    asked: str
+
+
+FOLLOWUP_HINT = True  # show the searched question to the answer model too
+
+
+def question_block(question: str, conversation: Conversation | None) -> str:
+    if not conversation or not conversation.earlier:
+        return f"Question: {question}"
+    earlier = "\n".join(f"- {q}" for q in conversation.earlier[-HISTORY_TURNS:])
+    block = (f"Earlier questions in this conversation, for context:\n{earlier}\n\n"
+             f"Question (answer this one): {conversation.asked}")
+    if FOLLOWUP_HINT and conversation.asked.strip() != question.strip():
+        block += f'\n(Read with the earlier questions, it was searched as: "{question}")'
+    return block
+
+
 def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: list[int] | None = None,
-                 instructions: str | None = None) -> str:
+                 instructions: str | None = None, conversation: Conversation | None = None) -> str:
     # XML-style tags keep small models from copying passage headers into the answer.
     blocks = []
     for i, h in zip(ids or range(1, len(hits) + 1), hits, strict=True):
@@ -252,7 +275,8 @@ def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: li
             attrs += f' page="{h.page}"'
         blocks.append(f"<passage {attrs}>\n{h.text}\n</passage>")
     context = "\n\n".join(blocks) if blocks else "(no context found)"
-    return f"{context}\n\nQuestion: {question}\n\n{instructions or MODES[mode].instructions} {CITATION_RULE}"
+    return (f"{context}\n\n{question_block(question, conversation)}\n\n"
+            f"{instructions or MODES[mode].instructions} {CITATION_RULE}")
 
 
 @dataclass
@@ -477,11 +501,15 @@ class RAGPipeline:
             "The existing index was left unchanged.")
 
     def answer_key(self, question: str, k: int | None = None, mode: str | None = None,
-                   retrieval: str | None = None, rerank: bool = True, model: str | None = None) -> str:
-        """Cache key for an answer: the question plus everything else that shapes it."""
+                   retrieval: str | None = None, rerank: bool = True, model: str | None = None,
+                   conversation: Conversation | None = None) -> str:
+        """Cache key for an answer: the question plus everything else that shapes it. A follow-up's answer
+        also depends on how it was asked and the earlier questions (only then are they part of the key)."""
         s = self.settings
         mode = mode or s.answer_mode
-        return cache_key(question, model=model or s.llm_model, mode=mode, k=k or self.default_k(mode),
+        extra = {"conversation": [normalize_question(q) for q in (conversation.asked, *conversation.earlier)]
+                 } if conversation else {}
+        return cache_key(question, **extra, model=model or s.llm_model, mode=mode, k=k or self.default_k(mode),
                          retrieval=retrieval or s.retrieval,
                          rerank=(s.rerank, s.rerank_pool) if rerank and self.store.reranker else None,
                          temperature=s.temperature, seed=s.seed, list_answers=s.list_answers,
@@ -600,19 +628,21 @@ class RAGPipeline:
             options["seed"] = self.settings.seed
         return options
 
-    def standalone_question(self, question: str, history: list[str]) -> str:
-        """The question rewritten so it can be searched without the conversation (see rag.followup).
+    def standalone_question(self, question: str, history: list[str], last_answer: str | None = None) -> str:
+        """The question rewritten so it can be searched without the conversation (see rag.followup):
+        from the earlier questions and, when given, the start of the last answer.
         Unchanged when there is no history or follow-ups are turned off."""
         if not self.settings.followups or not any(h.strip() for h in history):
             return question
         request = {"model": self.settings.llm_model,
-                   "messages": [{"role": "user", "content": rewrite_prompt(question, history)}],
+                   "messages": [{"role": "user", "content": rewrite_prompt(question, history, last_answer)}],
                    "options": self._options(temperature=0, num_predict=80)}
         return clean_rewrite("".join(self._stream_call(request)), question)
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
-                 instructions: str | None = None) -> dict:
-        prompt = build_prompt(question, hits, mode or self.settings.answer_mode, ids=ids, instructions=instructions)
+                 instructions: str | None = None, conversation: Conversation | None = None) -> dict:
+        prompt = build_prompt(question, hits, mode or self.settings.answer_mode, ids=ids, instructions=instructions,
+                              conversation=conversation)
         return {
             "model": self.settings.llm_model,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
@@ -657,10 +687,11 @@ class RAGPipeline:
         picked = heading_matches(reply, [list_heading(*lst) for lst in shown])
         return order[picked] if picked is not None else None
 
-    def generate(self, question: str, hits: list[Hit], mode: str | None = None) -> str:
+    def generate(self, question: str, hits: list[Hit], mode: str | None = None,
+                 conversation: Conversation | None = None) -> str:
         """The full answer, with filler sections of a list answer regenerated (repair_filler).
         Streaming callers (app, CLI) call repair_filler themselves after the stream ends."""
-        answer = "".join(self.stream(question, hits, mode)).strip()
+        answer = "".join(self.stream(question, hits, mode, conversation=conversation)).strip()
         answer = tidy_citations(self.repair_filler(question, hits, answer)[0], len(hits), [h.text for h in hits])
         return self.fix_citations(answer, hits)[0]
 
@@ -688,8 +719,10 @@ class RAGPipeline:
             if close:
                 close()
 
-    def stream(self, question: str, hits: list[Hit], mode: str | None = None) -> Iterator[str]:
-        """Stream an answer. Detailed answers to list questions use the configured list strategy
+    def stream(self, question: str, hits: list[Hit], mode: str | None = None,
+               conversation: Conversation | None = None) -> Iterator[str]:
+        """Stream an answer to `question` (for a follow-up: the standalone question that was searched, with
+        `conversation` holding the question as typed and the earlier ones). Detailed answers to list questions use the configured list strategy
         (settings.list_answers): "single" one call, "checklist" one call that must use exactly the
         list's headings, or "per-item" one call per few items with only those items' passages."""
         self.last_stats = GenerationStats()
@@ -697,7 +730,7 @@ class RAGPipeline:
         strategy = self.settings.list_answers
         items = self.list_items(question, hits) if mode == "detailed" and strategy != "single" else []
         if not items:
-            yield from self._stream_call(self._request(question, hits, mode))
+            yield from self._stream_call(self._request(question, hits, mode, conversation=conversation))
             return
         if strategy == "checklist":
             ids = list(range(1, len(hits) + 1))
@@ -716,7 +749,7 @@ class RAGPipeline:
             # section's passages sit together under the heading order the model is asked to follow.
             ids = sorted(ids, key=lambda i: _document_order(hits[i - 1], hits))
             request = self._request(question, [hits[i - 1] for i in ids], mode, ids=ids,
-                                    instructions=checklist_instructions(items))
+                                    instructions=checklist_instructions(items), conversation=conversation)
             yield from self._stream_call(request)
             plan = self._list_plans.get(question, [])
             # Only a known list is completed. When the chooser is undecided between two nested lists, the
@@ -733,7 +766,7 @@ class RAGPipeline:
             batch = items[start:start + LIST_ITEMS_PER_CALL]
             ids = sorted({i for item in batch for i in item.passages})
             request = self._request(question, [hits[i - 1] for i in ids], mode, ids=ids,
-                                    instructions=per_item_instructions(batch))
+                                    instructions=per_item_instructions(batch), conversation=conversation)
             yield from self._stream_call(request)
             yield "\n\n"
 

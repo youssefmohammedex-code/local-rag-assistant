@@ -11,7 +11,7 @@ from rag import citations
 from rag.config import Settings
 from rag.errors import friendly_error
 from rag.loaders import pretty_source
-from rag.pipeline import LIST_ANSWERS, MODES, RAGPipeline
+from rag.pipeline import LIST_ANSWERS, MODES, Conversation, RAGPipeline
 from rag.store import SEARCH_MODES
 
 
@@ -47,9 +47,11 @@ def cmd_ask(args: argparse.Namespace) -> None:
         sys.exit(f"Collection '{pipeline.store.name}' is empty. Run `python -m rag ingest` first.")
     start = time.perf_counter()
     question = pipeline.standalone_question(args.question, args.after or [])
+    conversation = None
     if question != args.question:
         print(f"(Searching for: {question})\n")
-    key = pipeline.answer_key(question)
+        conversation = Conversation(tuple(args.after), args.question)
+    key = pipeline.answer_key(question, conversation=conversation)
     saved = pipeline.cache.get(key) if pipeline.cache and not args.no_cache else None
     if saved:
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(saved.created))
@@ -59,7 +61,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
         return
     hits = pipeline.retrieve(question)
     answer = ""
-    for token in pipeline.stream(question, hits):
+    for token in pipeline.stream(question, hits, conversation=conversation):
         answer += token
         print(token, end="", flush=True)
     fixed, repaired = pipeline.repair_filler(question, hits, answer)
@@ -73,7 +75,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
         print(f"\n\n--- {len(corrected)} citation number(s) corrected: "
               + "; ".join(f"“{c.claim[:50]}” [{', '.join(map(str, c.cited))}] → [{c.fix}]" for c in corrected), end="")
     if pipeline.cache:
-        pipeline.cache.put(pipeline.answer_key(question), answer.strip(), hits, time.perf_counter() - start)
+        pipeline.cache.put(pipeline.answer_key(question, conversation=conversation), answer.strip(), hits, time.perf_counter() - start)
     report_sources(pipeline, answer, hits)
 
 
