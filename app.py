@@ -131,6 +131,7 @@ def render_assistant(message: dict) -> None:
     if message.get("question") and st.button("↻ Regenerate", key=f"regen-{message['id']}",
                                              help="Write a new answer instead of the saved one."):
         st.session_state.regenerate = True
+        st.session_state.skip_rewrite = True  # message["question"] is already the standalone question
         st.session_state.pending_question = message["question"]
         st.rerun()
     checks = message.get("checks") or []
@@ -299,13 +300,28 @@ for message in messages:
     with st.chat_message(message["role"], avatar="🧑" if message["role"] == "user" else "📚"):
         if message["role"] == "user":
             st.markdown(message["content"])
+            if message.get("searched", message["content"]) != message["content"]:
+                st.markdown(f'<div class="meta">🔎 Searched for: {html.escape(message["searched"])}</div>',
+                            unsafe_allow_html=True)
         else:
             render_assistant(message)
 
 if question:
-    messages.append({"role": "user", "content": question})
+    # Earlier questions, as they were searched, so a follow-up can be rewritten (rag/followup.py).
+    history = [m.get("searched") or m["content"] for m in messages if m["role"] == "user"]
+    user_message = {"role": "user", "content": question}
+    messages.append(user_message)
     with st.chat_message("user", avatar="🧑"):
         st.markdown(question)
+        if not st.session_state.pop("skip_rewrite", False) and chunk_count and history:
+            try:
+                with st.spinner("Reading your question in the context of the conversation…"):
+                    question = pipeline.standalone_question(question, history)
+            except Exception:  # Ollama problems are reported by the answer step below
+                pass
+        user_message["searched"] = question
+        if question != user_message["content"]:
+            st.markdown(f'<div class="meta">🔎 Searched for: {html.escape(question)}</div>', unsafe_allow_html=True)
 
     with st.chat_message("assistant", avatar="📚"):
         if chunk_count == 0:
