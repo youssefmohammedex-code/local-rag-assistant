@@ -10,7 +10,7 @@ Ask questions about your own documents (PDF, Markdown, text) and get answers wit
 
 **Measured on questions and documents it wasn't tuned on** (method and every finding in **[docs/EVALUATION.md](docs/EVALUATION.md)**):
 
-| | |
+| What was measured | Result |
 |---|---|
 | Right passage ranked first | **95%** of 57 questions (84% without re-ranking) |
 | "List every X" answers covering every item | **12 of 12** benchmark questions, 7 of them held out |
