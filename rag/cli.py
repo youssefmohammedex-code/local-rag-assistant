@@ -45,7 +45,11 @@ def cmd_ask(args: argparse.Namespace) -> None:
     pipeline = RAGPipeline(_settings(args))
     if pipeline.store.count() == 0:
         sys.exit(f"Collection '{pipeline.store.name}' is empty. Run `python -m rag ingest` first.")
-    key = pipeline.answer_key(args.question)
+    start = time.perf_counter()
+    question = pipeline.standalone_question(args.question, args.after or [])
+    if question != args.question:
+        print(f"(Searching for: {question})\n")
+    key = pipeline.answer_key(question)
     saved = pipeline.cache.get(key) if pipeline.cache and not args.no_cache else None
     if saved:
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(saved.created))
@@ -53,13 +57,12 @@ def cmd_ask(args: argparse.Namespace) -> None:
         print(f"\n(Saved answer from {when}; it took {saved.seconds:.0f}s. Use --no-cache for a new one.)")
         report_sources(pipeline, saved.answer, saved.hits)
         return
-    start = time.perf_counter()
-    hits = pipeline.retrieve(args.question)
+    hits = pipeline.retrieve(question)
     answer = ""
-    for token in pipeline.stream(args.question, hits):
+    for token in pipeline.stream(question, hits):
         answer += token
         print(token, end="", flush=True)
-    fixed, repaired = pipeline.repair_filler(args.question, hits, answer)
+    fixed, repaired = pipeline.repair_filler(question, hits, answer)
     if repaired:
         # The streamed answer had sections with nothing but filler; print the regenerated version.
         print(f"\n\n--- {repaired} section(s) had only filler; regenerated answer ---\n\n{fixed}", end="")
@@ -70,7 +73,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
         print(f"\n\n--- {len(corrected)} citation number(s) corrected: "
               + "; ".join(f"“{c.claim[:50]}” [{', '.join(map(str, c.cited))}] → [{c.fix}]" for c in corrected), end="")
     if pipeline.cache:
-        pipeline.cache.put(pipeline.answer_key(args.question), answer.strip(), hits, time.perf_counter() - start)
+        pipeline.cache.put(pipeline.answer_key(question), answer.strip(), hits, time.perf_counter() - start)
     report_sources(pipeline, answer, hits)
 
 
@@ -109,6 +112,9 @@ def main(argv: list[str] | None = None) -> None:
                      help="list questions: checklist = outline of the sections (default), single = plain answer, "
                           "per-item = one model call per few sections")
     ask.add_argument("--no-cache", action="store_true", help="write a new answer even if this one was saved")
+    ask.add_argument("--after", action="append", metavar="EARLIER_QUESTION",
+                     help="an earlier question of the conversation (repeat for more, oldest first); a follow-up "
+                          "like \"Which Python version does it need?\" is then rewritten to say what \"it\" is")
     ask.set_defaults(func=cmd_ask)
 
     args = parser.parse_args(argv)

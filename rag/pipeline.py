@@ -28,8 +28,15 @@ from rag.citations import (
 from rag.config import Settings
 from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
 from rag.errors import NoDocumentsError
-from rag.filler import duplicate_headings, filler_headings, insert_sections, is_filler, splice
+from rag.filler import (
+    duplicate_headings,
+    filler_headings,
+    insert_sections,
+    is_filler,
+    splice,
+)
 from rag.filler import sections as answer_sections
+from rag.followup import clean_rewrite, rewrite_prompt
 from rag.loaders import document_files, file_hash, load_file, pretty_source
 from rag.loops import LoopDetector
 from rag.store import Hit, VectorStore, children_in_outline
@@ -592,6 +599,16 @@ class RAGPipeline:
         if self.settings.seed is not None:
             options["seed"] = self.settings.seed
         return options
+
+    def standalone_question(self, question: str, history: list[str]) -> str:
+        """The question rewritten so it can be searched without the conversation (see rag.followup).
+        Unchanged when there is no history or follow-ups are turned off."""
+        if not self.settings.followups or not any(h.strip() for h in history):
+            return question
+        request = {"model": self.settings.llm_model,
+                   "messages": [{"role": "user", "content": rewrite_prompt(question, history)}],
+                   "options": self._options(temperature=0, num_predict=80)}
+        return clean_rewrite("".join(self._stream_call(request)), question)
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
                  instructions: str | None = None) -> dict:
