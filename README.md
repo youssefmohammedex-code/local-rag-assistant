@@ -31,13 +31,14 @@ Every design decision is backed by a measurement, usually on question sets writt
   - **Answer outline:** the answer is written against an outline, so the model can't silently skip items.
 - **Answers you can check:**
   - **Citation checker:** every cited sentence is matched against the passage it cites. Wrong passage ids, invented sentences and facts moved between sections are flagged in the UI.
+  - **Meaning check:** a small inference model (ONNX, CPU) reads the passage line each supported sentence copies, and flags the sentence if that line says the opposite. On held-out documents it caught 202 of 257 sentences edited to say something false with the same words (negations, antonyms, swapped versions), and flagged 0 of 457 real sentences.
   - **Citation correction:** a wrong passage number is replaced when exactly one passage of that section contains the whole sentence. On 32 fresh answers, cited sentences that pass the check went from 77% to 92%, and all 22 corrections were right.
   - **Filler repair:** sections the model leaves empty ("No specific versions mentioned"), skips, copies from another item or fills with sentences no citation supports are regenerated from their own passages.
   - **Very long lists:** items that don't fit in the context are named in a closing note, so the answer doesn't look complete when it isn't.
   - **Loop detection:** answers that start repeating are stopped.
 - **Real-world documents:** PDF headings recovered from font size and weight; running headers and footers removed; heading-aware Markdown chunks; encoding, BOM, front-matter and other file quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (one edited file: 26 s instead of 4 minutes for the whole library), and a repeated question gets its saved answer instantly until the documents or settings change.
-- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 214 tests, and they run on GitHub Actions without Ollama.
+- **Reproducible benchmarks:** one command per document set reruns the list benchmark with a fixed seed, temperature 0 and no cached prompts. Answers are usually identical between runs but not always: in one rerun, 2 first drafts came out different. There are 219 tests, and they run on GitHub Actions without Ollama.
 
 ## Results at a glance
 
@@ -52,6 +53,7 @@ Every design decision is backed by a measurement, usually on question sets writt
 | Same list questions at the app's real setting (temperature 0.1, 3 runs each, 33 answers) | **100%** coverage in every run; 358 of 382 cited sentences pass the check, **372 of 389** after the link fix (replayed) |
 | End-to-end answers on documents never tuned on (13 answerable, 3 unanswerable) | 11 correct with citations, **0 made up**, 3 of 3 refused |
 | Citation checker on answers not used to build it | **22 of 24** flags are real errors |
+| Meaning check on held-out documents: sentences edited to say something false with the same words / real sentences | **202 of 257** caught / **0 of 457** wrongly flagged |
 | Correcting wrong passage numbers, 32 fresh answers | cited sentences passing the check 77% → **92%**; 22 of 22 corrections right |
 | Filler repair on 3 answers never used to build it | **102 of 102** empty sections filled, all citations checked |
 | Rewriting sections no citation supports, replayed on the 8 saved answers it flags | every answer kept or improved; the invented httpcore answer went from 28 of 68 cited sentences passing to **93 of 106**, with nothing invented in any rewrite (checked by hand) |
@@ -71,7 +73,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Wrong passage numbers are corrected only when the choice is unique:** one passage of the sentence's section (or, without a heading, the only matching passage) must contain the whole sentence. Near misses keep their flag, and a fact written under the wrong heading is flagged, not renumbered.
 - **Lists are kept to the document the question is about by its name:** a list is dropped if its document never mentions a word of the question that names another found document. "List every fsspec release" used to get httpcore's releases; now it says there are none. This relies on documents having distinct names. When the name and the search disagree, the search's top result wins.
 - **Broken links are restored only from the passages:** in 1 of 33 answers at the app's real setting, the model replaced every link with a passage number (`https://12`). The clean-up puts back the URL a passage gives that link text. When no passage has one (text extracted from a PDF usually loses its links), the link is shown as plain text with its citation.
-- **The citation checker uses word overlap, not meaning:** a sentence that reuses a passage's words but reverses its meaning would pass. So did one invented httpcore bullet, "This is the latest version as of November 11th, 2021", because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
+- **The citation checker mostly compares words:** the meaning check only catches a sentence its passage line contradicts, and misses most swapped version numbers (31 of 78 caught on held-out documents). A sentence its passage simply doesn't contain can still pass on shared words: one invented httpcore bullet, "This is the latest version as of November 11th, 2021", did, because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
 - **A summary section's length can vary:** charset-normalizer's top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages. It depends on which other section is repaired in the same call and, in the app (which doesn't use `--cold`), on Ollama's prompt cache. Benchmark runs use `--cold`, so their answers don't depend on question order.
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
@@ -128,7 +130,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-The re-ranking model (~91 MB) is downloaded from Hugging Face the first time you ask a question, and used offline after that. Set `RAG_RERANK=off` to skip it.
+The re-ranking model (~91 MB) and the citation meaning-check model (~87 MB) are downloaded from Hugging Face the first time they're needed, and used offline after that. Set `RAG_RERANK=off` or `RAG_ENTAILMENT=0` to skip them.
 
 **3. Add documents** to `data/docs/` (a sample handbook is included), then index them:
 
@@ -172,6 +174,7 @@ Set these as environment variables, or pass the CLI flags `--chunk-size`, `--chu
 | `RAG_RETRIEVAL` | `hybrid` (or `vector`) |
 | `RAG_ANSWER_CACHE` | `1`: a repeated question (same settings and documents) gets its saved answer; `0` turns it off. `ask --no-cache` or the app's **Regenerate** writes a new one |
 | `RAG_RERANK` / `RAG_RERANK_POOL` | `minilm` (or `bge`, `off`) / `20` results re-ordered; the model (~91 MB) is downloaded on first use, and search keeps its own ranking if that fails |
+| `RAG_ENTAILMENT` | `1`: the citation check also flags sentences their passage contradicts; the model (~87 MB) is downloaded on first use, and the word check runs alone if that fails. `0` turns it off |
 | `RAG_EXPAND_LISTS` / `RAG_LIST_CHAR_BUDGET` | `1` / `20000` (set `0` to disable list expansion) |
 | `RAG_LIST_ANSWERS` | `checklist` (or `single`, `per-item`; see [list answers](docs/EVALUATION.md#long-list-answers-helping-the-7b-model-not-skip-items)) |
 | `RAG_TOP_K` | per mode: `10` detailed, `4` concise |
@@ -194,6 +197,7 @@ rag/
   pipeline.py    retrieve → prompt → generate
   loops.py       stops an answer once the model starts repeating itself
   citations.py   checks each cited sentence against the passages it cites
+  entailment.py  meaning check: does the cited line say the opposite? (ONNX, CPU)
   filler.py      finds the filler sections of a list answer (regenerated by the pipeline)
   cli.py         `python -m rag ingest | ask`
 app.py           Streamlit chat UI
@@ -222,7 +226,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 214 tests, no Ollama or re-ranking model needed (fakes stand in for them)
+pytest          # 219 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 ```
 
 GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plus `ruff`, on every push.

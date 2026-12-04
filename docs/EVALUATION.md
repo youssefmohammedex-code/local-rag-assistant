@@ -29,6 +29,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Correcting wrong passage numbers](#correcting-wrong-passage-numbers)
   - [Lists from a document the question isn't about](#lists-from-a-document-the-question-isnt-about)
   - [Where the time goes, and a smaller model](#where-the-time-goes-and-a-smaller-model)
+  - [Checking what a cited sentence means](#checking-what-a-cited-sentence-means)
 
 ## Retrieval evaluation harness
 
@@ -381,7 +382,7 @@ The app shows the result under each answer. It's a single ✓ line when everythi
 - **Typer:** "FastAPI's little sibling" cites the Installation passage.
 
 **Limits:**
-- **No judgment of meaning:** a sentence that reuses a passage's words but reverses what it says would pass.
+- **No judgment of meaning:** a sentence that reuses a passage's words but reverses what it says would pass. A small inference model now checks for this too; see [Checking what a cited sentence means](#checking-what-a-cited-sentence-means).
 - **Generic sentences can pass on shared words alone.** In the known-bad set, "the major version is incremented for backwards incompatible changes" shared "major", "version" and "changes" with the versioning passage.
 - **The 2 false alarms on set 1:**
   - **Rich:** a summary of Rich's examples that the cited passage introduces under other words.
@@ -915,3 +916,38 @@ Read by hand, the 3b answers fail in ways the list handling can't repair:
 - **It drops whole sections:** the Typer README answer covers 2 of 7.
 
 Some answers are fine: the student handbook answer is complete and correct, only formatted as bullets instead of headings. But a model that halves the time and loses 5 of 12 list answers isn't a trade worth making, so `qwen2.5:7b` stays the default. The model picker in DocChat still offers any installed model.
+### Checking what a cited sentence means
+
+**Why:** the citation check compares words, not meaning (see [Checking citations](#checking-citations)). "`Lt(x)` means greater than `x`" or "'h2' is now strictly required" uses only words its passage contains, so it passed, although the passage says "less than" and "optional". That was the check's main documented limit.
+
+**How:** a small natural-language-inference model reads a passage and a sentence together and says whether the passage entails it, contradicts it or neither. `cross-encoder/nli-deberta-v3-xsmall` (22M parameters, int8 ONNX, ~87 MB) runs on the CPU through onnxruntime, like the re-ranker. `nli-deberta-v3-small` (173 MB) was compared too.
+
+**The data** (`eval/entailment_check.py`, no LLM calls):
+- **Real sentences:** all 1,123 distinct cited sentences of 15 saved benchmark answer files (qwen2.5:7b and 3b, temperature 0 and 0.1, before and after the 1.1.0 repairs), each with the passages its answer was written from. The current check reproduces every saved verdict, so these are the same passages.
+- **Hand labels:** a random sample of 160 sentences (120 the word check accepts, 40 it flags), each read against its cited passage before any model score was looked at (`eval/entailment_labels.jsonl`).
+- **Meaning-changing edits:** 526 sentences the word check accepts, edited to say something false while keeping their words: a negation ("is" → "is not"), an antonym ("optional" → "required") or another version number from the same passage. The word check accepts every one, by construction. In a random sample of 36, 34 were clearly false; 2 were borderline ("Last, install `uv`…", "fixing fewer regressions").
+- **Split:** the model, the input and the threshold were chosen on the dev documents (httpcore, Rich, orjson, annotated-types, the student handbook). pydantic, python-dotenv, charset-normalizer and Typer were held out and measured once.
+
+**What failed first: giving the model the whole passage.** It called a changelog bullet copied word for word a contradiction of its own list: "Increase the allowable HTTP header size to 100kB." against a passage containing exactly that line got 0.91. Full-precision weights did the same, so quantization wasn't the cause. Short imperative bullets and lists are far from the everyday sentences these models are trained on. Requiring entailment instead of no contradiction was worse: paraphrases and bullets mostly get "neutral". Three-line windows helped but still flagged 8% of correct sentences. The larger model flagged more correct sentences and caught fewer edits.
+
+**The rule:** the model is given only the span of the cited passages the sentence copies: the 1–3 consecutive lines or sentences with the highest word overlap (`citations.best_span`). A sentence the word check accepts is marked "contradicted" when the model gives that span a contradiction probability of at least 0.7. On dev, 0.5–0.9 gave nearly the same results.
+
+| | Dev: best span (the rule) | Dev: whole passage | Held-out: best span | Held-out: whole passage |
+|---|---|---|---|---|
+| Edits caught | **222 of 269** (83%) | 212 of 269 | **202 of 257** (79%) | 183 of 257 |
+| – negations | 100 of 102 | 100 of 102 | 78 of 82 | 76 of 82 |
+| – antonyms | 88 of 121 | 87 of 121 | 93 of 97 | 88 of 97 |
+| – version swaps | 34 of 46 | 25 of 46 | 31 of 78 | 19 of 78 |
+| Real sentences the word check accepts, flagged | **2 of 538** | 59 of 538 | **0 of 457** | 20 of 457 |
+| Hand-labeled correct sentences flagged | 0 of 59 | 5 of 59 | 0 of 60 | 1 of 60 |
+
+The 2 false flags are both correct sentences: "`Timezone` can be used with `None` to express that a naive datetime is allowed" (the passage: "`Annotated[datetime, Timezone(None)]` must be a naive datetime") and "Run `python -m pip install rich` to install".
+
+**What it changes in real answers: nothing yet.** On the 12 current benchmark answers it flags no sentence, so the citation check stays at 160 of 165. Of the 120 labeled sentences the word check accepts, only 1 was wrong, and that one adds a detail ("and failed connections") rather than reversing one, which a contradiction check doesn't look for. qwen2.5:7b copies its passages closely, so the measured value is a safety net for the case the word check was blind to, at no measured cost in false alarms on held-out documents.
+
+**Where it runs:** only in the check shown with an answer (the app, the CLI and the benchmark report). Section repair and citation correction keep the word check alone, so answers are generated exactly as before. The model loads in about 5 s the first time, then checks a benchmark answer in 0.2–1.3 s. If it can't be downloaded, the word check runs alone, with a warning. `RAG_ENTAILMENT=0` turns it off.
+
+**Limits:**
+- **Version swaps:** only 40–74% are caught. A different number in an otherwise identical line is often read as "neutral".
+- **Invented sentences that contradict nothing still pass:** "This is the latest version as of November 11th, 2021" isn't contradicted by its passage. It just isn't there, and the word check let it through because the date is.
+- **The edits are synthetic:** they test the blind spot directly, but real reversals by the model were not found in the saved answers, so how often it fires in use is unknown.
