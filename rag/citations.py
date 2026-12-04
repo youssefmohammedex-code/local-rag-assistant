@@ -21,11 +21,14 @@ Two rules make the overlap stricter where the model most often goes wrong:
 
 Word overlap can't judge meaning: a sentence that reuses a passage's words but reverses what it
 says still counts as supported. It catches wrong ids and sentences with no basis in the passages.
+With `contradiction` (rag.entailment), a supported sentence whose best-matching passage line a
+small inference model reads as saying the opposite is marked "contradicted" instead.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from rag.bm25 import identifiers
@@ -50,13 +53,14 @@ while who whom why will with would you your
 class CitationCheck:
     claim: str  # the sentence, without its citations
     cited: list[int]  # passage ids it cites (1-based)
-    status: str  # "supported", "miscited" or "unsupported"
+    status: str  # "supported", "miscited", "unsupported" or "contradicted"
     score: float  # best overlap among the cited passages
     best: int | None  # the passage that supports it best, when that is not a cited one
     best_score: float
     supporting: int = 0  # how many passages support it (score >= SUPPORTED)
     fix: int | None = None  # for a miscited claim: the passage id that is certainly right (see check_citations)
     index: int = -1  # position among the answer's cited sentences
+    evidence: str | None = None  # for a contradicted claim: the passage line that says otherwise
 
 
 def _stem(word: str) -> str:
@@ -267,7 +271,37 @@ def issues(checks: list[CitationCheck]) -> list[str]:
             lines.append(f"“{claim}” cites [{cited}], but passage [{c.best}] matches it")
         elif c.status == "unsupported":
             lines.append(f"“{claim}” cites [{cited}], and no passage clearly supports it")
+        elif c.status == "contradicted":
+            said = " ".join((c.evidence or "").split())
+            said = said if len(said) <= 110 else said[:107] + "…"
+            lines.append(f"“{claim}” cites [{cited}], but the passage seems to say otherwise: “{said}”")
     return lines
+
+
+def _units(text: str) -> list[str]:
+    """A passage's non-empty lines, long lines split into sentences."""
+    out = []
+    for line in text.split("\n"):
+        if line := line.strip():
+            out += [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", line) if s.strip()]
+    return out
+
+
+def best_span(claim: str, texts: list[str]) -> str:
+    """The 1-3 consecutive lines or sentences of `texts` with the highest word overlap with `claim`
+    (the shortest on a tie): the part of a passage a cited sentence copies or paraphrases. A
+    changelog bullet wraps onto a second line, so one line is not always enough."""
+    words = content_words(claim)
+    best, best_key = "", None
+    for text in texts:
+        units = _units(text) or [text]
+        for size in (1, 2, 3):
+            for i in range(max(1, len(units) - size + 1)):
+                span = "\n".join(units[i:i + size])
+                key = (overlap(words, content_words(span)), -size)
+                if best_key is None or key > best_key:
+                    best, best_key = span, key
+    return best
 
 
 def segments(passage: str, section: str, paths: set[str]) -> list[tuple[str | None, str]]:
@@ -318,22 +352,27 @@ def _belongs(segment_heading: str | None, claim: str, under: str | None) -> bool
 
 
 def check_citations(answer: str, passages: list[str], sections: list[str] | None = None,
-                    paths: set[str] | frozenset = frozenset()) -> list[CitationCheck]:
+                    paths: set[str] | frozenset = frozenset(),
+                    contradicts: Callable[[list[tuple[str, str]]], list[bool]] | None = None) -> list[CitationCheck]:
     """Check every cited sentence of `answer` against `passages` (passage id i is passages[i-1]).
     With `sections` (each passage's section path) and `paths` (every section path in their
     documents), a passage supports a claim only with its own section's text, plus any text it runs
-    on into from the section the claim is written under. Without them, the whole passage counts."""
+    on into from the section the claim is written under. Without them, the whole passage counts.
+    With `contradicts` ((passage text, sentence) pairs -> does the text say the opposite?), each
+    supported sentence is also compared with its best-matching span of the cited passages, and
+    marked "contradicted" when that span says otherwise."""
     split = [segments(p, s, paths) if sections and paths else [(None, p)]
              for p, s in zip(passages, sections or passages, strict=True)]
     split_words = [[(h, content_words(t)) for h, t in parts] for parts in split]
-    results = []
+    results, spans = [], []
     for index, found in enumerate(_claims(answer)):
         claim, cited, under = found.text, found.ids, found.heading
         words = content_words(claim)
         if len(words) < MIN_WORDS:
             continue
-        passage_words = [set().union(*(w for h, w in parts if h is None or under is None or _belongs(h, claim, under)))
-                         for parts in split_words]
+        allowed = [[h is None or under is None or _belongs(h, claim, under) for h, _ in parts] for parts in split]
+        passage_words = [set().union(*(w for (h, w), ok in zip(parts, oks) if ok))
+                         for parts, oks in zip(split_words, allowed)]
         scores = [overlap(words, pw) for pw in passage_words]
         valid = [i for i in cited if 1 <= i <= len(passages)]
         score = max((scores[i - 1] for i in valid), default=0.0)
@@ -355,6 +394,13 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
                 fix = _only(full)
         results.append(CitationCheck(claim, cited, status, round(score, 2), best, round(best_score, 2),
                                      supporting, fix, index))
+        if contradicts and status == "supported":
+            texts = ["\n".join(t for (_, t), ok in zip(split[i - 1], allowed[i - 1]) if ok) for i in valid]
+            spans.append((results[-1], best_span(claim, texts)))
+    if spans:
+        for (check, span), flagged in zip(spans, contradicts([(span, check.claim) for check, span in spans]), strict=True):
+            if flagged:
+                check.status, check.evidence = "contradicted", span
     return results
 
 

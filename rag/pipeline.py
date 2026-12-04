@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,7 @@ from rag.citations import (
     tidy_citations,
 )
 from rag.config import Settings
+from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
 from rag.errors import NoDocumentsError
 from rag.filler import duplicate_headings, filler_headings, insert_sections, is_filler, splice
 from rag.filler import sections as answer_sections
@@ -393,6 +395,7 @@ class RAGPipeline:
             raise ValueError(f"list_answers must be one of {list(LIST_ANSWERS)}")
         self.store = VectorStore(self.settings)
         self._llm = ollama.Client(host=self.settings.ollama_host)
+        self.entailment = Entailment() if self.settings.entailment else None
         self.last_stats = GenerationStats()
         self.list_scorer = self.store.similarities  # (question, texts) -> scores; replaceable in tests
         self._list_plans: dict[str, list[tuple[str, str, list]]] = {}  # question -> lists picked at retrieval
@@ -739,7 +742,7 @@ class RAGPipeline:
         # Judged on the draft as written. Judging after citation correction was tried and reverted: it
         # missed drafts that put a release's changes under its neighbour's heading (correction can renumber
         # a citation but not move a sentence), and dotenv fell from 84/87 supported to 74/84.
-        failed = failed_sections(answer, self.check_citations(answer, hits)) if items else set()
+        failed = failed_sections(answer, self.check_citations(answer, hits, meaning=False)) if items else set()
         unbacked = [h for h, _, _ in answer_sections(answer)
                     if claim_heading(h) in failed and h not in filler and h not in copies]
         for heading in filler + copies + unbacked:
@@ -776,7 +779,8 @@ class RAGPipeline:
                 if body is not None and not is_filler(body):
                     body = fix_item_citations(body, item.passages)
                     if heading in unbacked and not any(
-                            c.status == "supported" for c in self.check_citations(f"### {heading}\n{body}", hits)):
+                            c.status == "supported"
+                            for c in self.check_citations(f"### {heading}\n{body}", hits, meaning=False)):
                         continue
                     if heading is None:
                         added.append((item.name, body))
@@ -796,13 +800,26 @@ class RAGPipeline:
     def fix_citations(self, answer: str, hits: list[Hit]) -> tuple[str, list[CitationCheck]]:
         """Correct the citation numbers that are certainly wrong (see rag.citations.correct_citations).
         Returns (answer, the checks whose citation was replaced)."""
-        checks = self.check_citations(answer, hits)
+        checks = self.check_citations(answer, hits, meaning=False)
         fixed, _ = correct_citations(answer, checks)
         return fixed, [c for c in checks if c.fix is not None]
 
-    def check_citations(self, answer: str, hits: list[Hit]) -> list[CitationCheck]:
-        """Verify an answer's citations against the passages it was given (see rag.citations)."""
-        return check_citations(answer, [h.text for h in hits], [h.section for h in hits], self.section_paths(hits))
+    def check_citations(self, answer: str, hits: list[Hit], meaning: bool = True) -> list[CitationCheck]:
+        """Verify an answer's citations against the passages it was given (see rag.citations).
+        `meaning`: also run the meaning check (rag.entailment), when it is on. Generation's own
+        checks (section repair, citation correction) use the word check alone, so the meaning check
+        changes what the user is told about an answer, never the answer."""
+        contradicts = self._contradicts if meaning and self.entailment else None
+        return check_citations(answer, [h.text for h in hits], [h.section for h in hits], self.section_paths(hits),
+                               contradicts)
+
+    def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:
+        try:
+            return [p >= CONTRADICTION for p in self.entailment.contradiction(pairs)]
+        except EntailmentUnavailable as exc:  # e.g. offline before the model was ever downloaded
+            warnings.warn(f"The citation meaning check is off for this session: {exc}", stacklevel=2)
+            self.entailment = None  # tried once, not on every answer
+            return [False] * len(pairs)
 
     def answer(self, question: str, k: int | None = None, mode: str | None = None) -> Answer:
         hits = self.retrieve(question, k or self.default_k(mode))

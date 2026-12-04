@@ -36,6 +36,9 @@ class Settings:
     # (~91 MB) is downloaded on first use; if that fails, search keeps its own ranking.
     rerank: str = field(default_factory=lambda: os.getenv("RAG_RERANK", "minilm"))
     rerank_pool: int = field(default_factory=lambda: _env_int("RAG_RERANK_POOL", 20))
+    # Meaning check of the citation check shown with an answer (rag/entailment.py): "1" on, "0" off.
+    # The model (~87 MB) is downloaded on first use; if that fails, the word check is used alone.
+    entailment: bool = field(default_factory=lambda: os.getenv("RAG_ENTAILMENT", "1") != "0")
     # Reuse the saved answer when the same question is asked with the same settings and documents
     # (rag/cache.py). "0" turns it off.
     answer_cache: bool = field(default_factory=lambda: os.getenv("RAG_ANSWER_CACHE", "1") != "0")
