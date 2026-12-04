@@ -30,6 +30,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Lists from a document the question isn't about](#lists-from-a-document-the-question-isnt-about)
   - [Where the time goes, and a smaller model](#where-the-time-goes-and-a-smaller-model)
   - [Checking what a cited sentence means](#checking-what-a-cited-sentence-means)
+  - [Follow-up questions](#follow-up-questions)
 
 ## Retrieval evaluation harness
 
@@ -951,3 +952,53 @@ The 2 false flags are both correct sentences: "`Timezone` can be used with `None
 - **Version swaps:** only 40–74% are caught. A different number in an otherwise identical line is often read as "neutral".
 - **Invented sentences that contradict nothing still pass:** "This is the latest version as of November 11th, 2021" isn't contradicted by its passage. It just isn't there, and the word check let it through because the date is.
 - **The edits are synthetic:** they test the blind spot directly, but real reversals by the model were not found in the saved answers, so how often it fires in use is unknown.
+
+### Follow-up questions
+
+**Why:** in a conversation, the second question often leans on the first: "Which Python version does it require?" after "What is httpcore?". Searched as typed, "it" matches nothing, and the passage about httpcore's Python version may not be found.
+
+**Test set:** `eval/followups.jsonl`, 36 two-turn conversations about public documents (the third-party and PDF sets of the generalization test, plus the sample handbook). Each has the earlier question, the follow-up, a standalone version written by hand and the text the right passage contains. 28 are follow-ups; 8 are topic switches ("standalone"): the next question is about something else, and must keep working. They are split before any tuning: 16 development conversations (python-dotenv, orjson, Rich, fsspec) and 20 held-out ones on other documents (httpcore, Typer, tqdm, numpy licenses, charset-normalizer, pydantic, annotated-types, pandas), measured once.
+
+The first version of the set was too easy: the follow-ups still named their subject, so 11 of 13 were found at rank 1 as typed. It was rewritten so follow-ups leave the subject out, the way people ask, before anything was built or measured on it.
+
+**Four ways to search** (`python eval/followup_check.py <set> <docs> <db> <dev|heldout>`):
+- **raw:** the follow-up as typed.
+- **concat:** the previous question pasted in front of it.
+- **rewrite:** the chat model (qwen2.5:7b, temperature 0) rewrites the follow-up into a standalone question from the last 3 earlier questions, and is told to return a self-contained question unchanged. This is what the app does.
+- **standalone:** the hand-written standalone question, as a reference.
+
+**Development (16 conversations), three prompt versions:**
+1. A plain prompt fixed pronouns but rarely filled in a missing subject ("How do I auto-format the code?" after a question about fsspec stayed as it was).
+2. Asking it to add the library, tool or document the conversation is about fixed that. But it swapped topics once: "Which command prints the python-dotenv variables in JSON format?", after a question about orjson, became "...the orjson variables...". It also copied the prompt's example into answers ("...at the library").
+3. The example was removed, and a **guard** was added that doesn't depend on the prompt: a rewrite may add words and replace reference words ("it", "they", "there"), but must keep every other word the user typed (compared after stemming). Otherwise the question is searched as typed. This is a rule about what a rewrite is allowed to do, not a fix for one case: a rewrite that drops or replaces the user's own words is no longer the user's question.
+
+Expected passage in the top 5, version 3:
+
+| Development | raw | concat | rewrite | standalone |
+|---|---|---|---|---|
+| 12 follow-ups | 10 | 11 | 11 | 11 |
+| 4 topic switches | 4 | 3 | 4 | 4 |
+
+**Held-out (20 conversations), measured once with version 3:**
+
+| Held-out | raw | concat | rewrite | standalone |
+|---|---|---|---|---|
+| 16 follow-ups, in the top 5 | 12 | 15 | **15** | 14 |
+| 16 follow-ups, at rank 1 | 10 | 11 | **12** | 13 |
+| 4 topic switches, in the top 5 | 4 | 3 | **4** | 4 |
+
+Pasting the previous question in front finds as many follow-ups, but it breaks a topic switch: "What version constraint should I put in requirements.txt for orjson?" after a question about httpcore fell to rank 6, because httpcore's words pull the search toward httpcore. The rewrite left all 8 topic switches working, in both splits. Results: `eval/results/followups_dev.jsonl` and `followups_heldout.jsonl`, with each searched question.
+
+**Reading the rewrites by hand** (held-out): most are what a person would write ("Which async backends does httpcore support?"). The misses:
+- **A detail is carried over:** "What's the default maximum interval between display refreshes?" after a question about tqdm in CI became "...for tqdm in CI jobs?". The extra words pulled the search away, and it was the one follow-up the rewrite didn't find (the hand-written question only reached rank 9).
+- **The wrong subject:** "And the GCC runtime library shipped with it?" after a question about numpy's OpenBLAS became "...shipped with OpenBLAS" (numpy was meant). It was still found at rank 1. A topic switch to tqdm, asked after a question about Typer, got "for typer-slim" added; the guard allows added words, and it was still found at rank 1.
+- **A formatting slip:** one rewrite kept the "- " bullet the prompt uses to list earlier questions. Bullets are now stripped. This doesn't change the search, which ignores punctuation, so the held-out set was not rerun.
+
+**In the app** (public PDF set): "Does Rich work in Jupyter notebooks?" then "What is the minimum Python version?" was searched as "What is the minimum Python version required for Jupyter notebooks?". The passage "Rich requires Python 3.8 or later" was found and cited, but the answer reasoned about Jupyter, because the rewritten question is also the one answered. The app shows "Searched for: ..." under the question, so a wrong rewrite is visible and can be rephrased.
+
+**Cost:** one model call of up to 80 tokens per question after the first: 6–10 s on the laptop CPU (median 7 s on development, 8 s on held-out). The first question of a conversation, and `RAG_FOLLOWUPS=0`, skip it. The rewrite uses the same context size as answers, so Ollama doesn't reload the model.
+
+**Limits:**
+- Only the earlier **questions** are used, not the answers. A follow-up about something only the answer mentioned ("What does the second option do?") isn't resolved.
+- The collections are small (4–10 documents), so a follow-up as typed is often found anyway: 12 of 16 held-out follow-ups. The gain is larger when the subject's name is what separates the right passage from similar ones (httpcore's Python version: not retrieved as typed, rank 2 rewritten; pandas' list of changes: not retrieved, rank 1).
+- 36 conversations; the numbers are evidence, not guarantees.

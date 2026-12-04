@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Follow-up questions:** a question after the first is rewritten by the chat model into a standalone one before searching ("Which Python version does it require?" after "What is httpcore?" becomes "Which Python version does httpcore require?"). A guard keeps every word the user typed, so a topic switch can't be turned back into the old topic. The app shows "Searched for: ..." under the question; the CLI takes earlier questions with `ask --after "..."`. On 20 held-out conversations the right passage reached the top 5 in 19, against 16 searched as typed and 18 with the previous question pasted in front (which broke a topic switch). It costs 6–10 s per follow-up on a laptop CPU; `RAG_FOLLOWUPS=0` turns it off. See docs/EVALUATION.md.
+
 ## 1.5.0 (2026-12-04)
 
 - **One-command setup with Docker:** `docker compose up` starts Ollama and DocChat, pulls the models once into volumes, indexes `data/docs` and serves the app on port 8501. Only the code is copied into the image; documents and indexes are mounted from `./data`. A CI job runs the whole setup on every push with `qwen2.5:0.5b`: it checks the image holds no data and answers a question from the sample documents.

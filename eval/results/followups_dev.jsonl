@@ -1,0 +1,16 @@
+{"id": "D1", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.34, "searched": "What range of integers can orjson handle by default?"}
+{"id": "D2", "kind": "follow-up", "raw": 2, "concat": 10, "rewrite": 6, "standalone": 2, "seconds": 6.15, "searched": "Does orjson output datetime objects as a str or bytes?"}
+{"id": "D3", "kind": "follow-up", "raw": 3, "concat": 1, "rewrite": 2, "standalone": 2, "seconds": 6.27, "searched": "What version constraint should I put in requirements.txt for orjson?"}
+{"id": "D4", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.89, "searched": "What option do I need to serialize numpy arrays with orjson?"}
+{"id": "D5", "kind": "follow-up", "raw": 6, "concat": 1, "rewrite": 4, "standalone": 6, "seconds": 9.02, "searched": "Which command in the Python library `python-dotenv` prints the variables in JSON format?"}
+{"id": "D6", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.24, "searched": "What changed in version 0.10.0 of python-dotenv?"}
+{"id": "D7", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 8.9, "searched": "Can a quoted value in load_dotenv span several lines in a .env file?"}
+{"id": "DC2", "kind": "standalone", "raw": 1, "concat": null, "rewrite": 1, "standalone": 1, "seconds": 6.05, "searched": "Which command prints the python-dotenv variables in JSON format?"}
+{"id": "D8", "kind": "follow-up", "raw": null, "concat": 5, "rewrite": 2, "standalone": 1, "seconds": 6.25, "searched": "What is the minimum Python version required for Rich's inspect function?"}
+{"id": "D9", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 6.26, "searched": "How do I test Jupyter notebooks' output in my terminal?"}
+{"id": "D10", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.35, "searched": "What library does the Rich library use for syntax highlighting?"}
+{"id": "D11", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.5, "searched": "How do I auto-format the code in fsspec?"}
+{"id": "D12", "kind": "follow-up", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 6.49, "searched": "How do I set up pre-commit hooks for fsspec code?"}
+{"id": "DC3", "kind": "standalone", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 7.07, "searched": "Does the Rich library work in Jupyter notebooks?"}
+{"id": "DC4", "kind": "standalone", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 6.78, "searched": "How do I install pandas with conda?"}
+{"id": "DC1", "kind": "standalone", "raw": 1, "concat": 1, "rewrite": 1, "standalone": 1, "seconds": 6.01, "searched": "Where should we gather during a fire evacuation at the library?"}
