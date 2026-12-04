@@ -5,12 +5,18 @@ answer an outline to follow. Measurements behind each rule: docs/EVALUATION.md."
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rag.bm25 import STOPWORDS, identifiers, tokenize
 from rag.loaders import pretty_source
 from rag.store import Hit, children_in_outline
+
+if TYPE_CHECKING:
+    from rag.config import Settings
+    from rag.store import VectorStore
 
 _LIST_QUESTION = re.compile(r"\b(all|every|each|list|enumerate)\b", re.IGNORECASE)
 LIST_CANDIDATES = 20  # candidates whose sections (and their ancestors) are considered as "the list"
@@ -239,6 +245,16 @@ def per_item_instructions(items: list[ListItem]) -> str:
 class ListAnswers:
     """The list-question steps of RAGPipeline (a mixin: it uses the pipeline's store, settings and model
     calls, and keeps the lists picked for each question between retrieval and answering)."""
+
+    # Provided by RAGPipeline.
+    settings: Settings
+    store: VectorStore
+    list_scorer: Callable[[str, list[str]], list[float]]
+    _list_plans: dict[str, list[tuple[str, str, list]]]
+
+    if TYPE_CHECKING:
+        def _options(self, **options) -> dict: ...
+        def _stream_call(self, request: dict) -> Iterator[str]: ...
 
     def rank_lists(self, question: str, candidates: list[Hit]) -> list[tuple[str, str, list]]:
         """Possible sections to enumerate, best first. Each is summarized as "heading path:

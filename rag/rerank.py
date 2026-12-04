@@ -8,6 +8,7 @@ downloaded once from Hugging Face into its usual cache, then used offline.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -45,8 +46,9 @@ class CrossEncoder:
         if name not in RERANKERS:
             raise ValueError(f"reranker must be one of {sorted(RERANKERS)}")
         self.name = name
-        self._session = None
-        self._tokenizer = None
+        # onnxruntime.InferenceSession and tokenizers.Tokenizer, imported on first use
+        self._session: Any = None
+        self._tokenizer: Any = None
 
     def _load(self) -> None:
         import onnxruntime as ort

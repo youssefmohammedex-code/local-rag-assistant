@@ -148,9 +148,12 @@ def move_code_citations(answer: str, n_passages: int) -> str:
     Without that instruction it put them on a line of their own after the block. Both are moved to
     the last line of text before the block, where the citation checker can also check them. Only ids
     of real passages are moved, and only when the block has a line of text before it."""
-    lines, out = answer.split("\n"), []
+    lines = answer.split("\n")
+    out: list[str] = []
     intro = None  # index in `out` of the last text line outside code
-    in_code, pending, block_intro, after_code = False, [], None, None
+    in_code, block_intro, after_code = False, None, None
+    pending: list[int] = []
+    original: list[str] = []
 
     def attach(index: int | None, ids: list[int]) -> bool:
         if index is None:
@@ -183,7 +186,7 @@ def move_code_citations(answer: str, n_passages: int) -> str:
             original.append(line)
             match = _CODE_CITATION.search(line)
             ids = ids_of(match.group(1)) if match else None
-            if ids and block_intro is not None:
+            if ids and match and block_intro is not None:
                 pending += ids
                 line = line[:match.start()]
             out.append(line)
@@ -304,7 +307,7 @@ def best_span(claim: str, texts: list[str]) -> str:
     return best
 
 
-def segments(passage: str, section: str, paths: set[str]) -> list[tuple[str | None, str]]:
+def segments(passage: str, section: str, paths: set[str] | frozenset[str]) -> list[tuple[str | None, str]]:
     """Split a passage into (heading, text) parts: first its own section's text (heading None), then
     one part per other section it runs on into. A line starts another section when it is exactly
     the name of a section in `paths` that is not inside the passage's own section (its own
@@ -313,7 +316,9 @@ def segments(passage: str, section: str, paths: set[str]) -> list[tuple[str | No
     inside = {name for p in own_parts for name in p.split(" > ")}
     others = {name for p in paths for name in p.split(" > ")} - inside
     first, _, rest = passage.partition("\n")
-    parts, heading, lines = [], None, [first]
+    parts: list[tuple[str | None, str]] = []
+    heading: str | None = None
+    lines = [first]
     for line in rest.split("\n"):
         if line.strip() in others:
             parts.append((heading, "\n".join(lines)))
@@ -337,7 +342,7 @@ def best_heading_match(names: list[str], heading: str) -> int | None:
     key = re.sub(r"[^a-z0-9]+", " ", heading.lower()).strip()
     matches = [i for i, name in enumerate(names) if same_heading(name, heading)]
     exact = [i for i in matches if re.sub(r"[^a-z0-9]+", " ", names[i].lower()).strip() == key]
-    return (exact or sorted(matches, key=lambda i: -len(names[i])) or [None])[0]
+    return next(iter(exact or sorted(matches, key=lambda i: -len(names[i]))), None)
 
 
 def _versions(text: str) -> set[str]:
@@ -352,7 +357,7 @@ def _belongs(segment_heading: str | None, claim: str, under: str | None) -> bool
 
 
 def check_citations(answer: str, passages: list[str], sections: list[str] | None = None,
-                    paths: set[str] | frozenset = frozenset(),
+                    paths: set[str] | frozenset[str] = frozenset(),
                     contradicts: Callable[[list[tuple[str, str]]], list[bool]] | None = None) -> list[CitationCheck]:
     """Check every cited sentence of `answer` against `passages` (passage id i is passages[i-1]).
     With `sections` (each passage's section path) and `paths` (every section path in their
@@ -397,7 +402,7 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
         if contradicts and status == "supported":
             texts = ["\n".join(t for (_, t), ok in zip(split[i - 1], allowed[i - 1]) if ok) for i in valid]
             spans.append((results[-1], best_span(claim, texts)))
-    if spans:
+    if spans and contradicts:
         for (check, span), flagged in zip(spans, contradicts([(span, check.claim) for check, span in spans]), strict=True):
             if flagged:
                 check.status, check.evidence = "contradicted", span

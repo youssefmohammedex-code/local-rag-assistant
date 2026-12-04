@@ -17,6 +17,8 @@ once from Hugging Face into its usual cache, then used offline.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from rag.rerank import _download
@@ -33,9 +35,10 @@ class EntailmentUnavailable(RuntimeError):
 
 
 class Entailment:
-    def __init__(self):
-        self._session = None
-        self._tokenizer = None
+    def __init__(self) -> None:
+        # onnxruntime.InferenceSession and tokenizers.Tokenizer, imported on first use
+        self._session: Any = None
+        self._tokenizer: Any = None
         self._cache: dict[tuple[str, str], float] = {}
 
     def _load(self) -> None:

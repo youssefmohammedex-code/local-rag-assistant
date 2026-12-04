@@ -159,6 +159,7 @@ class VectorStore:
             for m, tf in zip(data["metadatas"], self._bm25[1].term_freqs, strict=True):
                 self._words.setdefault(m["source"], set()).update(tf)
             self._bm25_key = key
+        assert self._bm25 is not None  # set above on the first call
         return self._bm25
 
     def search(self, query: str, k: int, mode: str = "hybrid", rerank: bool = True) -> list[Hit]:
@@ -203,6 +204,8 @@ class VectorStore:
     def _rerank(self, query: str, ids: list[str], pinned: list[str]) -> list[str]:
         """Re-order the first candidates by the cross-encoder. Sections whose heading carries the
         exact code asked about stay first: that match is certain, a model score is not."""
+        if self.reranker is None:
+            return ids
         rest = [cid for cid in ids if cid not in pinned]
         texts = dict(zip(*self._documents(rest), strict=True))
         try:

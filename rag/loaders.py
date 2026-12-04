@@ -79,7 +79,8 @@ def split_markdown(text: str) -> list[tuple[str, str]]:
     sections: list[tuple[str, str]] = []
     title: str | None = None
     stack: list[tuple[int, str]] = []
-    path, buffer, in_code = "", [], False
+    buffer: list[str] = []
+    path, in_code = "", False
 
     def flush() -> None:
         body = "\n".join(buffer).strip()

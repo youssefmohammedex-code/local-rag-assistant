@@ -123,7 +123,8 @@ def assign_heading_levels(lines: list[Line]) -> str | None:
     numbered = [ln for ln in lines if _NUMBERED.match(ln.text) and _looks_like_heading(ln) and len(ln.text) <= 80]
     if 2 <= len(numbered) <= MAX_HEADING_SHARE * len(lines):
         for ln in numbered:
-            ln.level = min(_NUMBERED.match(ln.text).group(1).count(".") + 1, 6)
+            if match := _NUMBERED.match(ln.text):
+                ln.level = min(match.group(1).count(".") + 1, 6)
         return "numbered"
     return None
 
@@ -135,7 +136,8 @@ def sections(lines: list[Line], use_title: bool = True) -> list[tuple[int, str, 
     out: list[tuple[int, str, str]] = []
     title: str | None = None
     stack: list[tuple[int, str]] = []
-    path, buffer, page = "", [], lines[0].page if lines else 1
+    buffer: list[str] = []
+    path, page = "", lines[0].page if lines else 1
 
     def flush():
         body = "\n".join(buffer).strip()

@@ -317,6 +317,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
                                contradicts)
 
     def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:
+        if self.entailment is None:
+            return [False] * len(pairs)
         try:
             return [p >= CONTRADICTION for p in self.entailment.contradiction(pairs)]
         except EntailmentUnavailable as exc:  # e.g. offline before the model was ever downloaded

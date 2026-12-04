@@ -8,6 +8,7 @@ import re
 import time
 import uuid
 from pathlib import Path
+from typing import Any
 
 import streamlit as st
 
@@ -206,13 +207,14 @@ with st.sidebar:
                                       help="Detailed retrieves more passages and writes a full, structured answer.")
     mode = (mode_label or "Detailed").lower()
     model = st.selectbox("Model", models, index=models.index(defaults.llm_model) if defaults.llm_model in models else 0,
-                         help="Any chat model installed in Ollama. Bigger models are smarter but slower on CPU.")
+                         help="Any chat model installed in Ollama. Bigger models are smarter but slower on CPU.") \
+        or defaults.llm_model  # None only for an empty list
     with st.expander("Advanced"):
         top_k = st.slider("Passages to retrieve", 1, 20, MODES[mode].k,
                           help="More passages give the model more to work with, but answers take longer.")
         search_label = st.radio("Search", ["Hybrid", "Meaning only"], horizontal=True,
                                 help="Hybrid combines meaning-based search with keyword search, so exact "
-                                     "IDs and names (e.g. D13, BR-05) are found too.")
+                                     "IDs and names (e.g. D13, BR-05) are found too.") or "Hybrid"
         retrieval = "hybrid" if search_label == "Hybrid" else "vector"
         rerank = st.toggle("Re-rank results", value=bool(defaults.rerank) and defaults.rerank != "off",
                            help="A small cross-encoder reads the question and each of the top 20 passages "
@@ -329,6 +331,7 @@ if question:
             st.markdown(f'<div class="meta">🔎 Searched for: {html.escape(question)}</div>', unsafe_allow_html=True)
 
     with st.chat_message("assistant", avatar="📚"):
+        reply: dict[str, Any]
         if chunk_count == 0:
             reply = {"role": "assistant",
                      "content": "Your library is empty. Add files in the sidebar, "

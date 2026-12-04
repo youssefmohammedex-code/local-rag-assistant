@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import overload
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -12,6 +13,10 @@ ROOT = Path(__file__).resolve().parent.parent
 INDEX_VERSION = 3  # v3: PDF headings/sections, context for tiny sections, stemmed keywords
 
 
+@overload
+def _env_int(name: str, default: int) -> int: ...
+@overload
+def _env_int(name: str, default: None) -> int | None: ...
 def _env_int(name: str, default: int | None) -> int | None:
     value = os.getenv(name)
     return int(value) if value else default

@@ -6,12 +6,18 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from rag.citations import best_heading_match, claim_heading, failed_sections, same_heading, segments
 from rag.filler import duplicate_headings, filler_headings, insert_sections, is_filler, splice
 from rag.filler import sections as answer_sections
 from rag.lists import NOT_COVERED_HEADING, ListItem
 from rag.store import Hit
+
+if TYPE_CHECKING:
+    from rag.citations import CitationCheck
+    from rag.prompts import Conversation
 
 REPAIR_QUESTION = "What does each of these sections of the documents say?"
 REPAIR_ITEMS_PER_CALL = 8  # filler sections regenerated per model call
@@ -65,6 +71,17 @@ class FillerRepair:
     """The repair step of RAGPipeline (a mixin: it uses the pipeline's list plans, model calls and
     citation check)."""
 
+    # Provided by RAGPipeline and ListAnswers.
+    _answered_lists: dict[str, tuple | None]
+
+    if TYPE_CHECKING:
+        def list_items(self, question: str, hits: list[Hit], lists: list | None = None) -> list[ListItem]: ...
+        def check_citations(self, answer: str, hits: list[Hit], meaning: bool = True) -> list[CitationCheck]: ...
+        def section_paths(self, hits: list[Hit]) -> set[str]: ...
+        def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
+                     instructions: str | None = None, conversation: Conversation | None = None) -> dict: ...
+        def _stream_call(self, request: dict) -> Iterator[str]: ...
+
     def repair_filler(self, question: str, hits: list[Hit], answer: str) -> tuple[str, int]:
         """Regenerate the sections of a list answer that are only filler (see rag.filler), without
         the question that triggered it: a few sections per call, each call seeing only those
@@ -90,11 +107,11 @@ class FillerRepair:
         failed = failed_sections(answer, self.check_citations(answer, hits, meaning=False)) if items else set()
         unbacked = [h for h, _, _ in answer_sections(answer)
                     if claim_heading(h) in failed and h not in filler and h not in copies]
-        for heading in filler + copies + unbacked:
-            match = best_heading_match([i.name for i in items], heading)
+        for written_heading in filler + copies + unbacked:
+            match = best_heading_match([i.name for i in items], written_heading)
             item = items[match] if match is not None else None
             if item and all(item is not other for _, other in todo):
-                todo.append((heading, item))
+                todo.append((written_heading, item))
         answered = self._answered_lists.get(question)
         answered_items = self.list_items(question, hits, lists=[answered]) if answered else []
         written_headings = [h for h, _, _ in answer_sections(answer) if h != NOT_COVERED_HEADING]
