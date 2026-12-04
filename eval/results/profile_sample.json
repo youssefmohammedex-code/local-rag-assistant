@@ -1,0 +1,39 @@
+[
+ {
+  "question": "What is the attendance policy?",
+  "total_s": 82.836989500036,
+  "retrieve_s": 3.7569446000270545,
+  "passages": 10,
+  "answer_chars": 434,
+  "calls": [
+   {
+    "step": "draft",
+    "wall": 78.81083319999743,
+    "prompt_chars": 9573,
+    "prompt_tokens": 2090,
+    "prompt_s": 54.24982,
+    "gen_tokens": 87,
+    "gen_s": 22.418899,
+    "load_s": 0.0103337
+   }
+  ],
+  "steps": [
+   {
+    "step": "search (embed + BM25 + re-rank)",
+    "s": 3.756924399989657
+   },
+   {
+    "step": "retrieve (total)",
+    "s": 3.756942000007257
+   },
+   {
+    "step": "repair (total)",
+    "s": 4.9399968702346087e-05
+   },
+   {
+    "step": "citation checks",
+    "s": 0.01448999997228384
+   }
+  ]
+ }
+]

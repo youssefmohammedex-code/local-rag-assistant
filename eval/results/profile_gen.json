@@ -1,0 +1,209 @@
+[
+ {
+  "question": "List all the option flags orjson supports.",
+  "total_s": 342.82731900003273,
+  "retrieve_s": 6.394923000014387,
+  "passages": 25,
+  "answer_chars": 1257,
+  "calls": [
+   {
+    "step": "list chooser",
+    "wall": 17.143371400015894,
+    "prompt_chars": 579,
+    "prompt_tokens": 189,
+    "prompt_s": 5.154866,
+    "gen_tokens": 2,
+    "gen_s": 0.27235,
+    "load_s": 9.6549011
+   },
+   {
+    "step": "list chooser",
+    "wall": 4.199157800001558,
+    "prompt_chars": 579,
+    "prompt_tokens": 189,
+    "prompt_s": 3.919773,
+    "gen_tokens": 2,
+    "gen_s": 0.253794,
+    "load_s": 0.0085553
+   },
+   {
+    "step": "draft",
+    "wall": 314.56807179999305,
+    "prompt_chars": 20540,
+    "prompt_tokens": 6304,
+    "prompt_s": 177.924991,
+    "gen_tokens": 374,
+    "gen_s": 136.589733,
+    "load_s": 0.0064483
+   }
+  ],
+  "steps": [
+   {
+    "step": "search (embed + BM25 + re-rank)",
+    "s": 5.950416999985464
+   },
+   {
+    "step": "retrieve (total)",
+    "s": 6.394917399971746
+   },
+   {
+    "step": "citation checks",
+    "s": 0.024026500002946705
+   },
+   {
+    "step": "repair (total)",
+    "s": 0.025955500022973865
+   },
+   {
+    "step": "citation checks",
+    "s": 0.014351300022099167
+   }
+  ]
+ },
+ {
+  "question": "Describe each top-level section of the charset-normalizer documentation.",
+  "total_s": 388.50660129997414,
+  "retrieve_s": 7.694840699958149,
+  "passages": 19,
+  "answer_chars": 3087,
+  "calls": [
+   {
+    "step": "list chooser",
+    "wall": 6.747363900009077,
+    "prompt_chars": 532,
+    "prompt_tokens": 191,
+    "prompt_s": 4.308231,
+    "gen_tokens": 2,
+    "gen_s": 0.239962,
+    "load_s": 0.0107345
+   },
+   {
+    "step": "list chooser",
+    "wall": 3.7353311000042595,
+    "prompt_chars": 532,
+    "prompt_tokens": 191,
+    "prompt_s": 3.468785,
+    "gen_tokens": 2,
+    "gen_s": 0.247999,
+    "load_s": 0.0053387
+   },
+   {
+    "step": "draft",
+    "wall": 238.49131549999584,
+    "prompt_chars": 15266,
+    "prompt_tokens": 4089,
+    "prompt_s": 106.330985,
+    "gen_tokens": 452,
+    "gen_s": 132.110844,
+    "load_s": 0.0073967
+   },
+   {
+    "step": "repair",
+    "wall": 131.76690149999922,
+    "prompt_chars": 6260,
+    "prompt_tokens": 1906,
+    "prompt_s": 44.547204,
+    "gen_tokens": 337,
+    "gen_s": 87.105258,
+    "load_s": 0.0059597
+   }
+  ],
+  "steps": [
+   {
+    "step": "search (embed + BM25 + re-rank)",
+    "s": 3.9810700000380166
+   },
+   {
+    "step": "retrieve (total)",
+    "s": 7.694808700005524
+   },
+   {
+    "step": "citation checks",
+    "s": 0.014897799992468208
+   },
+   {
+    "step": "citation checks",
+    "s": 0.016497000004164875
+   },
+   {
+    "step": "repair (total)",
+    "s": 131.80965100001777
+   },
+   {
+    "step": "citation checks",
+    "s": 0.024352300039026886
+   }
+  ]
+ },
+ {
+  "question": "List every 2.14 release of pydantic.",
+  "total_s": 420.43078719999176,
+  "retrieve_s": 4.949640200007707,
+  "passages": 18,
+  "answer_chars": 2158,
+  "calls": [
+   {
+    "step": "list chooser",
+    "wall": 6.7754521000315435,
+    "prompt_chars": 477,
+    "prompt_tokens": 274,
+    "prompt_s": 6.477345,
+    "gen_tokens": 2,
+    "gen_s": 0.245252,
+    "load_s": 0.0054591
+   },
+   {
+    "step": "list chooser",
+    "wall": 5.43355179997161,
+    "prompt_chars": 477,
+    "prompt_tokens": 274,
+    "prompt_s": 5.170032,
+    "gen_tokens": 2,
+    "gen_s": 0.243298,
+    "load_s": 0.0071824
+   },
+   {
+    "step": "draft",
+    "wall": 190.2478967999923,
+    "prompt_chars": 12370,
+    "prompt_tokens": 4102,
+    "prompt_s": 107.146258,
+    "gen_tokens": 286,
+    "gen_s": 83.059517,
+    "load_s": 0.0069018
+   },
+   {
+    "step": "repair",
+    "wall": 212.97956700000213,
+    "prompt_chars": 6043,
+    "prompt_tokens": 2080,
+    "prompt_s": 49.944527,
+    "gen_tokens": 620,
+    "gen_s": 162.916007,
+    "load_s": 0.0059845
+   }
+  ],
+  "steps": [
+   {
+    "step": "search (embed + BM25 + re-rank)",
+    "s": 3.9559376000543125
+   },
+   {
+    "step": "retrieve (total)",
+    "s": 4.949620399973355
+   },
+   {
+    "step": "citation checks",
+    "s": 0.01342039997689426
+   },
+   {
+    "step": "repair (total)",
+    "s": 213.0048695000005
+   },
+   {
+    "step": "citation checks",
+    "s": 0.015495300001930445
+   }
+  ]
+ }
+]
