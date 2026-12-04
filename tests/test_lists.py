@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 
 from rag.bm25 import tokenize
-from rag.pipeline import candidate_lists, describe_list, is_list_question
+from rag.lists import candidate_lists, describe_list, is_list_question
 from rag.store import Hit, children_in_outline
 
 
@@ -102,7 +102,7 @@ def test_precise_questions_are_unchanged(pipeline):
 
 
 def test_ancestor_and_nesting():
-    from rag.pipeline import _is_ancestor, _nested
+    from rag.lists import _is_ancestor, _nested
     root, cards, card_a, other = ("g", "", []), ("g", "G > Cards", []), ("g", "G > Cards > A", []), ("h", "H", [])
     assert _is_ancestor(root, cards) and _is_ancestor(cards, card_a) and not _is_ancestor(card_a, cards)
     assert not _nested(cards, other) and _nested(card_a, root)
@@ -133,7 +133,7 @@ PANDAS = ("# Pandas\n\n## Install\nInstall pandas with pip: pip install pandas.\
 def test_lists_come_only_from_documents_the_search_found(pipeline, monkeypatch):
     # "Where can I find the list of changes between pandas releases?" expanded httpcore's changelog:
     # the normal results were all pandas, but "list" made it a list question.
-    from rag import pipeline as pl
+    from rag import lists as pl
     _setup(pipeline, list_char_budget=50_000)
     (pipeline.settings.docs_dir / "pandas.md").write_text(PANDAS, encoding="utf-8")
     pipeline.ingest()
@@ -162,7 +162,7 @@ def _two_documents(pipeline, files):
 def test_a_list_from_a_document_that_never_names_what_was_asked_about_is_dropped(pipeline, monkeypatch):
     # "List every fsspec release": the search also found httpcore's changelog, and the answer listed
     # httpcore's releases as fsspec's. The httpcore guide never says "fsspec".
-    from rag import pipeline as pl
+    from rag import lists as pl
     _two_documents(pipeline, {"fsspec.md": FSSPEC, "httpcore.md": CHANGELOG})
     search = pipeline.store.search  # the test vectors are random: rank fsspec first, as the real search did
     monkeypatch.setattr(pipeline.store, "search", lambda *a, **kw: sorted(search(*a, **kw),

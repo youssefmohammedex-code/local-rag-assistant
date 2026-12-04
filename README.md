@@ -221,7 +221,10 @@ rag/
   store.py       Chroma + Ollama embeddings, hybrid search
   rerank.py      cross-encoder re-ranking (ONNX, CPU)
   cache.py       saved answers, keyed on question, settings and indexed files
-  pipeline.py    retrieve → prompt → generate
+  pipeline.py    index → retrieve → generate → check, the core flow
+  prompts.py     the system prompt, answer modes and the prompt for one answer
+  lists.py       "list every X": find the list, expand retrieval, choose between lists, outline
+  repair.py      regenerates filler, skipped and unsupported sections of list answers
   followup.py    rewrites a follow-up question into a standalone one
   loops.py       stops an answer once the model starts repeating itself
   citations.py   checks each cited sentence against the passages it cites

@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 from test_lists import overlap_scorer
 
-from rag.pipeline import candidate_lists, filter_by_codes, names_code
+from rag.lists import candidate_lists, filter_by_codes, names_code
 from rag.store import Hit
 
 

@@ -29,8 +29,8 @@ from pathlib import Path
 
 from eval.run_eval import rank_of_expected
 from rag import RAGPipeline, Settings
-from rag import pipeline as pipeline_module
-from rag.pipeline import Conversation
+from rag import prompts as prompts_module
+from rag.prompts import Conversation
 
 ROOT = Path(__file__).resolve().parent
 
@@ -46,9 +46,9 @@ def answers(pipeline: RAGPipeline, case: dict, searched: str) -> dict:
     conversation = Conversation(tuple(case["history"]), case["question"])
     out = {"rewrite": pipeline.generate(searched, hits, "concise")}
     for name, hint in (("conversation", False), ("conversation_hint", True)):
-        pipeline_module.FOLLOWUP_HINT = hint
+        prompts_module.FOLLOWUP_HINT = hint
         out[name] = pipeline.generate(searched, hits, "concise", conversation=conversation)
-    pipeline_module.FOLLOWUP_HINT = True
+    prompts_module.FOLLOWUP_HINT = True
     return out
 
 

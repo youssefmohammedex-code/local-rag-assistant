@@ -1,0 +1,373 @@
+"""Complete answers to "list every X" questions: find the section being listed, add a passage for each of
+its sub-sections to the search results, let the model choose between two candidate lists, and give the
+answer an outline to follow. Measurements behind each rule: docs/EVALUATION.md."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from rag.bm25 import STOPWORDS, identifiers, tokenize
+from rag.loaders import pretty_source
+from rag.store import Hit, children_in_outline
+
+_LIST_QUESTION = re.compile(r"\b(all|every|each|list|enumerate)\b", re.IGNORECASE)
+LIST_CANDIDATES = 20  # candidates whose sections (and their ancestors) are considered as "the list"
+MIN_ITEM_CHARS = 350  # never trim a list item below this (heading + first lines)
+MAX_NODE_CHILDREN = 60  # sub-headings included when describing a section for selection
+NESTED_BY_WORDING = True  # chooser undecided between nested lists: the question's wording decides (nested_pick)
+
+
+def is_list_question(question: str) -> bool:
+    return bool(_LIST_QUESTION.search(question))
+
+
+def names_code(name: str, code: str) -> bool:
+    """True if a heading contains an exact code from the question as a whole code or a prefix of one:
+    "2.14" matches "v2.14.4 (2026-10-08)" but not "v12.14" or "2.140"; "v2.14.0" does not match "v2.14.0b1"."""
+    return re.search(rf"(?<![0-9.]){re.escape(code)}(?![0-9a-z])", name.lower()) is not None
+
+
+def filter_by_codes(kids: list, codes: set[str]) -> list:
+    """Sub-sections named by a code in the question ("every 2.14 release" -> v2.14.0, v2.14.1, ...).
+    Unchanged unless at least 2 match: the question then asks for that subset, not the whole list
+    (a changelog with 100+ releases summarizes as a wall of version numbers and never ranks first)."""
+    matching = [kid for kid in kids if any(names_code(kid[0], code) for code in codes)]
+    return matching if len(matching) >= 2 else kids
+
+
+def candidate_lists(hits: list[Hit], outlines: dict[str, list[tuple[str, str]]],
+                    codes: set[str] | None = None) -> dict[tuple[str, str], list]:
+    """Every section that could be "the list": each candidate's own section, all its ancestors, and
+    the file's top level (for documents without a title heading). Only sections with 2+ sub-sections.
+    With codes from the question, a section's sub-sections are narrowed to those the codes name."""
+    nodes: dict[tuple[str, str], list] = {}
+    for hit in hits:
+        parts = hit.section.split(" > ") if hit.section else []
+        for depth in range(len(parts) + 1):
+            key = (hit.source, " > ".join(parts[:depth]))
+            if key not in nodes:
+                kids = children_in_outline(outlines[hit.source], key[1])
+                if codes:
+                    kids = filter_by_codes(kids, codes)
+                nodes[key] = kids if len(kids) >= 2 else []
+    return {key: kids for key, kids in nodes.items() if kids}
+
+
+# Which ranked sections to expand. Benchmarked on 29 list questions over 4 document sets:
+# top1 86%, ancestor 84%, nested-both 94%, top2 97% coverage, and top2 made no question worse than
+# top1. The selector is often unsure (0.793 vs 0.791 between a changelog and one release's
+# sub-list), so expanding the two best hedges that, at ~27% more context. Kept switchable.
+LIST_STRATEGY = "top2"  # "top1" | "top2" | "nested-both" | "ancestor"
+
+
+# A list whose sub-sections hold this many of the search hits is expanded even when its summary ranks
+# low, if the best-ranked lists are inside it. For "every release in the pydantic changelog" the 20
+# hits came from 16 different releases, but the changelog's summary (48 version numbers) looked
+# nothing like the question, and two single releases' "What's Changed" sub-lists ranked first.
+# 3, 4 and 5 gave identical results on 41 list questions. None disables it.
+SPREAD_MIN: int | None = 4
+
+# Expand only lists from documents the normal search found (the top k). "Where can I find the list of
+# changes between pandas releases?" found only the pandas guide, but the word "list" and the 11th-20th
+# candidates brought in httpcore's changelog, and the answer listed httpcore releases for pandas.
+LISTS_FROM_FOUND_DOCUMENTS = True
+
+# Also drop a list whose document never mentions a word of the question that names another found
+# document. "List every fsspec release": fsspec has no releases, the search also found httpcore's
+# changelog, and the answer listed httpcore's releases as fsspec's; the httpcore guide never says
+# "fsspec". A list from the top result's document is always kept: when the names and the search
+# disagree, the search decides ("rules for exams": "rules" names lab-safety-rules.md, and the
+# handbook, which never says "rule", has the exam rules).
+LISTS_NAMED_ELSEWHERE_DROPPED = True
+
+
+def document_name_words(source: str, outline: list[tuple[str, str]]) -> set[str]:
+    """Keywords of a document's file name and title (its first heading)."""
+    title = outline[0][1].split(" > ")[0] if outline else ""
+    return set(tokenize(re.sub(r"[-_.]+", " ", Path(pretty_source(source)).stem))) | set(tokenize(title))
+
+
+def hits_per_child(node: tuple, hits: list[Hit]) -> int:
+    """How many of a section's sub-sections the hits fall in: a list question about that section
+    retrieves passages from many of its items."""
+    source, parent, kids = node
+    prefix = f"{parent} > " if parent else ""
+    return sum(any(h.source == source and (h.section == prefix + name or h.section.startswith(prefix + name + " > "))
+                   for h in hits) for name, _ in kids)
+
+
+NOT_COVERED_HEADING = "Also in this list, without details"
+
+
+def items_without_passages(node: tuple, hits: list[Hit]) -> list[str]:
+    """Names of a list's items that no hit comes from: when a list is longer than the context budget
+    (a 53-release changelog), expansion stops partway and the rest would silently be left out."""
+    source, parent, kids = node
+    prefix = f"{parent} > " if parent else ""
+    return [name for name, _ in kids
+            if not any(h.source == source and (h.section == prefix + name or h.section.startswith(prefix + name + " > "))
+                       for h in hits)]
+
+
+def not_covered_note(names: list[str]) -> str:
+    """A closing section naming the items the answer couldn't cover, from the document's outline, so a
+    long list is complete and says where it lacks details instead of silently stopping."""
+    return (f"\n\n### {NOT_COVERED_HEADING}\n{len(names)} more item(s) in this list didn't fit in the context, "
+            f"so they are named here from the document's headings only: " + "; ".join(names) + ".")
+
+
+def _is_ancestor(a: tuple, b: tuple) -> bool:
+    """True if section a contains section b (same file)."""
+    return a[0] == b[0] and a[1] != b[1] and (a[1] == "" or b[1].startswith(a[1] + " > "))
+
+
+def _nested(a: tuple, b: tuple) -> bool:
+    return _is_ancestor(a, b) or _is_ancestor(b, a)
+
+
+def nested_pick(question: str, lists: list) -> int | None:
+    """For two nested lists the chooser can't decide between (a whole changelog and one release's
+    "Added / Fixed"), the question's wording decides. The inner list sits under one item of the outer
+    list (the release "0.10.0 (August 7th, 2020)", Typer's "Example upgrade"): if the question names
+    that item, by one of its codes or by most of its words, it asks about the inner list; otherwise
+    it asks about the outer one. Only the item counts, not the inner list's own heading: "What's
+    Changed" sits under every pydantic release, so "what changed in each release" doesn't name one.
+    None when the question names a code (a version) that neither the item nor the outer list's
+    heading has: it asks about something specific that wasn't found, and the whole list isn't it."""
+    if len(lists) != 2 or not _nested(lists[0], lists[1]):
+        return None
+    outer = 0 if _is_ancestor(lists[0], lists[1]) else 1
+    outer_path, inner_path = lists[outer][1], lists[1 - outer][1]
+    item = (inner_path[len(outer_path):].lstrip(" >") if outer_path else inner_path).split(" > ")[0]
+    q_codes, q_words = identifiers(question), set(tokenize(question))
+    item_codes = identifiers(item)
+    item_words = {w for w in tokenize(item) if w.isalpha() and w not in STOPWORDS}
+    if q_codes & item_codes or (item_words and 2 * len(item_words & q_words) >= len(item_words)):
+        return 1 - outer
+    if q_codes - identifiers(outer_path):
+        return None
+    return outer
+
+
+def list_heading(source: str, parent: str, kids: list) -> str:
+    """The heading a candidate list is named by: its section path, or the file for a top-level list."""
+    return parent or pretty_source(source)
+
+
+def describe_list(source: str, parent: str, kids: list) -> str:
+    """A section summarized as its full heading path plus its sub-headings, e.g.
+    "orjson > Types: dataclass; datetime; enum; ...". The full path matters: with only the last
+    heading, the whole-document summary was the only one containing the product name, so any
+    question naming the product ("all the types orjson can serialize") picked the whole document."""
+    return f"{list_heading(source, parent, kids)}: " + "; ".join(name for name, _ in kids[:MAX_NODE_CHILDREN])
+
+
+def heading_matches(reply: str, headings: list[str]) -> int | None:
+    """Which heading a reply names: the one it equals in full, else the one whose last part it
+    equals ("Other Use Cases" for "python-dotenv > Other Use Cases"). None if not exactly one."""
+    def norm(text: str) -> str:
+        return " ".join(re.sub(r"[^\w]+", " ", text.lower()).split())
+    said = norm(reply.strip().strip("\"'`*.").split("\n")[0])
+    for parts in (lambda h: h, lambda h: h.split(" > ")[-1]):
+        found = [i for i, h in enumerate(headings) if norm(parts(h)) == said]
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+@dataclass
+class ListItem:
+    """One item of a list answer: a sub-section and the retrieved passages (1-based ids) about it."""
+    name: str
+    path: str
+    passages: list[int]
+
+
+LIST_ANSWERS = ("checklist", "single", "per-item")  # see RAGPipeline.stream
+LIST_ITEMS_PER_CALL = 3  # per-item answers: sections per model call
+
+
+def checklist_instructions(items: list[ListItem]) -> str:
+    """Show the model the outline of the expanded list(s) so it cannot silently skip items.
+    Deliberately soft: retrieval expands two candidate lists and one is often unrelated, and a
+    strict "exactly these headings" version forced that list into the answer (orjson FAQ 100% -> 80%).
+    Tried and reverted: listing each section's passage ids. It did not stop invented content (httpcore
+    guide) and lowered coverage on 3 of 13 questions."""
+    headings = "\n".join(f"### {item.name}" for item in items)
+    return ("The passages come from these sections of the documents, in this order:\n"
+            f"{headings}\n"
+            "Use the sections that answer the question as headings, in this order, and do not skip any "
+            "of them: go through the list to the end, and when unsure whether a section is relevant, "
+            "include it. Leave out only sections clearly unrelated to the question. If the items the "
+            "question asks for are listed inside a section's text rather than as sections, use those "
+            "items as headings instead. Under each heading write 1-3 bullet points using only the "
+            "passages from that section. Do not move examples or facts between headings.")
+
+
+def _document_order(hit: Hit, hits: list[Hit]) -> tuple:
+    """Sort key: documents in order of their first appearance in `hits`, then position in the
+    document (chunk ids look like "<source>::p<page>::s<part>::c<i>")."""
+    match = re.search(r"::s(\d+)::c(\d+)$", hit.id)
+    position = (int(match.group(1)), int(match.group(2))) if match else (0, 0)
+    first = next(i for i, h in enumerate(hits) if h.source == hit.source)
+    return (first, *position)
+
+
+def choose_list_prompt(question: str, lists: list) -> str:
+    options = "\n".join(f"{letter}: {describe_list(*lst)}" for letter, lst in zip("AB", lists, strict=True))
+    return (f"Question: {question}\n\nTwo lists of sections from the documents:\n{options}\n\n"
+            "Which list's sections does the question ask about? Answer with the single letter A or B.")
+
+
+def choose_heading_prompt(question: str, lists: list) -> str:
+    """The same choice, answered with the list's heading instead of a letter (see choose_list)."""
+    options = "\n".join(f"- {describe_list(*lst)}" for lst in lists)
+    return (f"Question: {question}\n\nTwo lists of sections from the documents, each written as "
+            f"'heading: its sections':\n{options}\n\nWhich list's sections does the question ask about? "
+            "Answer with that list's heading only, exactly as written before the colon.")
+
+
+def per_item_instructions(items: list[ListItem]) -> str:
+    names = "; ".join(item.name for item in items)
+    return (f"Answer the question separately for each of these sections: {names}. "
+            "For each one, write a \"### <section name>\" heading followed by 1-3 bullet points, using only "
+            "the passages about that section. Do not add any other headings or an introduction.")
+
+
+class ListAnswers:
+    """The list-question steps of RAGPipeline (a mixin: it uses the pipeline's store, settings and model
+    calls, and keeps the lists picked for each question between retrieval and answering)."""
+
+    def rank_lists(self, question: str, candidates: list[Hit]) -> list[tuple[str, str, list]]:
+        """Possible sections to enumerate, best first. Each is summarized as "heading path:
+        sub-heading; sub-heading; ..." and ranked by similarity to the question (same embedding
+        model as search). No hand-tuned weights: an earlier weighted-heuristic version overfit one
+        document set and failed on new documents."""
+        outlines = {source: self.store.outline(source) for source in {h.source for h in candidates}}
+        nodes = candidate_lists(candidates, outlines, identifiers(question))
+        if not nodes:
+            return []
+        keys = list(nodes)
+        scores = self.list_scorer(question, [describe_list(s, p, nodes[(s, p)]) for s, p in keys])
+        order = sorted(range(len(keys)), key=lambda i: -scores[i])
+        return [(*keys[i], nodes[keys[i]]) for i in order]
+
+    def pick_lists(self, question: str, candidates: list[Hit]) -> list[tuple[str, str, list]]:
+        ranked = self.rank_lists(question, candidates)
+        if not ranked:
+            return []
+        if LIST_STRATEGY == "top2":
+            picked = ranked[:2]
+            if SPREAD_MIN is not None:
+                spread = max(ranked, key=lambda node: hits_per_child(node, candidates))
+                # Only when the lists that ranked best sit inside it (one release's sub-list instead
+                # of the changelog): otherwise it also swapped unrelated lists in, e.g. a changelog
+                # for "the other use cases python-dotenv describes".
+                if hits_per_child(spread, candidates) >= SPREAD_MIN and spread not in picked and \
+                        any(_is_ancestor(spread, node) for node in picked):
+                    picked = [ranked[0], spread]  # the list chooser decides between them
+            return picked
+        if LIST_STRATEGY == "nested-both" and len(ranked) > 1 and _nested(ranked[0], ranked[1]):
+            return ranked[:2]
+        if LIST_STRATEGY == "ancestor":
+            for other in ranked[1:3]:
+                if _is_ancestor(other, ranked[0]):
+                    return [other]
+        return ranked[:1]
+
+    def _retrieve_list(self, question: str, k: int, mode: str, rerank: bool = True) -> list[Hit]:
+        """List questions ("describe every module") need one passage per item, not the k most
+        similar passages (which cluster on a few items). Pick the section being enumerated, keep
+        the best few normal hits, then add the first passage of *every* sub-section, trimming
+        each one so the whole list fits the context budget."""
+        candidates = self.store.search(question, max(k, LIST_CANDIDATES), mode, rerank)
+        found = {h.source for h in candidates[:k]}
+        picked = self.pick_lists(question, [h for h in candidates if h.source in found]
+                                 if LISTS_FROM_FOUND_DOCUMENTS else candidates)
+        if LISTS_NAMED_ELSEWHERE_DROPPED and candidates:
+            picked = [lst for lst in picked if lst[0] == candidates[0].source
+                      or not self.named_elsewhere(question, lst[0], found)]
+        if not picked:
+            return candidates[:k]
+        if len(self._list_plans) > 100:
+            self._list_plans.clear()
+        self._list_plans[question] = picked
+        # A parent's sub-section and its child's first item can start with the same passage: dedupe by id.
+        chunk_ids = list(dict.fromkeys(cid for _, _, node_kids in picked for _, cid in node_kids))
+        # Additive by design: keep exactly the normal top-k and only add list items in the space
+        # left. Picking the right section is ambiguous and every selection rule tried failed on
+        # some documents; this way a wrong pick costs context space, never the normal results.
+        top = candidates[:k]
+        top_ids = {t.id for t in top}
+        items = self.store.hits_for([cid for cid in chunk_ids if cid not in top_ids], question, via="section")
+        budget = self.settings.list_char_budget - sum(len(h.text) for h in top)
+        per_item = max(MIN_ITEM_CHARS, budget // max(len(items), 1))
+        expanded, used = [], 0
+        for item in items:
+            item = item.truncated(per_item)
+            if used + len(item.text) > budget:
+                break  # still too many items: keep the first ones in document order
+            expanded.append(item)
+            used += len(item.text)
+        return top + expanded
+
+    def named_elsewhere(self, question: str, source: str, found: set[str]) -> set[str]:
+        """Words of the question that name another of the `found` documents and never occur in `source`."""
+        words = set(tokenize(question))
+        own = document_name_words(source, self.store.outline(source))
+        others = set().union(*(document_name_words(o, self.store.outline(o)) for o in found if o != source))
+        return (words & others) - own - self.store.words(source)
+
+    def list_items(self, question: str, hits: list[Hit], lists: list | None = None) -> list[ListItem]:
+        """The list a question was expanded into, as items with the passages about each one.
+        Empty when retrieval did not treat it as a list question."""
+        items: dict[str, ListItem] = {}
+        for source, parent, kids in self._list_plans.get(question, []) if lists is None else lists:
+            for name, _ in kids:
+                path = f"{parent} > {name}" if parent else name
+                if path in items:
+                    continue
+                passages = [i for i, h in enumerate(hits, start=1)
+                            if h.source == source and (h.section == path or h.section.startswith(path + " > "))]
+                if passages:
+                    items[path] = ListItem(name, path, passages)
+        return list(items.values())
+
+    def choose_list(self, question: str) -> int | None:
+        """Retrieval expands the two best-matching lists because embedding similarity often can't
+        tell them apart (it ranked an httpcore changelog above the guide's own sections for "all
+        the sections of the guide"). Before answering, ask the model which one the question means:
+        a one-letter multiple choice that a 7B model gets right far more reliably than it ignores
+        40 irrelevant passages. Asked in both orders, because the model leans towards one letter
+        when unsure: a pick counts only if both orders agree.
+
+        When the letters disagree, the model was answering by position ("B" both times, for Typer's
+        example upgrade and python-dotenv's use cases), so it is asked once more per order to name the
+        list's heading instead, which it can't do by position. Only these abstentions reach the second
+        question, so every pick the letters already agree on is unchanged. None (keep both lists, as
+        before) when there is nothing to choose or neither question gets the same answer in both orders."""
+        lists = self._list_plans.get(question, [])
+        if len(lists) != 2:
+            return None
+        letters = [self._ask_choice(question, lists, order, by_heading=False) for order in ([0, 1], [1, 0])]
+        if letters[0] is not None and letters[0] == letters[1]:
+            return letters[0]
+        headings = [self._ask_choice(question, lists, order, by_heading=True) for order in ([0, 1], [1, 0])]
+        if headings[0] is not None and headings[0] == headings[1]:
+            return headings[0]
+        return nested_pick(question, lists) if NESTED_BY_WORDING else None
+
+    def _ask_choice(self, question: str, lists: list, order: list[int], by_heading: bool) -> int | None:
+        """One chooser question with the lists in `order`; the index of the list picked, or None."""
+        shown = [lists[i] for i in order]
+        prompt = choose_heading_prompt(question, shown) if by_heading else choose_list_prompt(question, shown)
+        request = {"model": self.settings.llm_model, "messages": [{"role": "user", "content": prompt}],
+                   "options": self._options(temperature=0, num_predict=24 if by_heading else 4)}
+        reply = "".join(self._stream_call(request)).strip()
+        if not by_heading:
+            match = re.match(r"\W*([AB])\b", reply.upper())
+            return order["AB".index(match.group(1))] if match else None
+        picked = heading_matches(reply, [list_heading(*lst) for lst in shown])
+        return order[picked] if picked is not None else None

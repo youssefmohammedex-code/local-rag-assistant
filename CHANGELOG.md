@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`rag/pipeline.py` split up:** list questions (`rag/lists.py`), answer repair (`rag/repair.py`) and prompts (`rag/prompts.py`) are now their own modules, and `pipeline.py` went from 885 to about 340 lines. Nothing changes: on all 19 public list questions the old and new code return the same hits, send the model the same 85 requests and produce the same answers (checked with a fake model).
 - **A shorter README opening:** what it is, the main demo, five headline numbers measured on questions and documents it wasn't tuned on, and two smaller demos side by side, including a new one of a follow-up question. Highlights are one line each; the details stay in docs/EVALUATION.md.
 
 ## 1.7.0 (2026-12-04)

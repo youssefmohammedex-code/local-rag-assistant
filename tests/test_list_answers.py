@@ -32,7 +32,7 @@ class FakeLLM:
 def undecided(monkeypatch):
     """Keep both lists when the fake chooser gives no usable reply, as before nested_pick: the guide's
     "Guide" and "Guide > Modules" are nested, and "Describe every module" names "Modules"."""
-    from rag import pipeline as pl
+    from rag import lists as pl
     monkeypatch.setattr(pl, "NESTED_BY_WORDING", False)
 
 
@@ -192,7 +192,7 @@ UPGRADE = ("typer.md", "Typer > Example upgrade", [("An example with one file", 
     ("List every release and every module.", [CHANGELOG, README], None),
 ])
 def test_nested_lists_are_decided_by_the_questions_wording(question, lists, wanted):
-    from rag.pipeline import nested_pick
+    from rag.lists import nested_pick
     assert nested_pick(question, lists) == wanted
 
 
@@ -204,7 +204,7 @@ def test_the_wording_decides_the_guide_too(pipeline):
 
 
 def test_an_undecided_chooser_falls_back_to_the_wording_for_nested_lists(pipeline, monkeypatch):
-    from rag import pipeline as pl
+    from rag import lists as pl
     pipeline._list_plans["List every release."] = [RELEASE, CHANGELOG]
     pipeline._llm = FakeLLM(chooser=lambda p: "A" if "single letter" in p else "no idea")  # undecided
     assert pipeline.choose_list("List every release.") == 1
@@ -213,7 +213,7 @@ def test_an_undecided_chooser_falls_back_to_the_wording_for_nested_lists(pipelin
 
 
 def test_heading_matches():
-    from rag.pipeline import heading_matches
+    from rag.lists import heading_matches
     headings = ["python-dotenv > Other Use Cases", "python-dotenv"]
     assert heading_matches("Other Use Cases", headings) == 0
     assert heading_matches("'python-dotenv'.", headings) == 1

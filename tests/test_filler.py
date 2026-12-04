@@ -82,7 +82,7 @@ def test_repair_keeps_a_section_whose_new_text_is_filler_too(pipeline):
 
 
 def test_bracketed_names_and_citation_fixes():
-    from rag.pipeline import fix_item_citations, plain_name
+    from rag.repair import fix_item_citations, plain_name
     assert plain_name("[0.17.1] - 2021-04-29") == "0.17.1 - 2021-04-29"
     # A pull-request number copied as a citation becomes the section's only passage, or is dropped.
     assert fix_item_citations("- Fix FIFO reads [586] [26].", [26]) == "- Fix FIFO reads [26] [26]."

@@ -7,7 +7,7 @@ import statistics
 import sys
 from pathlib import Path
 
-import rag.pipeline as pl
+import rag.lists as pl
 from eval.run_eval import coverage
 from rag import RAGPipeline, Settings
 from rag.loaders import pretty_source

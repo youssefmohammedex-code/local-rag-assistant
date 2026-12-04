@@ -94,7 +94,7 @@ def test_rewrite_prompt_includes_the_start_of_the_last_answer_without_citations_
 
 
 def test_answer_prompt_shows_the_conversation_only_for_a_rewritten_follow_up():
-    from rag.pipeline import Conversation, build_prompt
+    from rag.prompts import Conversation, build_prompt
     hits = [Hit(text="Rich requires Python 3.8 or later.", source="rich.pdf", page=1, score=1.0)]
     plain = build_prompt("Which Python version does Rich require?", hits, "concise")
     assert "Question: Which Python version does Rich require?" in plain and "Earlier questions" not in plain
@@ -106,7 +106,7 @@ def test_answer_prompt_shows_the_conversation_only_for_a_rewritten_follow_up():
 
 
 def test_a_follow_ups_cache_key_depends_on_its_conversation(pipeline):
-    from rag.pipeline import Conversation
+    from rag.prompts import Conversation
     q = "What does Alpha one cover?"
     assert pipeline.answer_key(q) == pipeline.answer_key(q, conversation=None)
     a = pipeline.answer_key(q, conversation=Conversation(("Tell me about Alpha one.",), "What does it cover?"))

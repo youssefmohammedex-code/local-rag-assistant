@@ -2,7 +2,7 @@
 
 import dataclasses
 
-from rag.pipeline import NOT_COVERED_HEADING, hits_per_child, items_without_passages, not_covered_note
+from rag.lists import NOT_COVERED_HEADING, hits_per_child, items_without_passages, not_covered_note
 from rag.store import Hit
 
 
@@ -80,7 +80,8 @@ def test_insert_sections_keeps_document_order_and_stays_before_the_note():
 
 
 def test_follows_list_needs_most_headings_to_be_exact_item_names():
-    from rag.pipeline import ListItem, follows_list
+    from rag.lists import ListItem
+    from rag.repair import follows_list
     items = [ListItem(n, n, [1]) for n in ["Usage", "Types", "Questions", "Example", "License"]]
     assert follows_list(["Usage", "Types", "License", "Extra"], items)
     assert not follows_list(["Questions"], items)  # one heading: the FAQ answer, not this list
@@ -106,7 +107,7 @@ def test_skipped_sections_are_written_and_inserted(pipeline):
 def test_no_note_when_the_chooser_keeps_both_lists(pipeline, monkeypatch):
     from test_list_answers import FakeLLM, _setup
 
-    from rag import pipeline as pl
+    from rag import lists as pl
     monkeypatch.setattr(pl, "NESTED_BY_WORDING", False)  # the guide's two lists are nested (see nested_pick)
     question, hits = _setup(pipeline, "checklist")
     pipeline.settings = dataclasses.replace(pipeline.settings, list_char_budget=3000)
