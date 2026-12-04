@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Where the time goes, measured:** `eval/profile_answer.py` logs every model call of an answer. Reading the prompt takes 40–65% of the time, writing the rest; retrieval and checks take seconds. Ollama's thread and batch settings made no difference beyond run-to-run noise. `qwen2.5:3b` halved the benchmark's time but completed only 7 of 12 list answers, so `qwen2.5:7b` stays the default. See docs/EVALUATION.md.
+
 ## 1.2.0 (2026-12-03)
 
 - **A check for answers that got shorter:** `eval/compare_answers.py` compares two benchmark runs section by section and flags sections that went missing, lost list items or lost most of their words. The citation check can't see what an answer leaves out.

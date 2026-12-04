@@ -28,6 +28,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Incremental re-indexing and the answer cache](#incremental-re-indexing-and-the-answer-cache)
   - [Correcting wrong passage numbers](#correcting-wrong-passage-numbers)
   - [Lists from a document the question isn't about](#lists-from-a-document-the-question-isnt-about)
+  - [Where the time goes, and a smaller model](#where-the-time-goes-and-a-smaller-model)
 
 ## Retrieval evaluation harness
 
@@ -882,3 +883,35 @@ It runs after the answer is written, in the CLI, the app and `RAGPipeline.genera
 | What are all the rules for exams? (handbook list dropped) | | The handbook's Examinations rules, 3 of 3 citations pass: the normal results still hold the handbook's passages |
 
 - **The limit that remains:** the rule depends on documents having distinct names. A question that names a project only in passing ("lists like pandas has") would drop a list it should keep, unless that document is the top result.
+
+### Where the time goes, and a smaller model
+
+**Profiled** (`eval/profile_answer.py`, results in `eval/results/profile_{gen,sample}.json`): every model call and retrieval step of 3 of the slowest benchmark questions and one ordinary question, warm (the app's setting), temperature 0, seed 42.
+
+| Question | Total | Retrieval and re-ranking | Model reading the prompt | Model writing |
+|---|---|---|---|---|
+| orjson option flags (6,300-token prompt) | 343 s | 6 s | **187 s (55%)** | 137 s (40%) |
+| charset-normalizer sections | 389 s | 8 s | **159 s (41%)** | 220 s (57%) |
+| pydantic 2.14 releases | 420 s | 5 s | **169 s (40%)** | 246 s (59%) |
+| "What is the attendance policy?" | 83 s | 4 s | **54 s (65%)** | 22 s (27%) |
+
+- **Everything outside the model takes seconds:** search, re-ranking, the two list-chooser calls (10–20 s) and the citation checks.
+- **Reading the prompt is as slow as writing:** about 35–40 tokens/s on this CPU, so a list prompt takes 2–3 minutes before the first word appears. The app already streams the answer, so the wait users feel is mostly this.
+- **The repair is a second full call when it runs:** 132 s for charset-normalizer, 213 s for pydantic.
+
+**Ollama's thread and batch settings don't help** (`eval/results/ollama_threads_{1,2}.json`, the same 2,100-token prompt each time, a fresh first line so no cached prompt is reused). Default settings ranged from 29.9 to 38.6 tokens/s across 4 runs; 8 threads gave 29.4–39.7, batch sizes 256 and 1024 gave 37.0–42.0 in single runs. Only 4 threads was clearly worse (26.8). The spread between runs of the same setting is larger than any difference between settings, so nothing was changed.
+
+**A smaller model, `qwen2.5:3b`, on the 12-question benchmark** (`--cold`, seed 42, temperature 0; `eval/results/list_answers_3b_*`):
+
+| | qwen2.5:7b (1.1.1) | qwen2.5:3b |
+|---|---|---|
+| Total time, 12 questions | 58 min | **25 min** |
+| Questions at 100% coverage | **12 of 12** | 7 of 12 (orjson types 75%, orjson FAQ 80%, Typer README 29%, python-dotenv 25%, charset-normalizer 10%) |
+| Cited sentences passing the check | **160 of 165** | 91 of 103, and 4 answers cite nothing |
+
+Read by hand, the 3b answers fail in ways the list handling can't repair:
+- **It ignores the answer format:** 6 answers have no section headings, so the outline and repair steps have nothing to work on. The orjson option flags came back as 14 bare names with no descriptions.
+- **It loops:** the charset-normalizer answer repeats the same benchmark percentiles until it stops, and never reaches the other 10 sections.
+- **It drops whole sections:** the Typer README answer covers 2 of 7.
+
+Some answers are fine: the student handbook answer is complete and correct, only formatted as bullets instead of headings. But a model that halves the time and loses 5 of 12 list answers isn't a trade worth making, so `qwen2.5:7b` stays the default. The model picker in DocChat still offers any installed model.
