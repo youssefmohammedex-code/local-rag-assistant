@@ -51,8 +51,12 @@ def test_pipeline_rewrites_only_with_history_and_when_turned_on(pipeline):
     assert pipeline.standalone_question(q, ["What is httpcore?"]) == "Which Python version does httpcore require?"
     assert requests[0]["options"]["temperature"] == 0
     assert requests[0]["options"]["num_ctx"] == pipeline.settings.num_ctx  # same context: no model reload
+    assert requests[0]["model"] == pipeline.settings.llm_model  # by default the answer model rewrites
+    pipeline.settings = dataclasses.replace(pipeline.settings, rewrite_model="small:3b")
+    pipeline.standalone_question(q, ["What is httpcore?"])
+    assert requests[1]["model"] == "small:3b"
     pipeline.settings = dataclasses.replace(pipeline.settings, followups=False)
-    assert pipeline.standalone_question(q, ["What is httpcore?"]) == q and len(requests) == 1
+    assert pipeline.standalone_question(q, ["What is httpcore?"]) == q and len(requests) == 2
 
 
 def test_followups_setting_from_environment(monkeypatch):

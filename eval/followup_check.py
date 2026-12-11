@@ -63,7 +63,10 @@ def main() -> None:
     args = parser.parse_args()
     pipeline = RAGPipeline(dataclasses.replace(Settings(), docs_dir=args.docs, db_dir=args.db, entailment=False,
                                                answer_cache=False))
-    name = f"followups_answers_{args.split}.jsonl" if args.answers else f"followups_{args.split}.jsonl"
+    name = f"followups_answers_{args.split}" if args.answers else f"followups_{args.split}"
+    if pipeline.settings.rewrite_model:  # RAG_REWRITE_MODEL: kept apart from the answer model's results
+        name += "_" + pipeline.settings.rewrite_model.replace(":", "-")
+    name += ".jsonl"
     with open(ROOT / "followups.jsonl", encoding="utf-8") as cases, \
             open(ROOT / "results" / name, "a", encoding="utf-8", newline="\n") as results:
         for line in cases:

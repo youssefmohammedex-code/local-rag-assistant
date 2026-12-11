@@ -47,6 +47,8 @@ class Settings:
     # Follow-up questions ("Which Python version does it need?") are rewritten into standalone ones
     # before searching (rag/followup.py): one short model call per question after the first. "0" turns it off.
     followups: bool = field(default_factory=lambda: os.getenv("RAG_FOLLOWUPS", "1") != "0")
+    # Chat model that rewrites follow-ups; empty: the answer model (llm_model).
+    rewrite_model: str = field(default_factory=lambda: os.getenv("RAG_REWRITE_MODEL", ""))
     # Reuse the saved answer when the same question is asked with the same settings and documents
     # (rag/cache.py). "0" turns it off.
     answer_cache: bool = field(default_factory=lambda: os.getenv("RAG_ANSWER_CACHE", "1") != "0")

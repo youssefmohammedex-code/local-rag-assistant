@@ -194,7 +194,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         Unchanged when there is no history or follow-ups are turned off."""
         if not self.settings.followups or not any(h.strip() for h in history):
             return question
-        request = {"model": self.settings.llm_model,
+        request = {"model": self.settings.rewrite_model or self.settings.llm_model,
                    "messages": [{"role": "user", "content": rewrite_prompt(question, history, last_answer)}],
                    "options": self._options(temperature=0, num_predict=80)}
         return clean_rewrite("".join(self._stream_call(request)), question)
