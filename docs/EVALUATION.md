@@ -32,6 +32,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Checking what a cited sentence means](#checking-what-a-cited-sentence-means)
   - [Follow-up questions](#follow-up-questions)
   - [Follow-ups that refer to the answer](#follow-ups-that-refer-to-the-answer)
+  - [A smaller model for the rewrite](#a-smaller-model-for-the-rewrite)
 
 ## Retrieval evaluation harness
 
@@ -1049,3 +1050,30 @@ Results: `eval/results/followups_dev.jsonl`, `followups_heldout.jsonl` (search) 
 - Only the start of the **last** answer is used. A reference to an earlier answer, or to an item past the first 600 characters of a long answer, isn't resolved.
 - The rewrite can still pick the wrong item (2 of 6 held-out references). The answer model then answers what was searched, and the "Searched for: ..." line is how the user notices.
 - 50 conversations, 40 answers per variant read by hand by one person; the held-out difference between the variants is zero, so the answer gain rests on 19 development follow-ups.
+
+### A smaller model for the rewrite
+
+**Why:** rewriting a follow-up is a short task, and qwen2.5:7b takes 6–16 s for it on the laptop CPU. `RAG_REWRITE_MODEL` now picks the model that rewrites; empty (the default) means the answer model.
+
+**Search** (development only, same 23 conversations and measure as above; `RAG_REWRITE_MODEL=qwen2.5:3b python -m eval.followup_check ...`):
+
+| | rewrite by qwen2.5:7b | rewrite by qwen2.5:3b |
+|---|---|---|
+| Expected passage in the top 5 | **22** of 23 | 21 of 23 |
+| 12 follow-ups / 6 that refer to the answer / 5 topic switches | 11 / 6 / 5 | 10 / 6 / 5 |
+| Median rewrite time in this run | 16.3 s | 6.0 s |
+
+qwen2.5:3b often leaves out what the question is about: "What is the minimum Python version?" after a question about Rich stayed as it was and wasn't found (rank 1 with qwen2.5:7b). It resolved every reference to the answer that qwen2.5:7b did ("the last one" became `OPT_UTC_Z`).
+
+**End to end** (rewrite, search, concise answer, as in the app; `python -m eval.followup_timing`, 4 development follow-ups, the two settings alternating, seed 7; the warm second round):
+
+| | rewrite (median) | follow-up total (median) | 4 follow-ups |
+|---|---|---|---|
+| qwen2.5:7b rewrites | 9.1 s | 44.7 s | 172 s |
+| qwen2.5:3b rewrites | 2.9 s | 41.9 s | 161 s (−7%) |
+
+Switching between the two models costs nothing here: both fit in memory, and an answer of the same length took the same time after either rewrite (25.7 s vs 26.8 s, 18.7 s vs 18.7 s). The saving is the rewrite itself, 6–9 s per follow-up; the other two answers came out longer after the smaller model's rewrites. A first run while another heavy job used the CPU looked like the opposite (the smaller model slower overall), so it was rerun on an idle laptop.
+
+**Decision:** the default stays qwen2.5:7b. The saving is 6–9 s of 35–50 s per follow-up, and it costs one conversation in 23 on development, one whose answer would then be about the wrong thing. `RAG_REWRITE_MODEL=qwen2.5:3b` is there for anyone who wants the speed. Nothing was tuned on these results, so the held-out conversations weren't used.
+
+Results: `eval/results/followups_dev_qwen2.5-3b.jsonl` (search) and `eval/results/followups_timing.jsonl` (both rounds).

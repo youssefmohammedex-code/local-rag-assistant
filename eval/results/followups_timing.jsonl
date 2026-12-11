@@ -1,0 +1,16 @@
+{"rewrite_model": "qwen2.5:7b", "id": "D1", "rewrite": 13.0, "search": 6.5, "answer": 26.7, "total": 46.1, "answer_tokens": 66}
+{"rewrite_model": "qwen2.5:7b", "id": "D4", "rewrite": 11.3, "search": 4.5, "answer": 19.0, "total": 34.8, "answer_tokens": 51}
+{"rewrite_model": "qwen2.5:7b", "id": "D6", "rewrite": 6.6, "search": 3.9, "answer": 37.4, "total": 47.9, "answer_tokens": 69}
+{"rewrite_model": "qwen2.5:7b", "id": "DA1", "rewrite": 5.8, "search": 4.4, "answer": 35.9, "total": 46.0, "answer_tokens": 50}
+{"rewrite_model": "qwen2.5:3b", "id": "D1", "rewrite": 4.0, "search": 5.2, "answer": 27.1, "total": 36.3, "answer_tokens": 66}
+{"rewrite_model": "qwen2.5:3b", "id": "D4", "rewrite": 2.4, "search": 4.5, "answer": 19.2, "total": 26.2, "answer_tokens": 51}
+{"rewrite_model": "qwen2.5:3b", "id": "D6", "rewrite": 3.3, "search": 4.8, "answer": 43.7, "total": 51.8, "answer_tokens": 82}
+{"rewrite_model": "qwen2.5:3b", "id": "DA1", "rewrite": 2.1, "search": 4.4, "answer": 42.4, "total": 48.9, "answer_tokens": 67}
+{"rewrite_model": "qwen2.5:7b", "id": "D1", "rewrite": 12.8, "search": 5.1, "answer": 25.7, "total": 43.7, "answer_tokens": 66}
+{"rewrite_model": "qwen2.5:7b", "id": "D4", "rewrite": 11.6, "search": 4.6, "answer": 18.7, "total": 34.9, "answer_tokens": 51}
+{"rewrite_model": "qwen2.5:7b", "id": "D6", "rewrite": 6.5, "search": 4.2, "answer": 37.5, "total": 48.2, "answer_tokens": 69}
+{"rewrite_model": "qwen2.5:7b", "id": "DA1", "rewrite": 5.5, "search": 4.5, "answer": 35.7, "total": 45.7, "answer_tokens": 50}
+{"rewrite_model": "qwen2.5:3b", "id": "D1", "rewrite": 3.9, "search": 5.0, "answer": 26.8, "total": 35.7, "answer_tokens": 66}
+{"rewrite_model": "qwen2.5:3b", "id": "D4", "rewrite": 2.6, "search": 4.6, "answer": 18.7, "total": 26.0, "answer_tokens": 51}
+{"rewrite_model": "qwen2.5:3b", "id": "D6", "rewrite": 3.2, "search": 4.6, "answer": 43.8, "total": 51.5, "answer_tokens": 82}
+{"rewrite_model": "qwen2.5:3b", "id": "DA1", "rewrite": 2.1, "search": 4.6, "answer": 41.3, "total": 48.0, "answer_tokens": 67}

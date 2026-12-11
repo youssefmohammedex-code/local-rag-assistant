@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`RAG_REWRITE_MODEL`:** a separate, smaller model can rewrite follow-up questions. With qwen2.5:3b a follow-up takes 6–9 s less (the rewrite drops from a median of 9.1 s to 2.9 s, and switching models costs nothing), but on development the expected passage was found for 21 of 23 conversations instead of 22, so the default stays the answer model. New: `eval/followup_timing.py` times a follow-up end to end.
+
 ## 1.8.0 (2026-12-05)
 
 - **Type checking:** `mypy` now checks `rag/` and `app.py` in CI (settings in `mypy.ini`). It found no wrong behaviour, only spots where a value could be `None` as far as the types say (a missing regex match, a model not loaded yet) and the mixins' use of the pipeline's attributes; those are now handled or declared. Answers are unchanged: the 228 tests pass as before.

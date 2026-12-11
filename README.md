@@ -201,6 +201,7 @@ Set these as environment variables, or pass the CLI flags `--chunk-size`, `--chu
 | `RAG_ANSWER_CACHE` | `1`: a repeated question (same settings and documents) gets its saved answer; `0` turns it off. `ask --no-cache` or the app's **Regenerate** writes a new one |
 | `RAG_RERANK` / `RAG_RERANK_POOL` | `minilm` (or `bge`, `off`) / `20` results re-ordered; the model (~91 MB) is downloaded on first use, and search keeps its own ranking if that fails |
 | `RAG_ENTAILMENT` | `1`: the citation check also flags sentences their passage contradicts; the model (~87 MB) is downloaded on first use, and the word check runs alone if that fails. `0` turns it off |
+| `RAG_REWRITE_MODEL` | Chat model that rewrites follow-ups; empty: the answer model. `qwen2.5:3b` saves 6–9 s per follow-up and found one fewer passage in 23 ([details](docs/EVALUATION.md#a-smaller-model-for-the-rewrite)) |
 | `RAG_FOLLOWUPS` | `1`: a question after the first is rewritten into a standalone one before searching (one short model call); `0` searches it as typed |
 | `RAG_EXPAND_LISTS` / `RAG_LIST_CHAR_BUDGET` | `1` / `20000` (set `0` to disable list expansion) |
 | `RAG_LIST_ANSWERS` | `checklist` (or `single`, `per-item`; see [list answers](docs/EVALUATION.md#long-list-answers-helping-the-7b-model-not-skip-items)) |
