@@ -1,0 +1,41 @@
+### FAQ
+- You probably didn't specify the source dialect. Without it, `parse_one` assumes the "SQLGlot dialect", which is designed to be a superset of all supported dialects. Always pass the dialect when you know it, e.g. `parse_one(sql, dialect="spark")`. If parsing still fails, please file an issue. [3]
+- The generated SQL is not in the correct dialect! The target dialect must also be specified explicitly. For example, to transpile a query from Spark SQL to DuckDB, do `parse_one(sql, dialect="spark").sql(dialect="duckdb")`, or `transpile(sql, read="spark", write="duckdb")`. [3]
+- Why does SQLGlot parse my invalid SQL without complaining? The parser is intentionally lenient, so it can accept queries that a real engine would reject. SQLGlot is a transpiler, not a validator. A query that parses successfully may still fail at execution time. [3]
+- Why doesn't the output preserve my formatting, casing or quoting? SQLGlot parses queries into an AST and generates SQL back from it, so it preserves the meaning of a query rather than its exact text. Cosmetic details can change in the process. Use `pretty=True` for formatted output and `identify=True` to quote all identifiers. Comments are preserved on a best-effort basis. [3]
+- How can I make parsing faster? Install the version compiled with mypyc: `pip3 install "sqlglot[c]"`. It is roughly 3-5x faster than the pure Python version (see [Benchmarks](#benchmarks)). [3]
+- My dialect isn't supported. What are my options? You can subclass an existing dialect ([Custom Dialects](#custom-dialects)), or ship one as a separate package ([Creating a Dialect Plugin](#creating-a-dialect-plugin)). Keep in mind that subclassing may not work properly with `sqlglot[c]` installed, so custom dialects may require the pure Python version. [5]
+
+--- 1 citation number(s) corrected: “Comments are preserved on a best-effort basis.” [3] → [1]
+
+Citation check: 5 of 6 cited sentences match their passage · 1 to check
+  ! “It is roughly 3-5x faster than the pure Python version (see [Benchmarks](#benchmarks)).” cites [3], but passage [1] matches it
+
+Sources:
+  [1] sqlglot-README · FAQ  (similarity 0.72, via both)
+  [2] sqlglot-README · FAQ  (similarity 0.69, via both)
+  [3] sqlglot-README · Get in Touch  (similarity 0.69, via both)
+  [4] sqlglot-README · p.1  (similarity 0.77, via both)
+  [5] sqlglot-README · FAQ  (similarity 0.66, via both)
+  [6] sqlglot-README · p.1  (similarity 0.80, via both)
+  [7] sqlglot-README · Unsupported Errors  (similarity 0.72, via both)
+  [8] sqlglot-README · Versioning  (similarity 0.63, via both)
+  [9] sqlglot-README · Metadata  (similarity 0.71, via both)
+  [10] sqlglot-README · Unsupported Errors  (similarity 0.72, via both)
+  [11] sqlglot-README · Table of Contents  (similarity 0.68, via section)
+  [12] sqlglot-README · Install  (similarity 0.68, via section)
+  [13] sqlglot-README · Formatting and Transpiling  (similarity 0.68, via section)
+  [14] sqlglot-README · Used By  (similarity 0.65, via section)
+  [15] sqlglot-README · Documentation  (similarity 0.70, via section)
+  [16] sqlglot-README · Run Tests and Lint  (similarity 0.68, via section)
+  [17] sqlglot-README · Benchmarks  (similarity 0.73, via section)
+  [18] sqlglot-README · Optional Dependencies  (similarity 0.73, via section)
+  [19] sqlglot-README · Supported Dialects  (similarity 0.67, via section)
+  [20] sqlglot-README · Parser Errors  (similarity 0.64, via section)
+  [21] sqlglot-README · Unsupported Errors  (similarity 0.69, via section)
+  [22] sqlglot-README · Build and Modify SQL  (similarity 0.68, via section)
+  [23] sqlglot-README · SQL Optimizer  (similarity 0.73, via section)
+  [24] sqlglot-README · AST Introspection  (similarity 0.64, via section)
+  [25] sqlglot-README · AST Diff  (similarity 0.70, via section)
+  [26] sqlglot-README · Custom Dialects  (similarity 0.61, via section)
+  [27] sqlglot-README · SQL Execution  (similarity 0.71, via section)

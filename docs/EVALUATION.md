@@ -33,6 +33,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Follow-up questions](#follow-up-questions)
   - [Follow-ups that refer to the answer](#follow-ups-that-refer-to-the-answer)
   - [A smaller model for the rewrite](#a-smaller-model-for-the-rewrite)
+  - [FAQ items written as bold lines: not worth a chunking change yet](#faq-items-written-as-bold-lines-not-worth-a-chunking-change-yet)
 
 ## Retrieval evaluation harness
 
@@ -1077,3 +1078,15 @@ Switching between the two models costs nothing here: both fit in memory, and an 
 **Decision:** the default stays qwen2.5:7b. The saving is 6–9 s of 35–50 s per follow-up, and it costs one conversation in 23 on development, one whose answer would then be about the wrong thing. `RAG_REWRITE_MODEL=qwen2.5:3b` is there for anyone who wants the speed. Nothing was tuned on these results, so the held-out conversations weren't used.
 
 Results: `eval/results/followups_dev_qwen2.5-3b.jsonl` (search) and `eval/results/followups_timing.jsonl` (both rounds).
+
+### FAQ items written as bold lines: not worth a chunking change yet
+
+**The idea (from the roadmap):** list handling expands a section's sub-sections, so items written inside a section's text, such as FAQ questions as bold lines, get no help. Making a standalone bold line a sub-heading would change how every document is chunked: every index rebuilt and every list benchmark rerun.
+
+**How common it is:** the READMEs of 141 installed Python packages were searched for standalone bold lines. Only one uses them for FAQ items: sqlglot, 6 questions under `## FAQ`. Two more use bold lines as small headings (torch: "**Common**"; watchdog's changelog: "**Other Changes**"); the orjson FAQ in the benchmark already uses headings.
+
+**How DocChat does on it now** (sqlglot's README indexed alone; "What are all the questions in sqlglot's FAQ?", detailed mode, seed 7):
+- All 6 FAQ items are covered, each with its answer; 5 of 6 bullets name the question, and the first gives only its answer.
+- Since FAQ has no sub-sections, the list that got expanded was the whole README: 27 passages, 17 of them from unrelated sections. The answer stayed on the FAQ because the FAQ's passages ranked first.
+
+**Decision:** not built. One real case can't be split into development and held-out, and the cost (re-indexing, hours of list benchmarks) is high for a pattern found in 1 of 141 documents. Worth revisiting with a set of FAQ-heavy documents, where the waste of expanding the whole document would show more. Answer: `eval/results/faq_sqlglot_answer.txt`.

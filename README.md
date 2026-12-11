@@ -271,7 +271,7 @@ GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plu
 - [x] Citation checking, filler repair and loop detection for long answers
 - [x] Reproducible end-to-end benchmark for list answers
 - [x] Very long lists: list every item name from the document outline, with details for as many as fit
-- [ ] Treat items written inside a section's text (FAQ-style bold lines) as list items
+- [ ] Treat items written inside a section's text (FAQ-style bold lines) as list items (measured: found in 1 of 141 package READMEs, and covered there already; [details](docs/EVALUATION.md#faq-items-written-as-bold-lines-not-worth-a-chunking-change-yet))
 - [x] Measure run-to-run spread at the app's real temperature (`--temperature 0.1 --seed none --runs 3`)
 - [x] Cross-encoder re-ranking of the top search results
 - [ ] Arabic document support (multilingual embedding model) and evaluation
