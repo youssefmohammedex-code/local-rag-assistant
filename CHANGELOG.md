@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Reproducible installs:** the Docker image and CI install exact versions from `requirements-lock.txt` (made with `uv pip compile --universal`, keeping the versions the project was tested with); `requirements.txt` keeps the ranges. The Ollama image is pinned too (0.40.21) instead of `latest`.
+- **Dependabot:** weekly pull requests for Python packages (minor and patch updates grouped), GitHub Actions and the Docker images; CI tests each one.
+- **Releases from tags:** pushing a `v*` tag publishes the GitHub release, with that version's changelog section as its notes (`scripts/release_notes.py`). It stops if the tag doesn't match `rag/__init__.py`.
 - **Scanned pages inside a PDF are reported:** pages that give no text but hold an image are named after indexing, in the CLI and the app ("page 3 has no text, only an image (probably scanned)..."); before, they were left out without a word. The rest of the file is indexed as before, and PDFs with no text at all are still skipped with a message.
 
 ## 1.9.0 (2026-12-11)

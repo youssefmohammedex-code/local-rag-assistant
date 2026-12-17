@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and the last answer, so "What does the last one do?" works. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly.
-- **Engineering:** 232 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 234 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -236,7 +236,8 @@ app.py           Streamlit chat UI
 Dockerfile       the app image (code only); docker-compose.yml adds Ollama and the models
 eval/            question sets, benchmarks and results
 docs/            EVALUATION.md: measurements and findings
-.github/         CI: tests, lint and type check on every push
+.github/         CI: tests, lint and type check on every push; releases from version tags; Dependabot
+scripts/         release notes from CHANGELOG.md (used by the release workflow)
 tests/           unit tests (pytest, no Ollama needed)
 ```
 
@@ -260,11 +261,15 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 232 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 234 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
 GitHub Actions runs them on Linux (Python 3.10 and 3.12) and Windows (3.12), plus `ruff`, `mypy` and the Docker setup end to end, on every push.
+
+CI and the Docker image install the exact versions in `requirements-lock.txt`, so a rebuild gets the packages that were tested; `requirements.txt` keeps the version ranges for installing by hand. Dependabot opens a weekly pull request with updates, which CI tests. To refresh the lock by hand: `uv pip compile requirements.txt --universal --python-version 3.10 -o requirements-lock.txt`.
+
+**Releasing:** bump `__version__` in `rag/__init__.py`, rename the changelog's "Unreleased" heading to the version and date, commit, then push a tag (`git tag -a v1.10.0 -m "1.10.0"`, `git push origin v1.10.0`). The release workflow publishes the GitHub release with that changelog section as its notes, and stops if the tag and the version differ.
 
 ## Roadmap
 
