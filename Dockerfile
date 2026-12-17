@@ -1,5 +1,5 @@
 # DocChat (Streamlit) and the `python -m rag` CLI. Ollama runs in its own container (docker-compose.yml).
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # RAG_DB_DIR: the container keeps its own index next to the host's, so a Chroma index written by
 # another Chroma version is never reused.
