@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.0 (2026-12-17)
 
 - **Reproducible installs:** the Docker image and CI install exact versions from `requirements-lock.txt` (made with `uv pip compile --universal`, keeping the versions the project was tested with); `requirements.txt` keeps the ranges. The Ollama image is pinned too (0.40.21) instead of `latest`.
 - **Dependabot:** weekly pull requests for Python packages (minor and patch updates grouped), GitHub Actions and the Docker images; CI tests each one.
