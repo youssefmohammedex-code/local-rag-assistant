@@ -3,7 +3,7 @@
 import zipfile
 
 from rag.convert import docx_to_markdown, html_to_markdown
-from rag.loaders import load_documents
+from rag.loaders import load_documents, load_file, split_markdown
 
 _NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 _STYLES = f"""<w:styles {_NS}>
@@ -128,3 +128,69 @@ def test_html_files_are_loaded_by_section(tmp_path):
                                        encoding="cp1252")
     (page,) = load_documents(tmp_path)
     assert (page.section, page.text) == ("FAQ > Can I export?", "Yes, as CSV.")
+
+
+# ---- found by the pre-release audit
+
+def test_docx_strict_open_xml_is_read(tmp_path):
+    strict = 'xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"'
+    with zipfile.ZipFile(tmp_path / "s.docx", "w") as archive:
+        archive.writestr("word/document.xml", f"<w:document {strict}><w:body>{_p('Strict text')}</w:body></w:document>")
+    assert docx_to_markdown(tmp_path / "s.docx") == "Strict text\n"
+
+
+def test_docx_text_box_moved_text_and_bad_numbers_are_read_once(tmp_path):
+    mc = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+    box = '<w:txbxContent><w:p><w:r><w:t>Box text</w:t></w:r></w:p></w:txbxContent>'
+    body = (f'<w:p><w:r><mc:AlternateContent {mc}><mc:Choice Requires="wps">{box}</mc:Choice>'
+            f'<mc:Fallback>{box}</mc:Fallback></mc:AlternateContent></w:r></w:p>'
+            '<w:p><w:moveFrom><w:r><w:t>Moved</w:t></w:r></w:moveFrom></w:p>'
+            '<w:p><w:moveTo><w:r><w:t>Moved</w:t></w:r></w:moveTo></w:p>'
+            '<w:p><w:pPr><w:numPr><w:ilvl w:val="x"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>')
+    make_docx(tmp_path / "b.docx", body)
+    assert docx_to_markdown(tmp_path / "b.docx") == "Box text\n\nMoved\n\n- Item\n"
+
+
+def test_docx_custom_heading_styles_and_table_of_contents(tmp_path):
+    styles = f"""<w:styles {_NS}>
+    <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>
+    <w:style w:type="paragraph" w:styleId="Chapter"><w:name w:val="Chapter"/><w:basedOn w:val="Heading1"/></w:style>
+    <w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/></w:style>
+    <w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/></w:style></w:styles>"""
+    toc_control = ('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj>'
+                   f'</w:sdtPr><w:sdtContent>{_p("Contents", "TOCHeading")}{_p("Storage 4")}</w:sdtContent></w:sdt>')
+    body = toc_control + _p("Storage 4", "TOC1") + _p("Storage", "Chapter") + _p("Use buckets.")
+    make_docx(tmp_path / "t.docx", body, styles=styles)
+    assert docx_to_markdown(tmp_path / "t.docx") == "# Storage\n\nUse buckets.\n"
+
+
+def test_text_that_looks_like_markdown_stays_text(tmp_path):
+    make_docx(tmp_path / "m.docx", _p("Intro", "Heading1") + _p("# of students: 40") + _p("```")
+              + _p("Results", "Heading1") + _p("All good."))
+    html = "<h1>Intro</h1><p># of students: 40</p><p>```</p><h1>Results</h1><p>All good.</p>"
+    for markdown in (docx_to_markdown(tmp_path / "m.docx"), html_to_markdown(html)):
+        sections = split_markdown(markdown)
+        assert [s for s, _ in sections] == ["Intro", "Intro > Results"]  # the ``` didn't hide "Results"
+        assert "# of students: 40" in sections[0][1]
+
+
+def test_html_without_closing_head_and_with_a_break_in_a_heading():
+    html = "<html><head><title>T</title><meta charset=utf-8><body><h2>Part one<br>Setup</h2><p>World</p>"
+    assert html_to_markdown(html) == "# T\n\n## Part one Setup\n\nWorld\n"
+
+
+def test_html_layout_table_keeps_its_headings():
+    html = ("<table><tr><td>Logo</td><td><h1>Guide</h1><p>Intro text.</p>"
+            "<table><tr><td>a</td><td>b</td></tr></table><h2>Install</h2><p>Run it.</p></td></tr></table>")
+    assert [s for s, _ in split_markdown(html_to_markdown(html))] == ["", "Guide", "Guide > Install"]
+
+
+def test_text_encodings(tmp_path):
+    (tmp_path / "u16.txt").write_text("Café notes", encoding="utf-16")  # Notepad's "Unicode"
+    (tmp_path / "u16.html").write_text("<h1>Menu</h1><p>Crème brûlée</p>", encoding="utf-16")
+    (tmp_path / "ar.html").write_bytes('<meta charset="windows-1256"><p>مرحبا</p>'.encode("cp1256"))
+    (tmp_path / "bad.html").write_bytes(b'<meta charset="no-such-codec"><p>caf\xe9</p>')
+    assert load_file(tmp_path / "u16.txt", "u16.txt")[0].text == "Café notes"
+    assert load_file(tmp_path / "u16.html", "u16.html")[0].text == "Crème brûlée"
+    assert load_file(tmp_path / "ar.html", "ar.html")[0].text == "مرحبا"
+    assert load_file(tmp_path / "bad.html", "bad.html")[0].text == "café"  # Windows-1252 fallback

@@ -27,6 +27,16 @@ def _heading(text: str) -> str:
     return _ANCHOR.sub("", text) or text
 
 
+# Body text that Markdown would read as markup: "# of students" (a heading), "```" (a code fence that
+# would hide every heading after it), "===" or "---" under a line (a setext heading).
+_MARKUP = re.compile(r"#{1,6}(\s|$)|```|~~~| {0,3}(={2,}|-{3,})\s*$")
+
+
+def _literal(text: str) -> str:
+    """Text that stays text: a zero-width space in front stops it being read as Markdown markup."""
+    return "\u200b" + text if _MARKUP.match(text) else text
+
+
 def _table(rows: list[list[str]]) -> list[str]:
     """Rows of cell texts as a Markdown table; the first row is the header."""
     rows = [r for r in rows if any(c.strip() for c in r)]
@@ -44,6 +54,14 @@ def _table(rows: list[list[str]]) -> list[str]:
 
 # ---------------------------------------------------------------- Word
 
+_STRICT = b"http://purl.oclc.org/ooxml/wordprocessingml/main"  # "Strict Open XML" files use this namespace
+_TRANSITIONAL = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+# Not visible text: an older copy of a text box (Fallback), text moved away (moveFrom), deleted text
+_HIDDEN = {_MC + "Fallback", _W + "moveFrom", _W + "del", _W + "delText", _W + "instrText"}
+_TOC_NAME = re.compile(r"toc( \d| heading)?$|table of figures$")
+
+
 def _read_xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
     try:
         info = archive.getinfo(name)
@@ -51,7 +69,7 @@ def _read_xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element | None
         return None
     if info.file_size > _MAX_XML:
         raise ValueError(f"{name} is too large to read")
-    return ElementTree.fromstring(archive.read(name))
+    return ElementTree.fromstring(archive.read(name).replace(_STRICT, _TRANSITIONAL))
 
 
 def _attr(element: ElementTree.Element | None, tag: str) -> str | None:
@@ -62,29 +80,60 @@ def _attr(element: ElementTree.Element | None, tag: str) -> str | None:
     return None if child is None else child.get(_W + "val")
 
 
+def _int(value: str | None, default: int = 0) -> int:
+    return int(value) if value is not None and value.isdigit() else default
+
+
+def _outline(ppr: ElementTree.Element | None) -> int | None:
+    """Heading level from an outline level (0-8 -> 1-9); 9 means body text."""
+    outline = _attr(ppr, "outlineLvl")
+    return int(outline) + 1 if outline is not None and outline.isdigit() and int(outline) < 9 else None
+
+
 class _Styles:
-    """Which paragraph styles are headings (and at what level) and which are lists."""
+    """Which paragraph styles are headings (and at what level), lists or table-of-contents entries.
+    A style based on a heading style (basedOn) is a heading too."""
 
     def __init__(self, root: ElementTree.Element | None):
         self.level: dict[str, int] = {}
         self.numbered: dict[str, tuple[str, int]] = {}  # style id -> (numId, ilvl) for list styles
+        self.toc: set[str] = set()
         if root is None:
             return
+        own_level: dict[str, int | None] = {}
+        own_num: dict[str, tuple[str, int] | None] = {}
+        based_on: dict[str, str] = {}
         for style in root.iter(_W + "style"):
             if style.get(_W + "type") != "paragraph":
                 continue
             sid = style.get(_W + "styleId") or ""
             name = (_attr(style, "name") or "").strip().lower()
             ppr = style.find(_W + "pPr")
+            if _TOC_NAME.match(name):
+                self.toc.add(sid)
             if name == "title":
-                self.level[sid] = 1
+                own_level[sid] = 1
             elif match := _HEADING_NAME.match(name):
-                self.level[sid] = int(match.group(1))
-            elif (outline := _attr(ppr, "outlineLvl")) is not None and outline.isdigit() and int(outline) < 9:
-                self.level[sid] = int(outline) + 1
+                own_level[sid] = int(match.group(1))
+            else:
+                own_level[sid] = _outline(ppr)
             num = ppr.find(_W + "numPr") if ppr is not None else None
-            if num is not None and (num_id := _attr(num, "numId")):
-                self.numbered[sid] = (num_id, int(_attr(num, "ilvl") or 0))
+            num_id = _attr(num, "numId")
+            own_num[sid] = (num_id, _int(_attr(num, "ilvl"))) if num_id else None
+            if parent := _attr(style, "basedOn"):
+                based_on[sid] = parent
+        for sid in own_level:
+            current, level, list_num = sid, None, None
+            for _ in range(20):  # follow basedOn (bounded: a broken file could loop)
+                level = level if level is not None else own_level.get(current)
+                list_num = list_num or own_num.get(current)
+                if current not in based_on:
+                    break
+                current = based_on[current]
+            if level is not None and sid not in self.toc:
+                self.level[sid] = level
+            if list_num:
+                self.numbered[sid] = list_num
 
 
 class _Numbering:
@@ -98,7 +147,7 @@ class _Numbering:
         for item in root.iter(_W + "abstractNum"):
             levels = {}
             for lvl in item.iter(_W + "lvl"):
-                levels[int(lvl.get(_W + "ilvl") or 0)] = _attr(lvl, "numFmt") or "bullet"
+                levels[_int(lvl.get(_W + "ilvl"))] = _attr(lvl, "numFmt") or "bullet"
             abstract[item.get(_W + "abstractNumId") or ""] = levels
         for num in root.iter(_W + "num"):
             levels = abstract.get(_attr(num, "abstractNumId") or "", {})
@@ -110,19 +159,33 @@ class _Numbering:
 
 
 def _paragraph_text(p: ElementTree.Element) -> str:
-    """Visible text of a paragraph: runs, tabs and line breaks (deleted text and field codes are
-    in other elements, w:delText and w:instrText, so they are left out)."""
-    parts = []
-    for node in p.iter():
-        if node.tag == _W + "t" and node.text:
-            parts.append(node.text)
-        elif node.tag in (_W + "tab", _W + "br", _W + "cr"):
-            parts.append(" ")
+    """Visible text of a paragraph: runs, tabs and line breaks, without deleted or moved-away text,
+    field codes, or the second copy Word keeps of a text box for older readers."""
+    parts: list[str] = []
+
+    def walk(node: ElementTree.Element) -> None:
+        for child in node:
+            if child.tag in _HIDDEN:
+                continue
+            if child.tag == _W + "t" and child.text:
+                parts.append(child.text)
+            elif child.tag in (_W + "tab", _W + "br", _W + "cr"):
+                parts.append(" ")
+            walk(child)
+
+    walk(p)
     return _clean("".join(parts))
 
 
+def _is_toc(sdt: ElementTree.Element) -> bool:
+    """A table-of-contents content control (Word's References > Table of Contents)."""
+    gallery = sdt.find(f"{_W}sdtPr/{_W}docPartObj/{_W}docPartGallery")
+    return gallery is not None and (gallery.get(_W + "val") or "").lower().startswith("table of contents")
+
+
 def docx_to_markdown(path: Path) -> str:
-    """The body of a .docx as Markdown. Headers, footers, comments and footnotes are left out."""
+    """The body of a .docx as Markdown. Headers, footers, comments, footnotes and the table of
+    contents are left out."""
     with zipfile.ZipFile(path) as archive:
         document = _read_xml(archive, "word/document.xml")
         styles = _Styles(_read_xml(archive, "word/styles.xml"))
@@ -139,10 +202,9 @@ def docx_to_markdown(path: Path) -> str:
             return
         ppr = p.find(_W + "pPr")
         style = _attr(ppr, "pStyle") or ""
-        outline = _attr(ppr, "outlineLvl")
-        level = styles.level.get(style)
-        if level is None and outline is not None and outline.isdigit() and int(outline) < 9:
-            level = int(outline) + 1
+        if style in styles.toc:
+            return
+        level = _outline(ppr) if _attr(ppr, "outlineLvl") is not None else styles.level.get(style)
         if level is not None:
             lines.extend(["", "#" * min(level, 6) + " " + _heading(text), ""])
             return
@@ -150,7 +212,7 @@ def docx_to_markdown(path: Path) -> str:
         num_id, ilvl = styles.numbered.get(style, ("", 0))
         if num is not None:
             num_id = _attr(num, "numId") or num_id
-            ilvl = int(_attr(num, "ilvl") or ilvl)
+            ilvl = _int(_attr(num, "ilvl"), ilvl)
         if num_id and num_id != "0":
             indent = "  " * ilvl
             if numbering.bulleted(num_id, ilvl):
@@ -162,7 +224,7 @@ def docx_to_markdown(path: Path) -> str:
                     del counters[deeper]  # a new parent item restarts its sub-list
                 lines.append(f"{indent}{counters[key]}. {text}")
             return
-        lines.extend([text, ""])
+        lines.extend([_literal(text), ""])
 
     def table(tbl: ElementTree.Element) -> None:
         rows = []
@@ -179,8 +241,10 @@ def docx_to_markdown(path: Path) -> str:
                 paragraph(child)
             elif child.tag == _W + "tbl":
                 table(child)
-            elif child.tag in (_W + "sdt", _W + "sdtContent", _W + "customXml"):
-                walk(child)  # content controls (e.g. a table of contents) wrap ordinary paragraphs
+            elif child.tag == _W + "sdt" and _is_toc(child):
+                continue
+            elif child.tag in (_W + "sdt", _W + "sdtContent", _W + "customXml", _W + "ins", _W + "moveTo"):
+                walk(child)  # content controls and tracked insertions wrap ordinary paragraphs
 
     if body is not None:
         walk(body)
@@ -197,6 +261,8 @@ _BLOCK = {"p", "div", "section", "article", "main", "header", "aside", "blockquo
 _SKIP_ROLES = {"navigation", "search", "banner", "contentinfo"}  # menus, search boxes, site header/footer
 _HEADING_LINK = "headerlink"  # Sphinx's "¶" link after each heading
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+_IN_HEAD = {"head", "title", "meta", "link", "style", "script", "noscript", "base", "template"}
+_CELL = {"table", "tr", "td", "th"}
 _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
@@ -212,6 +278,7 @@ class _HtmlToMarkdown(HTMLParser):
         self.pre = 0
         self.lists: list[list] = []  # [tag, counter] for each open <ul>/<ol>
         self.tables = 0  # depth of open tables; nested tables become text of the outer cell
+        self.layout = 0  # depth of open tables used for page layout (they hold headings): read as text
         self.rows: list[list[str]] = []
         self.cell: list[str] | None = None
         self.title: list[str] = []
@@ -229,6 +296,8 @@ class _HtmlToMarkdown(HTMLParser):
             return  # keep the prefix: <li><p>text</p></li> still gets its bullet
         if self.prefix.startswith("#"):
             text = _heading(text)
+        elif not self.item:
+            text = _literal(text)
         self.lines.append(self.prefix + text)
         if not self.item:
             self.lines.append("")
@@ -241,9 +310,21 @@ class _HtmlToMarkdown(HTMLParser):
             self.rows[-1].append(_clean("".join(self.cell)))
             self.cell = None
 
+    def to_layout(self) -> None:
+        """The open table holds headings, so it lays out the page: its cells become paragraphs."""
+        partial, self.cell = self.cell, None
+        for row in self.rows:
+            for cell in row:
+                if cell:
+                    self.lines.extend([_literal(cell), ""])
+        self.inline = partial or []
+        self.layout, self.tables, self.rows = self.tables, 0, []
+
     def handle_starttag(self, tag: str, attrs: list) -> None:
         if tag == "title":
             self.in_title = True
+        if self.skip and self.skip_tag == "head" and tag not in _IN_HEAD:
+            self.skip = 0  # </head> may be left out: the body starts here
         if self.skip:
             self.skip += tag == self.skip_tag
             return
@@ -257,6 +338,12 @@ class _HtmlToMarkdown(HTMLParser):
         elif tag in ("main", "article") or attr.get("role") == "main":
             self.flush()
             self.main_tag, self.main, self.main_start = tag, 1, len(self.lines)
+        if self.layout and tag in _CELL:
+            self.layout += tag == "table"
+            self.flush()
+            return
+        if self.tables and tag in _HEADINGS:
+            self.to_layout()
         if self.tables:
             if tag == "table":
                 self.tables += 1
@@ -295,6 +382,8 @@ class _HtmlToMarkdown(HTMLParser):
         elif tag == "br":
             if self.pre:
                 self.inline.append("\n")
+            elif self.prefix.startswith("#"):
+                self.inline.append(" ")  # a line break inside a heading
             else:
                 self.flush()
         elif tag in _BLOCK and not self.pre:
@@ -311,6 +400,10 @@ class _HtmlToMarkdown(HTMLParser):
             if not self.main:
                 self.flush()
                 self.main_spans.append((self.main_start, len(self.lines)))
+        if self.layout and tag in _CELL:
+            self.flush()
+            self.layout -= tag == "table"
+            return
         if self.tables:
             if tag == "table":
                 self.tables -= 1
