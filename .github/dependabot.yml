@@ -1,0 +1,28 @@
+# Weekly update pull requests; CI (tests, lint, type check, Docker end to end) runs on each one.
+version: 2
+updates:
+  # The pinned versions in requirements-lock.txt (requirements.txt keeps ranges). Minor and patch
+  # updates come as one grouped pull request a week; major updates one at a time.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # python:3.12-slim in the Dockerfile and the Ollama image in docker-compose.yml.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
