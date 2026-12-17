@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/youssefmohammedex-code/local-rag-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/youssefmohammedex-code/local-rag-assistant/actions/workflows/tests.yml)
 
-Ask questions about your own documents (PDF, Markdown, text) and get answers with citations you can check, **100% offline on a laptop CPU**. [Ollama](https://ollama.com) runs the models (qwen2.5:7b and nomic-embed-text), [Chroma](https://www.trychroma.com) stores the index, and DocChat is the Streamlit chat UI. No API keys, no cloud, no cost; `docker compose up` starts all of it.
+Ask questions about your own documents (PDF, Word, web pages, Markdown, text) and get answers with citations you can check, **100% offline on a laptop CPU**. [Ollama](https://ollama.com) runs the models (qwen2.5:7b and nomic-embed-text), [Chroma](https://www.trychroma.com) stores the index, and DocChat is the Streamlit chat UI. No API keys, no cloud, no cost; `docker compose up` starts all of it.
 
 ![DocChat answering "What changed in httpcore 1.0.0?" from a PDF with hybrid search and re-ranking, with citations, a passing citation check, the cited source passages, and the saved answer returned when the question is asked again](docs/demo.gif)
 
@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and the last answer, so "What does the last one do?" works. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly.
-- **Engineering:** 234 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 243 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -129,7 +129,7 @@ cd local-rag-assistant
 docker compose up
 ```
 
-Then open <http://localhost:8501>. This starts Ollama and DocChat in containers, indexes `data/docs/` (a sample handbook is included) and serves the app. Put your own PDF, Markdown or text files in `data/docs/` and click **Update index**, or upload them in the app.
+Then open <http://localhost:8501>. This starts Ollama and DocChat in containers, indexes `data/docs/` (a sample handbook is included) and serves the app. Put your own PDF, Word (.docx), HTML, Markdown or text files in `data/docs/` and click **Update index**, or upload them in the app.
 
 - **The first start downloads about 5 GB:** qwen2.5:7b and the embedding model. They're kept in Docker volumes, so later starts are quick and work offline.
 - **Another chat model:** `RAG_LLM_MODEL=llama3.2:3b docker compose up` (smaller and faster, but less accurate). In PowerShell, run `$env:RAG_LLM_MODEL="llama3.2:3b"` first.
@@ -217,7 +217,8 @@ Set these as environment variables, or pass the CLI flags `--chunk-size`, `--chu
 ```
 rag/
   config.py      settings (env-overridable)
-  loaders.py     PDF / Markdown / text loading
+  loaders.py     PDF / Word / HTML / Markdown / text loading
+  convert.py     Word and HTML to Markdown (headings, lists, tables), standard library only
   chunking.py    boundary-aware overlapping chunker
   store.py       Chroma + Ollama embeddings, hybrid search
   rerank.py      cross-encoder re-ranking (ONNX, CPU)
@@ -244,7 +245,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Reliability
 
 - **Re-indexing is safe and incremental:** each file is fingerprinted, and only new, edited and removed files are processed. All embeddings are computed before the index is touched. If Ollama is down mid-way, or the docs folder is empty or misconfigured, the existing index is kept. This was a real bug found by testing failure cases: a failed re-index used to wipe the index.
-- **Nothing fails silently:** files with no extractable text (empty files, corrupt PDFs, scanned PDFs that need OCR) and unsupported files (.docx, .html, …) are reported, and replacing an uploaded file is announced.
+- **Nothing fails silently:** files with no extractable text (empty files, corrupt PDFs, scanned PDFs that need OCR) and unsupported files (.pptx, .xlsx, …) are reported, and replacing an uploaded file is announced.
 - **Real-world file quirks:** an edge-case audit of 23 crafted files found and fixed:
   - Windows-1252 text that was silently losing every accented letter and smart quote
   - setext headings (`Title` + `===`) that weren't recognized
@@ -255,13 +256,14 @@ tests/           unit tests (pytest, no Ollama needed)
   The fixes were checked to leave every existing document's output unchanged.
 - **Answers can't run forever:** answers are capped at 3,000 tokens (`RAG_MAX_ANSWER_TOKENS`). Without a cap, qwen2.5:7b fell into repetition on long list questions twice in benchmarks. One answer ran for 55 minutes, past 8,600 tokens, until it was cancelled. Another took 8.8 hours and produced 345,000 characters. The longest normal answer in every benchmark run is about 6,500 characters (~1,700 tokens), well under the cap.
 - **Loops are stopped as soon as they start:** the streamed answer is watched, and a block of lines repeated 3 times in a row ends it, with a note. Replayed on 124 saved answers, it stopped exactly the 3 runaways ([details](docs/EVALUATION.md#stopping-repetition-loops)).
+- **Word and HTML files keep their structure:** they are converted to Markdown before indexing, so headings become the section path shown with each citation, and lists and tables stay lists and tables. Word heading styles are found by their built-in names rather than their style ids, which Word translates in other languages. In a web page, only the main content is kept when the page marks it (`<main>`, `<article>`, `role="main"`), and menus, search boxes, scripts and footers are dropped. Checked on three Python documentation pages, those pages saved as .docx by Word, and 17 Word files: every paragraph of every Word file was found in the output, and questions about each test page were answered from the right section with passing citation checks.
 - **Scanned pages are reported, not lost silently:** a PDF with no text layer at all is skipped with a message, as before. A PDF with some scanned pages (a scanned appendix, a signed page) is indexed from its text pages, and the pages that hold only an image are named: *"report.pdf: page 3 has no text, only an image (probably scanned)..."*. Blank pages aren't flagged. Reading the scanned text would need OCR, which is too slow on a laptop CPU.
 - **Actionable errors:** the CLI and the app show messages like *"Can't reach Ollama…"* or *"The model `x` isn't installed. Run `ollama pull x`"* instead of stack traces.
 
 ## Tests
 
 ```bash
-pytest          # 234 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 243 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 

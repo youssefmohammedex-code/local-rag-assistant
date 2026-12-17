@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Word (.docx) and HTML files:** indexed like Markdown files, after conversion to Markdown (`rag/convert.py`, standard library only, no new dependency). Headings become the section path shown with citations; bulleted and numbered lists, tables and code blocks are kept. Word: heading styles by their built-in names (so localized Word files work) or outline level, list type from the numbering definitions, deleted tracked changes and field codes left out; a corrupt .docx is skipped with a message. HTML: only the main content when the page marks it, otherwise the page without menus, search boxes, scripts, footers and hidden elements; heading link marks (¶) dropped; the page title becomes the top heading if there is no `<h1>`.
+
 ## 1.10.0 (2026-12-17)
 
 - **Reproducible installs:** the Docker image and CI install exact versions from `requirements-lock.txt` (made with `uv pip compile --universal`, keeping the versions the project was tested with); `requirements.txt` keeps the ranges. The Ollama image is pinned too (0.40.21) instead of `latest`.
