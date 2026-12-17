@@ -17,6 +17,7 @@ from rag.config import Settings
 from rag.errors import friendly_error
 from rag.filler import filler_headings
 from rag.loaders import SUPPORTED_SUFFIXES, pretty_source
+from rag.pdf import scanned_note
 from rag.pipeline import MODES, Conversation, RAGPipeline
 from rag.store import Hit
 
@@ -180,6 +181,7 @@ def reindex(pipeline: RAGPipeline, label: str, notes: list[str] | None = None, f
         flash += [("info", note) for note in notes or []]
         flash += [("warning", f"Skipped **{s}**: no extractable text (empty, unreadable, or a scanned PDF "
                               "that needs OCR).") for s in report.skipped]
+        flash += [("warning", f"**{s}**: {scanned_note(pages)}.") for s, pages in report.scanned_pages.items()]
         if report.unsupported:
             flash.append(("warning", f"Ignored {len(report.unsupported)} unsupported file(s): "
                                      f"{', '.join(report.unsupported)}. Supported: .pdf, .md, .txt."))

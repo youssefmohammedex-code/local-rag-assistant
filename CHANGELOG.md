@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Scanned pages inside a PDF are reported:** pages that give no text but hold an image are named after indexing, in the CLI and the app ("page 3 has no text, only an image (probably scanned)..."); before, they were left out without a word. The rest of the file is indexed as before, and PDFs with no text at all are still skipped with a message.
+
 ## 1.9.0 (2026-12-11)
 
 - **`RAG_REWRITE_MODEL`:** a separate, smaller model can rewrite follow-up questions. With qwen2.5:3b a follow-up takes 6–9 s less (the rewrite drops from a median of 9.1 s to 2.9 s, and switching models costs nothing), but on development the expected passage was found for 21 of 23 conversations instead of 22, so the default stays the answer model. New: `eval/followup_timing.py` times a follow-up end to end.

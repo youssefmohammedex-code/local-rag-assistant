@@ -164,6 +164,36 @@ def sections(lines: list[Line], use_title: bool = True) -> list[tuple[int, str, 
     return out
 
 
+def scanned_pages(path, pages_with_text: set[int]) -> list[int]:
+    """Pages that gave no text but draw an image: most likely scanned, so their words can't be
+    searched without OCR. Blank pages (no text, no image) aren't counted."""
+    reader = PdfReader(path)
+    return [n for n, page in enumerate(reader.pages, start=1)
+            if n not in pages_with_text and _draws_image(page.get("/Resources"))]
+
+
+def scanned_note(pages: list[int]) -> str:
+    """How the CLI and the app describe a PDF's scanned pages."""
+    shown = ", ".join(map(str, pages[:8])) + (f", … ({len(pages)} pages)" if len(pages) > 8 else "")
+    return (f"page{'s' if len(pages) > 1 else ''} {shown} {'have' if len(pages) > 1 else 'has'} no text, only an "
+            "image (probably scanned), so the rest of the file was indexed without it (its text needs OCR)")
+
+
+def _draws_image(resources, depth: int = 0) -> bool:
+    """Whether a page's (or form's) resources hold an image, looking one or two forms deep: some
+    scanners wrap each page image in a form."""
+    if resources is None or depth > 2:
+        return False
+    xobjects = resources.get_object().get("/XObject")
+    for ref in (xobjects.get_object().values() if xobjects else []):
+        obj = ref.get_object()
+        if obj.get("/Subtype") == "/Image":
+            return True
+        if obj.get("/Subtype") == "/Form" and _draws_image(obj.get("/Resources"), depth + 1):
+            return True
+    return False
+
+
 def read_pdf(path) -> list[tuple[int, str, str]]:
     """Structured pieces of a PDF: (page number, heading path, text). Heading path is "" when the
     PDF has no detectable headings (then each page is one piece, as before)."""

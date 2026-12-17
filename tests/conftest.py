@@ -29,9 +29,11 @@ def make_pdf(path: Path, lines: list[str]) -> None:
     path.write_bytes(out.encode("latin-1"))
 
 
-def make_styled_pdf(path: Path, pages: list[list[tuple[str, int, str]]], header: str | None = None) -> None:
+def make_styled_pdf(path: Path, pages: list[list[tuple[str, int, str]]], header: str | None = None,
+                    image_pages: frozenset[int] = frozenset()) -> None:
     """Multi-page PDF where each line is (font, size, text); font is "regular", "bold" or "mono".
-    `header` adds a running header and a "Page N" footer to every page, like real documents."""
+    `header` adds a running header and a "Page N" footer to every page, like real documents.
+    Pages in `image_pages` (1-based) also draw a small image, like a scanned page."""
     fonts = {"regular": ("F1", "Helvetica"), "bold": ("F2", "Helvetica-Bold"), "mono": ("F3", "Courier")}
 
     def esc(s: str) -> str:
@@ -43,6 +45,10 @@ def make_styled_pdf(path: Path, pages: list[list[tuple[str, int, str]]], header:
         objects.append(f"<< /Type /Font /Subtype /Type1 /BaseFont /{base} >>".encode())
         font_ids[name] = len(objects)
     resources = " ".join(f"/{n} {i} 0 R" for n, i in font_ids.items())
+    pixel = b"\x80"  # one grey pixel
+    objects.append(b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray "
+                   b"/BitsPerComponent 8 /Length 1 >>\nstream\n" + pixel + b"\nendstream")
+    image_id = len(objects)
     kids = []
     for number, lines in enumerate(pages, 1):
         ops, y = [], 740
@@ -51,10 +57,14 @@ def make_styled_pdf(path: Path, pages: list[list[tuple[str, int, str]]], header:
         for font, size, text in lines:
             y -= size + 6
             ops.append(f"BT /{fonts[font][0]} {size} Tf 40 {y} Td ({esc(text)}) Tj ET")
+        image = number in image_pages
+        if image:
+            ops.append("q 500 0 0 700 50 50 cm /Im1 Do Q")
         data = "\n".join(ops).encode("latin-1")
         objects.append(b"<< /Length " + str(len(data)).encode() + b" >>\nstream\n" + data + b"\nendstream")
+        xobject = f" /XObject << /Im1 {image_id} 0 R >>" if image else ""
         objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {len(objects)} 0 R "
-                       f"/Resources << /Font << {resources} >> >> >>".encode())
+                       f"/Resources << /Font << {resources} >>{xobject} >> >>".encode())
         kids.append(len(objects))
     objects[1] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>".encode()
     out, offsets = b"%PDF-1.4\n", []
