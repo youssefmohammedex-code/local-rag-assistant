@@ -113,6 +113,12 @@ def test_html_keeps_only_the_main_content_when_the_page_marks_it():
     assert html_to_markdown(html) == "# zipfile\n\n## Usage\n\nOpen an archive.\n"
 
 
+def test_heading_link_marks_are_dropped_but_not_a_hash_in_a_name(tmp_path):
+    assert html_to_markdown("<h2>Install ¶</h2><h2>C#</h2><h2>F# notes #</h2>") == "## Install\n\n## C#\n\n## F# notes\n"
+    make_docx(tmp_path / "w.docx", _p("Usage¶", "Heading1") + _p("C#", "Heading1"))  # Word keeps a saved page's ¶
+    assert docx_to_markdown(tmp_path / "w.docx") == "# Usage\n\n\n# C#\n"
+
+
 def test_html_title_is_the_heading_when_there_is_no_h1():
     assert html_to_markdown("<title>Release notes</title><p>Fixed a bug.</p>") == "# Release notes\n\nFixed a bug.\n"
 

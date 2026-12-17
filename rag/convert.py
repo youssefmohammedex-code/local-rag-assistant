@@ -20,6 +20,13 @@ def _clean(text: str) -> str:
     return _SPACES.sub(" ", text).strip()
 
 
+_ANCHOR = re.compile(r"(?:\s+#|\s*[¶§🔗])+$")  # heading link marks ("Usage ¶", "Usage #"), not "C#"
+
+
+def _heading(text: str) -> str:
+    return _ANCHOR.sub("", text) or text
+
+
 def _table(rows: list[list[str]]) -> list[str]:
     """Rows of cell texts as a Markdown table; the first row is the header."""
     rows = [r for r in rows if any(c.strip() for c in r)]
@@ -137,7 +144,7 @@ def docx_to_markdown(path: Path) -> str:
         if level is None and outline is not None and outline.isdigit() and int(outline) < 9:
             level = int(outline) + 1
         if level is not None:
-            lines.extend(["", "#" * min(level, 6) + " " + text, ""])
+            lines.extend(["", "#" * min(level, 6) + " " + _heading(text), ""])
             return
         num = ppr.find(_W + "numPr") if ppr is not None else None
         num_id, ilvl = styles.numbered.get(style, ("", 0))
@@ -189,7 +196,6 @@ _BLOCK = {"p", "div", "section", "article", "main", "header", "aside", "blockquo
           "caption"}
 _SKIP_ROLES = {"navigation", "search", "banner", "contentinfo"}  # menus, search boxes, site header/footer
 _HEADING_LINK = "headerlink"  # Sphinx's "¶" link after each heading
-_ANCHOR_MARKS = "¶#§🔗"  # other generators' heading link marks, stripped from the end of headings
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
@@ -222,7 +228,7 @@ class _HtmlToMarkdown(HTMLParser):
         if not text:
             return  # keep the prefix: <li><p>text</p></li> still gets its bullet
         if self.prefix.startswith("#"):
-            text = text.rstrip(_ANCHOR_MARKS).rstrip() or text
+            text = _heading(text)
         self.lines.append(self.prefix + text)
         if not self.item:
             self.lines.append("")
