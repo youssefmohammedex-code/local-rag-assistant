@@ -1,4 +1,5 @@
-"""Load PDF, Markdown and plain-text files into page/section-level records."""
+"""Load PDF, Word, HTML, Markdown and plain-text files into page/section-level records. Word and
+HTML files are converted to Markdown first (rag.convert), so their headings become sections."""
 
 from __future__ import annotations
 
@@ -7,9 +8,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from rag.convert import docx_to_markdown, html_to_markdown
 from rag.pdf import read_pdf
 
-SUPPORTED_SUFFIXES = {".pdf", ".md", ".txt"}
+SUPPORTED_SUFFIXES = {".pdf", ".md", ".txt", ".docx", ".html", ".htm"}
+SUPPORTED_LABEL = ".pdf, .docx, .md, .txt, .html"  # for messages
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _NOTION_ID = re.compile(r"\s+[0-9a-f]{32}$")
@@ -27,7 +30,7 @@ class Page:
     source: str  # path relative to the docs folder, e.g. "regulations/handbook.pdf"
     page: int  # 1-based page number (always 1 for text and Markdown files)
     text: str
-    section: str = ""  # heading path for Markdown, e.g. "Guide > 7. Modules > Module C"
+    section: str = ""  # heading path for Markdown, Word and HTML, e.g. "Guide > 7. Modules > Module C"
     part: int = 0  # section index within the file, keeps chunk ids unique
 
 
@@ -111,8 +114,8 @@ def split_markdown(text: str) -> list[tuple[str, str]]:
 def load_documents(docs_dir: Path, skipped: list[str] | None = None,
                    unsupported: list[str] | None = None) -> list[Page]:
     """Load every supported file. Files that yield no text (empty files, scanned PDFs without a
-    text layer, unreadable PDFs) are appended to `skipped`, and files of other types (.docx,
-    .html, ...) to `unsupported`, instead of disappearing silently."""
+    text layer, unreadable PDFs) are appended to `skipped`, and files of other types (.pptx,
+    .xlsx, ...) to `unsupported`, instead of disappearing silently."""
     pages: list[Page] = []
     for source, path in document_files(docs_dir, unsupported).items():
         file_pages = load_file(path, source)
@@ -149,8 +152,16 @@ def load_file(path: Path, source: str) -> list[Page]:
                 pages.append(Page(source, number, body, section=section, part=part))
         except Exception:  # corrupt or encrypted PDF: skip it, report it
             return []
-    elif suffix == ".md":
-        text = read_text_file(path)
+    elif suffix in (".md", ".docx", ".html", ".htm"):
+        try:
+            if suffix == ".docx":
+                text = docx_to_markdown(path)
+            elif suffix == ".md":
+                text = read_text_file(path)
+            else:
+                text = html_to_markdown(read_text_file(path))
+        except Exception:  # corrupt or password-protected .docx: skip it, report it
+            return []
         for part, (section, body) in enumerate(split_markdown(text), start=1):
             pages.append(Page(source, 1, body, section=section, part=part))
     else:

@@ -28,7 +28,7 @@ from rag.lists import (
     not_covered_note,
     per_item_instructions,
 )
-from rag.loaders import document_files, file_hash, load_file
+from rag.loaders import SUPPORTED_LABEL, document_files, file_hash, load_file
 from rag.loops import LoopDetector
 from rag.pdf import scanned_pages
 from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
@@ -162,7 +162,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def _no_documents(self) -> NoDocumentsError:
         return NoDocumentsError(
-            f"No readable documents found in {self.settings.docs_dir} (supported: .pdf, .md, .txt). "
+            f"No readable documents found in {self.settings.docs_dir} (supported: {SUPPORTED_LABEL}). "
             "The existing index was left unchanged.")
 
     def answer_key(self, question: str, k: int | None = None, mode: str | None = None,

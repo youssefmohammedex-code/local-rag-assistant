@@ -16,7 +16,7 @@ from rag import citations
 from rag.config import Settings
 from rag.errors import friendly_error
 from rag.filler import filler_headings
-from rag.loaders import SUPPORTED_SUFFIXES, pretty_source
+from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, pretty_source
 from rag.pdf import scanned_note
 from rag.pipeline import MODES, Conversation, RAGPipeline
 from rag.store import Hit
@@ -184,7 +184,7 @@ def reindex(pipeline: RAGPipeline, label: str, notes: list[str] | None = None, f
         flash += [("warning", f"**{s}**: {scanned_note(pages)}.") for s, pages in report.scanned_pages.items()]
         if report.unsupported:
             flash.append(("warning", f"Ignored {len(report.unsupported)} unsupported file(s): "
-                                     f"{', '.join(report.unsupported)}. Supported: .pdf, .md, .txt."))
+                                     f"{', '.join(report.unsupported)}. Supported: {SUPPORTED_LABEL}."))
         st.session_state.flash = flash
         st.session_state.skipped = set(report.skipped)  # known-unreadable files aren't "pending"
     st.rerun()

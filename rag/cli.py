@@ -10,7 +10,7 @@ import time
 from rag import citations
 from rag.config import Settings
 from rag.errors import friendly_error
-from rag.loaders import pretty_source
+from rag.loaders import SUPPORTED_LABEL, pretty_source
 from rag.pdf import scanned_note
 from rag.pipeline import LIST_ANSWERS, MODES, Conversation, RAGPipeline
 from rag.store import SEARCH_MODES
@@ -40,7 +40,7 @@ def cmd_ingest(args: argparse.Namespace) -> None:
     for source, pages in report.scanned_pages.items():
         print(f"  {source}: {scanned_note(pages)}")
     if report.unsupported:
-        print(f"  Ignored {len(report.unsupported)} unsupported file(s) (supported: .pdf, .md, .txt): "
+        print(f"  Ignored {len(report.unsupported)} unsupported file(s) (supported: {SUPPORTED_LABEL}): "
               + ", ".join(report.unsupported))
 
 

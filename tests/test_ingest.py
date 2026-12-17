@@ -83,18 +83,18 @@ def test_utf8_bom_is_removed(tmp_path):
 
 
 def test_unsupported_and_hidden_files(tmp_path):
-    for name in ["report.docx", "page.html", "~$lock.md", ".hidden.md", ".obsidian/workspace.md", "ok.md"]:
+    for name in ["slides.pptx", "sheet.xlsx", "~$lock.md", ".hidden.md", ".obsidian/workspace.md", "ok.md"]:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("# T\n\nText.", encoding="utf-8")
     unsupported: list[str] = []
     pages = load_documents(tmp_path, unsupported=unsupported)
     assert [p.source for p in pages] == ["ok.md"]  # lock/hidden files ignored entirely
-    assert sorted(unsupported) == ["page.html", "report.docx"]
+    assert sorted(unsupported) == ["sheet.xlsx", "slides.pptx"]
 
 
 def test_ingest_report_lists_unsupported_files(pipeline):
-    write_docs(pipeline, **{"a.txt": "Alpha text.", "b.docx": "fake"})
-    assert pipeline.ingest().unsupported == ["b.docx"]
+    write_docs(pipeline, **{"a.txt": "Alpha text.", "b.pptx": "fake"})
+    assert pipeline.ingest().unsupported == ["b.pptx"]
 
 
 def test_ingest_report_lists_skipped_files(pipeline):
