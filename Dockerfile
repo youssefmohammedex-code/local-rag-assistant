@@ -11,8 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     RAG_DB_DIR=/app/data/chroma-docker
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+# Exact versions (requirements-lock.txt), so a rebuild gets the same packages CI tested.
+COPY requirements-lock.txt .
+RUN pip install -r requirements-lock.txt
 COPY rag rag
 COPY app.py .
 COPY .streamlit .streamlit
