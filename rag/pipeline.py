@@ -30,6 +30,7 @@ from rag.lists import (
 )
 from rag.loaders import document_files, file_hash, load_file
 from rag.loops import LoopDetector
+from rag.pdf import scanned_pages
 from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
 from rag.repair import FillerRepair
 from rag.store import Hit, VectorStore
@@ -51,6 +52,8 @@ class IngestReport:
     chunks: int
     files: int
     skipped: list[str]  # files that produced no text (e.g. scanned PDFs without a text layer)
+    # PDFs indexed without some of their pages: those gave no text but hold an image (scanned pages)
+    scanned_pages: dict[str, list[int]] = dataclasses.field(default_factory=dict)
     unsupported: list[str] = dataclasses.field(default_factory=list)  # e.g. .docx, .html
     embedded: int = 0  # passages embedded by this run (the slow part)
     added: list[str] = dataclasses.field(default_factory=list)
@@ -96,7 +99,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         """
         unsupported: list[str] = []
         files = document_files(self.settings.docs_dir, unsupported)
-        chunks, skipped, hashes = self._chunk_files(files)
+        chunks, skipped, scanned, hashes = self._chunk_files(files)
         if not chunks:
             raise self._no_documents()
         embeddings = self.store.embed_chunks(chunks)
@@ -104,7 +107,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
             self.store.reset()
         self.store.add(chunks, embeddings, hashes=hashes)
         return IngestReport(chunks=len(chunks), files=len({c.source for c in chunks}), skipped=skipped,
-                            unsupported=unsupported, embedded=len(chunks), added=sorted({c.source for c in chunks}),
+                            scanned_pages=scanned, unsupported=unsupported, embedded=len(chunks), added=sorted({c.source for c in chunks}),
                             full=True)
 
     def update(self) -> IngestReport:
@@ -122,7 +125,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         current = {source: file_hash(path) for source, path in files.items()}
         todo = {s: p for s, p in files.items() if not stored.get(s) or stored[s] != current[s]}
         removed = sorted(set(stored) - set(files))
-        chunks, skipped, hashes = self._chunk_files(todo, current)
+        chunks, skipped, scanned, hashes = self._chunk_files(todo, current)
         kept = [s for s in stored if s in files and s not in todo]
         if not chunks and not kept:
             raise self._no_documents()
@@ -131,23 +134,31 @@ class RAGPipeline(ListAnswers, FillerRepair):
         self.store.add(chunks, embeddings, hashes=hashes)
         indexed = {c.source for c in chunks}
         return IngestReport(chunks=self.store.count(), files=len(indexed) + len(kept), skipped=skipped,
-                            unsupported=unsupported, embedded=len(chunks),
+                            scanned_pages=scanned, unsupported=unsupported, embedded=len(chunks),
                             added=sorted(s for s in indexed if s not in stored),
                             changed=sorted(s for s in indexed if s in stored), removed=removed,
                             unchanged=len(kept))
 
-    def _chunk_files(self, files: dict, hashes: dict[str, str] | None = None) -> tuple[list, list[str], dict]:
-        """Chunks of the given {source: path} files, the sources with no text, and their fingerprints."""
-        chunks, skipped = [], []
+    def _chunk_files(self, files: dict, hashes: dict[str, str] | None = None
+                     ) -> tuple[list, list[str], dict[str, list[int]], dict]:
+        """Chunks of the given {source: path} files, the sources with no text, the scanned pages of
+        the PDFs that do have text (see rag.pdf.scanned_pages), and the files' fingerprints."""
+        chunks, skipped, scanned = [], [], {}
         hashes = dict(hashes or {})
         for source, path in files.items():
             pages = load_file(path, source)
             if not pages:
                 skipped.append(source)
                 continue
+            if path.suffix.lower() == ".pdf":
+                try:
+                    if missing := scanned_pages(path, {p.page for p in pages}):
+                        scanned[source] = missing
+                except Exception:  # only a warning: never fail indexing over it
+                    pass
             hashes.setdefault(source, file_hash(path))
             chunks += chunk_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
-        return chunks, skipped, hashes
+        return chunks, skipped, scanned, hashes
 
     def _no_documents(self) -> NoDocumentsError:
         return NoDocumentsError(
