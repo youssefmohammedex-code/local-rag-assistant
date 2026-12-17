@@ -3,6 +3,7 @@ HTML files are converted to Markdown first (rag.convert), so their headings beco
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import re
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _NOTION_ID = re.compile(r"\s+[0-9a-f]{32}$")
 _FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n.*?\r?\n---[ \t]*(\r?\n|\Z)", re.DOTALL)
 _SETEXT = re.compile(r" {0,3}(={2,}|-{3,})\s*")
+_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_.:-]+)""", re.IGNORECASE)
 
 
 def is_ignored(path: Path, root: Path) -> bool:
@@ -40,13 +42,27 @@ def pretty_source(source: str) -> str:
     return _NOTION_ID.sub("", stem).strip() or stem
 
 
-def read_text_file(path: Path) -> str:
-    """UTF-8 (with or without BOM), falling back to Windows-1252 instead of silently dropping
-    bytes: legacy Windows files would otherwise lose every accented letter and smart quote."""
+def read_text_file(path: Path, html: bool = False) -> str:
+    """UTF-16 or UTF-32 when the file starts with their byte-order mark (Notepad's "Unicode"),
+    otherwise UTF-8 (with or without BOM), falling back to the charset an HTML page declares and
+    then to Windows-1252 instead of silently dropping bytes: legacy Windows files would otherwise
+    lose every accented letter and smart quote."""
     data = path.read_bytes()
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
+    text = None
+    if data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        text = data.decode("utf-32", errors="replace")
+    elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        text = data.decode("utf-16", errors="replace")
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            if html and (match := _CHARSET.search(data[:4096])):
+                try:
+                    text = data.decode(match.group(1).decode("ascii"), errors="replace")
+                except LookupError:  # an unknown charset name
+                    pass
+    if text is None:
         text = data.decode("cp1252", errors="replace")
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
@@ -159,7 +175,7 @@ def load_file(path: Path, source: str) -> list[Page]:
             elif suffix == ".md":
                 text = read_text_file(path)
             else:
-                text = html_to_markdown(read_text_file(path))
+                text = html_to_markdown(read_text_file(path, html=True))
         except Exception:  # corrupt or password-protected .docx: skip it, report it
             return []
         for part, (section, body) in enumerate(split_markdown(text), start=1):
