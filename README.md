@@ -42,8 +42,8 @@ Every design decision is backed by a measurement like these, usually on question
   - empty, skipped or unsupported sections of long answers are regenerated, and answers that start looping are stopped.
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and the last answer, so "What does the last one do?" works. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
-- **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly.
-- **Engineering:** 250 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question.
+- **Engineering:** 258 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -65,13 +65,14 @@ Every design decision is backed by a measurement like these, usually on question
 | Rewriting sections no citation supports, replayed on the 8 saved answers it flags | every answer kept or improved; the invented httpcore answer went from 28 of 68 cited sentences passing to **93 of 106**, with nothing invented in any rewrite (checked by hand) |
 | Updating the index after editing 1 of 9 files (777 passages) | full rebuild 248 s → **26 s**; result identical to a full rebuild |
 | Asking a question again | 116 s → **under 4 s** (saved answer) |
+| Shorter prompts, 29 held-out questions (concise / detailed answer time) | PDFs 47 → **39 s** / 93 → **83 s**; handbook 30 → **26 s** / 55 → **40 s**; the expected fact cited as often or more |
 | Loop detector, replayed on 124 saved answers | stopped the 3 runaways, **0** of 121 normal answers |
 
 Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 
 ## Known limits
 
-- **Speed:** qwen2.5:7b reads a prompt at about 35–40 tokens/s and writes about 3–4 tokens/s on a laptop CPU, so a list answer spends 2–3 minutes before its first word. Ollama's thread and batch settings didn't change that measurably, and qwen2.5:3b halved the time but fell to 7 of 12 list answers complete (see EVALUATION.md, "Where the time goes"). A long list answer takes 3–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
+- **Speed:** qwen2.5:7b reads a prompt at about 35–40 tokens/s and writes about 3–4 tokens/s on a laptop CPU, so a list answer spends 2–3 minutes before its first word. Ollama's thread and batch settings didn't change that measurably, and qwen2.5:3b halved the time but fell to 7 of 12 list answers complete (see EVALUATION.md, "Where the time goes"). Ordinary answers read about 14–23% fewer prompt tokens since passages skip repeated lines (list answers keep the full passages), and the models load in the background when the app starts. A long list answer takes 3–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
 - **Very long lists only get details for what fits:** about 30 releases fit in the context budget for retrieved passages. The rest are named in a closing note from the document's headings, without details.
 - **The list chooser sometimes can't decide, or picks the wrong list:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. Between nested lists, the question's wording now decides (7 of 8 undecided cases, all correct). On 3 held-out changelog questions the chooser itself picked one release's sub-list instead of the changelog, and the wording rule never overrides it.
 - **How-to answers with code cite less:** on held-out how-to questions, 37% of sentences carry a citation (up from 15%), against about 60% for factual questions. Citations the model writes inside code are moved out so copied code still runs.
@@ -209,6 +210,8 @@ Set these as environment variables, or pass the CLI flags `--chunk-size`, `--chu
 | `RAG_NUM_CTX` | `8192` |
 | `RAG_MAX_ANSWER_TOKENS` | `3000` (stops a model stuck repeating itself; see "Reliability") |
 | `RAG_SEED` | unset (random); set an integer, with temperature 0, for reproducible answers |
+| `RAG_COMPACT_PROMPT` | `1`: passages in ordinary answers skip lines an earlier passage already showed ([details](docs/EVALUATION.md#faster-answers-shorter-prompts-and-loading-the-models-early)); `0` sends them whole |
+| `RAG_KEEP_ALIVE` | `30m`: how long Ollama keeps the models loaded after a call (loading qwen2.5:7b takes about 10 s) |
 | `RAG_COLD_CALLS` | `0`; `1` unloads the model after every call so answers repeat exactly (slow, for benchmarks) |
 | `RAG_DOCS_DIR` | `data/docs` |
 

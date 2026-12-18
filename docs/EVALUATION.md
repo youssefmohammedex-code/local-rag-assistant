@@ -34,6 +34,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Follow-ups that refer to the answer](#follow-ups-that-refer-to-the-answer)
   - [A smaller model for the rewrite](#a-smaller-model-for-the-rewrite)
   - [FAQ items written as bold lines: not worth a chunking change yet](#faq-items-written-as-bold-lines-not-worth-a-chunking-change-yet)
+  - [Faster answers: shorter prompts and loading the models early](#faster-answers-shorter-prompts-and-loading-the-models-early)
 
 ## Retrieval evaluation harness
 
@@ -1090,3 +1091,49 @@ Results: `eval/results/followups_dev_qwen2.5-3b.jsonl` (search) and `eval/result
 - Since FAQ has no sub-sections, the list that got expanded was the whole README: 27 passages, 17 of them from unrelated sections. The answer stayed on the FAQ because the FAQ's passages ranked first.
 
 **Decision:** not built. One real case can't be split into development and held-out, and the cost (re-indexing, hours of list benchmarks) is high for a pattern found in 1 of 141 documents. Worth revisiting with a set of FAQ-heavy documents, where the waste of expanding the whole document would show more. Answer: `eval/results/faq_sqlglot_answer.txt`.
+
+### Faster answers: shorter prompts and loading the models early
+
+"Where the time goes" found that reading the prompt is 40–65% of an answer's time. This work tried to make that wait shorter without changing what the model sees. Measured with `eval/compact_check.py`: warm, temperature 0, seed 42, answer cache off, both variants of each question run back to back in alternating order.
+
+**What didn't help:**
+- **A smaller context window (`num_ctx` 4096 instead of 8192):** read and wrote at the same speed. A different `num_ctx` also makes Ollama reload the model (8–10 s), so it isn't worth a separate setting per mode.
+- **Ordering passages so Ollama reuses its cached prompt:** Ollama reuses the start of the previous prompt, and the same passages with a new question were read in 2.3 s instead of 24.3 s. But follow-ups share few passages with the previous turn (0.4 of 4 in concise mode, 1.8 of 10 in detailed), and almost never at the start, so there is little to reuse.
+
+**Where prompt tokens go to waste** (28 real prompts): each passage starts with its section path, and the passage's first line often repeats it (about 6% of the tokens). Lines already shown in an earlier passage, from overlapping chunks and from sections borrowed by short passages, are another 14%.
+
+**Shorter prompts** (`rag.prompts.compact_texts`): the repeated header line is dropped, and a run of lines already shown in an earlier passage is replaced by a note such as "(… 5 lines repeated from passage 3 …)" when it is at least 80 characters long. Shorter repeats stay, since the note would save little. Passage numbers don't change, and the citation check still compares against the full passages. List answers and repairs keep the full passages, because they ask for every item of a section. `RAG_COMPACT_PROMPT=0` turns it off.
+
+**Development** (`eval/generalization/q_precise.jsonl` and `q_ood.jsonl`, 33 questions on the generalization corpus; `eval/results/compact_dev.jsonl`):
+
+| | Concise: full | Concise: shorter | Detailed: full | Detailed: shorter |
+|---|---|---|---|---|
+| Prompt tokens (mean) | 1,123 | 1,003 (−11%) | 2,679 | 2,264 (−15%) |
+| Reading the prompt (mean) | 25.4 s | 19.2 s | 44.5 s | 36.1 s |
+| Whole answer (mean) | 35.8 s | **30.8 s (−14%)** | 83.1 s | **65.3 s (−21%)** |
+| Expected fact in a cited passage | 22 of 33 | 23 of 33 | 25 of 33 | 25 of 33 |
+| Cited sentences passing the check | 37 of 40 | 35 of 38 | 60 of 81 | 57 of 71 |
+
+**Held-out, measured once** (17 PDF questions, `q_pdf_precise.jsonl` on the generated PDFs, and the 12 student handbook questions, `eval/questions.jsonl` on `data/docs/sample`; `eval/results/compact_heldout_{pdf,sample}.jsonl`):
+
+| | Concise: full | Concise: shorter | Detailed: full | Detailed: shorter |
+|---|---|---|---|---|
+| PDFs: prompt tokens | 1,117 | 961 (−14%) | 2,431 | 1,958 (−19%) |
+| PDFs: whole answer | 46.8 s | **38.8 s (−17%)** | 93.2 s | **82.9 s (−11%)** |
+| PDFs: expected fact cited | 16 of 17 | 17 of 17 | 13 of 17 | 14 of 17 |
+| PDFs: sentences passing | 19 of 22 | 20 of 21 | 21 of 27 | 25 of 31 |
+| Handbook: prompt tokens | 1,009 | 780 (−23%) | 2,223 | 1,702 (−23%) |
+| Handbook: whole answer | 30.4 s | **25.7 s (−15%)** | 54.6 s | **40.0 s (−27%)** |
+| Handbook: expected fact cited | 11 of 12 | 12 of 12 | 11 of 12 | 12 of 12 |
+| Handbook: sentences passing | 13 of 14 | 13 of 13 | 19 of 22 | 18 of 21 |
+
+The handbook's full detailed answers include one that the citation check sent back for a repair (14 model calls against 12), so its −27% overstates the saving. The medians, 52.3 s against 39.2 s, still differ by a quarter.
+
+**Read by hand:** every question where the two variants disagreed on whether the expected fact was cited, 5 on development and 6 held-out.
+- **Better with the shorter prompt:** the full prompt answered "How do I say a datetime must be naive?" with an unrelated orjson option. The shorter one gave the right answer, `Annotated[datetime, Timezone(None)]`.
+- **Slightly worse:** "Does orjson output a str or bytes?" (detailed) is right both ways (bytes), but the shorter one adds a muddled sentence about deserialization.
+- **The other 9 are correct both ways.** The difference is only which passage got cited or how a phrase is worded. For example, the handbook's 12-credit-hour limit is cited as passage 3 in one answer and passage 1 in the other.
+
+**Loading the models early:** the first question used to wait for the answer model (about 10 s), the embedding model, the re-ranker and the meaning-check model. The app now loads them in the background as soon as it starts (`RAGPipeline.warm_up`, 27 s on this laptop), at the same `num_ctx` as the answers so Ollama doesn't load the model again. It also asks Ollama to keep the models loaded for 30 minutes instead of its default 5 (`RAG_KEEP_ALIVE`), so a pause to read an answer doesn't mean waiting for the load again.
+
+**Decision:** shorter prompts are on by default. On held-out questions they cut answer time by 11–27% with the same or better citations, and the one slightly worse answer read by hand was still correct.

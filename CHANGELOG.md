@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Faster answers:** passages in ordinary answers skip lines an earlier passage already showed (a note such as "(… 5 lines repeated from passage 3 …)" takes their place) and drop a first line that repeats their section path. On 29 held-out questions, prompts are 14–23% shorter and answers 11–27% faster, with the expected fact cited as often or more. List answers and repairs keep the full passages. `RAG_COMPACT_PROMPT=0` turns it off.
+- **No wait for the first question:** the app loads the answer, embedding, re-ranking and meaning-check models in the background when it starts, and Ollama keeps them loaded for 30 minutes instead of 5 (`RAG_KEEP_ALIVE`).
+
 ## 1.11.0 (2026-12-17)
 
 - **Word (.docx) and HTML files:** indexed like Markdown files, after conversion to Markdown (`rag/convert.py`, standard library only, no new dependency). Headings become the section path shown with citations; bulleted and numbered lists, tables and code blocks are kept. Word: heading styles by their built-in names (so localized Word files work) or outline level, list type from the numbering definitions, deleted tracked changes and field codes left out; a corrupt .docx is skipped with a message. HTML: only the main content when the page marks it, otherwise the page without menus, search boxes, scripts, footers and hidden elements; heading link marks (¶) dropped; the page title becomes the top heading if there is no `<h1>`. Before release, an audit with crafted files fixed: Strict Open XML files, text boxes read twice, moved text read twice, headings in custom styles based on a heading style, tables of contents indexed as text, body text such as "# of students" or "`" read as Markdown (a stray ` hid every heading after it), web pages that leave out `</head>` (their whole body was lost), line breaks inside headings, and headings inside layout tables.
