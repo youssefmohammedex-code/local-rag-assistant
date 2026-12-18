@@ -266,7 +266,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 250 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 266 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
