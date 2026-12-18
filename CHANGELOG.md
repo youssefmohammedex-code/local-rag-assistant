@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.0 (2026-12-18)
 
 - **Faster answers:** passages in ordinary answers skip lines an earlier passage already showed (a note such as "(… 5 lines repeated from passage 3 …)" takes their place) and drop a first line that repeats their section path. On 29 held-out questions, prompts are 14–23% shorter and answers 11–27% faster, with the expected fact cited as often or more. List answers and repairs keep the full passages. `RAG_COMPACT_PROMPT=0` turns it off.
 - **No wait for the first question:** the app loads the answer, embedding, re-ranking and meaning-check models in the background when it starts, and Ollama keeps them loaded for 30 minutes instead of 5 (`RAG_KEEP_ALIVE`).
