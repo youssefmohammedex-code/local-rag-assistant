@@ -42,7 +42,7 @@ class SummarizingLLM:
         self.prompts = []
         self.filler_again = set(filler_again)
 
-    def chat(self, model, messages, options, stream=False):
+    def chat(self, model, messages, options, stream=False, keep_alive=None):
         prompt = messages[-1]["content"]
         self.prompts.append(prompt)
         out = []
@@ -96,7 +96,7 @@ def test_bracketed_names_and_citation_fixes():
 class IdHeadingLLM:
     """Writes the section's passage id as its heading ("### [3]"), as qwen did for bracketed names."""
 
-    def chat(self, model, messages, options, stream=False):
+    def chat(self, model, messages, options, stream=False, keep_alive=None):
         prompt = messages[-1]["content"]
         ids = re.findall(r'<passage id="(\d+)"', prompt)
         text = "\n".join(f"### [{i}]\n- Real content from this passage [{i}].\n" for i in ids)
@@ -152,7 +152,7 @@ class UnbackedLLM:
     def __init__(self):
         self.prompts = []
 
-    def chat(self, model, messages, options, stream=False):
+    def chat(self, model, messages, options, stream=False, keep_alive=None):
         prompt = messages[-1]["content"]
         self.prompts.append(prompt)
         out = [f"### {name}\n- This was the newest release as of spring 2025 [1].\n"

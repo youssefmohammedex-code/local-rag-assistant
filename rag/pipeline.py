@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import ollama
@@ -179,7 +179,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
                          rerank=(s.rerank, s.rerank_pool) if rerank and self.store.reranker else None,
                          temperature=s.temperature, seed=s.seed, list_answers=s.list_answers,
                          expand_lists=s.expand_lists, list_char_budget=s.list_char_budget, num_ctx=s.num_ctx,
-                         max_answer_tokens=s.max_answer_tokens, index=self.store.fingerprint())
+                         max_answer_tokens=s.max_answer_tokens, compact_prompt=s.compact_prompt,
+                         index=self.store.fingerprint())
 
     def default_k(self, mode: str | None = None) -> int:
         return self.settings.top_k or MODES[mode or self.settings.answer_mode].k
@@ -212,8 +213,11 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
                  instructions: str | None = None, conversation: Conversation | None = None) -> dict:
+        # Only ordinary answers are compacted: list answers and repairs (given instructions) rely on the headings
+        # and the text inside every passage.
         prompt = build_prompt(question, hits, mode or self.settings.answer_mode, ids=ids, instructions=instructions,
-                              conversation=conversation)
+                              conversation=conversation,
+                              compact=self.settings.compact_prompt and instructions is None)
         return {
             "model": self.settings.llm_model,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
@@ -233,8 +237,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
     def _stream_call(self, request: dict) -> Iterator[str]:
         """Stream one model call. Stops early, with a note, if the model starts repeating itself
         (see rag.loops); closing the stream makes Ollama cancel the generation."""
-        if self.settings.cold_calls:
-            request = {**request, "keep_alive": 0}
+        request = {**request, "keep_alive": 0 if self.settings.cold_calls else self.settings.keep_alive}
         stream = self._llm.chat(**request, stream=True)
         detector = LoopDetector()
         try:
@@ -340,6 +343,31 @@ class RAGPipeline(ListAnswers, FillerRepair):
     def answer(self, question: str, k: int | None = None, mode: str | None = None) -> Answer:
         hits = self.retrieve(question, k or self.default_k(mode))
         return Answer(self.generate(question, hits, mode), hits)
+
+    def warm_up(self) -> list[str]:
+        """Load what the first answer needs, so it doesn't wait for it: the embedding model, the re-ranker,
+        the meaning-check model and the answer model (about 10 s for qwen2.5:7b on a laptop CPU; the app
+        calls this in the background when it starts). Best effort: a step that fails is skipped, and the
+        first answer loads it as before. Returns the steps that failed."""
+        s = self.settings
+        steps: list[tuple[str, Callable[[], object]]] = [("embedding model", lambda: self.store.embed(["warm up"], "query"))]
+        if self.store.reranker is not None:
+            reranker = self.store.reranker
+            steps.append(("re-ranker", lambda: reranker.score("warm up", ["warm up"])))
+        if self.entailment is not None:
+            entailment = self.entailment
+            steps.append(("meaning check", lambda: entailment.contradiction([("warm up", "warm up")])))
+        # The same num_ctx as the answer calls: a different one would make Ollama load the model again.
+        steps.append(("answer model", lambda: self._llm.generate(
+            model=s.llm_model, prompt="", keep_alive=0 if s.cold_calls else s.keep_alive,
+            options={"num_ctx": s.num_ctx})))
+        failed = []
+        for name, step in steps:
+            try:
+                step()
+            except Exception:
+                failed.append(name)
+        return failed
 
     def installed_models(self) -> list[str]:
         """Chat models available in the local Ollama install (embedding models excluded)."""

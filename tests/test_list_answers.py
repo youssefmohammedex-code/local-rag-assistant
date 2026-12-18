@@ -16,7 +16,7 @@ class FakeLLM:
         self.choices: list[str] = []
         self.chooser = chooser
 
-    def chat(self, model, messages, options, stream=False):
+    def chat(self, model, messages, options, stream=False, keep_alive=None):
         prompt = messages[-1]["content"]
         if "single letter A or B" in prompt or "exactly as written before the colon" in prompt:
             self.choices.append(prompt)
@@ -235,7 +235,7 @@ def test_cold_calls_unload_the_model_after_every_call(pipeline):
     pipeline.generate("Who owns component C?", [])
     pipeline.settings = dataclasses.replace(pipeline.settings, cold_calls=True)
     pipeline.generate("Who owns component C?", [])
-    assert seen == ["default", 0]
+    assert seen == ["30m", 0]
 
 
 def test_unknown_strategy_is_rejected(pipeline):

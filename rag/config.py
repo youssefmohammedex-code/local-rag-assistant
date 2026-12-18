@@ -60,6 +60,9 @@ class Settings:
     # How detailed answers to list questions are generated: "checklist" (the model is shown the
     # outline of the expanded sections so it cannot silently skip one), "single" or "per-item".
     list_answers: str = field(default_factory=lambda: os.getenv("RAG_LIST_ANSWERS", "checklist"))
+    # Show ordinary answers' passages without the text they repeat from each other (rag.prompts.compact_texts):
+    # about 18% less prompt for the model to read. List answers and repairs always see the full passages.
+    compact_prompt: bool = field(default_factory=lambda: os.getenv("RAG_COMPACT_PROMPT", "1") != "0")
     # Ollama's default context window is small; 10 passages + a long answer needs more room.
     num_ctx: int = field(default_factory=lambda: _env_int("RAG_NUM_CTX", 8192))
     # Cap on answer length (tokens). Without it a 7B model that falls into repetition never stops:
@@ -68,6 +71,9 @@ class Settings:
     temperature: float = 0.1
     # Fixed sampling seed for reproducible answers (benchmarks set it with temperature 0). None: random.
     seed: int | None = field(default_factory=lambda: _env_int("RAG_SEED", None))
+    # How long Ollama keeps the models loaded after a call (Ollama's default is 5m). Loading qwen2.5:7b takes
+    # about 10 s on a laptop CPU, paid again by the first question after every pause longer than this.
+    keep_alive: str = field(default_factory=lambda: os.getenv("RAG_KEEP_ALIVE", "30m"))
     # Unload the model after every call, so no call reuses another's cached prompt. A seed alone
     # didn't make answers repeat: a second run with a cached prompt changed a few words. Slow; for
     # benchmarks only.

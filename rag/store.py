@@ -93,7 +93,8 @@ class VectorStore:
 
     def embed(self, texts: list[str], kind: str = "document") -> list[list[float]]:
         prefix = self._prefix(kind)
-        response = self._ollama.embed(model=self.settings.embed_model, input=[prefix + t for t in texts])
+        response = self._ollama.embed(model=self.settings.embed_model, input=[prefix + t for t in texts],
+                                      keep_alive=self.settings.keep_alive)
         return response["embeddings"]
 
     def count(self) -> int:

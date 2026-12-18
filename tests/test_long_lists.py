@@ -55,7 +55,7 @@ def test_the_note_names_what_the_answered_list_could_not_fit(pipeline):
     assert missing  # a budget this small can't fit all 8 modules
 
     class Picks:
-        def chat(self, model, messages, options, stream=False):
+        def chat(self, model, messages, options, stream=False, keep_alive=None):
             prompt = messages[-1]["content"]
             if "single letter" in prompt:
                 lines = [line for line in prompt.splitlines() if line[:3] in ("A: ", "B: ")]

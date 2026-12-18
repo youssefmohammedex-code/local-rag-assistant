@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import html
 import re
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -83,7 +84,10 @@ EXAMPLES = [
 
 @st.cache_resource(show_spinner=False)
 def get_pipeline(model: str) -> RAGPipeline:
-    return RAGPipeline(dataclasses.replace(Settings(), llm_model=model))
+    pipeline = RAGPipeline(dataclasses.replace(Settings(), llm_model=model))
+    # Load the models while the user reads the page and types, not on their first question (~10 s on a CPU).
+    threading.Thread(target=pipeline.warm_up, daemon=True).start()
+    return pipeline
 
 
 CITATION = re.compile(r"\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]")  # [3] or [1, 3]

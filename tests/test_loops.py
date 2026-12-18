@@ -55,7 +55,7 @@ class EndlessLLM:
     def __init__(self):
         self.closed = False
 
-    def chat(self, model, messages, options, stream=False):
+    def chat(self, model, messages, options, stream=False, keep_alive=None):
         try:
             for i in itertools.count():
                 yield {"message": {"content": f"- The same sentence, over and over again [{i}].\n"}, "done": False}

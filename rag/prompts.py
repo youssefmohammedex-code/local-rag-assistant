@@ -67,17 +67,63 @@ def question_block(question: str, conversation: Conversation | None) -> str:
     return block
 
 
+REPEAT_MIN_CHARS = 80  # a shorter repeat costs about as many tokens as the note that replaces it
+
+
+def compact_texts(hits: list[Hit], ids: list[int]) -> list[str]:
+    """The passages' text as the answer model is shown it, about 18% fewer tokens to read (the model reads
+    a prompt about as slowly as it writes on a laptop CPU; see docs/EVALUATION.md, "Faster answers"):
+    - the first line is dropped when it is the section path, which the passage's section attribute gives;
+    - a run of lines already shown in an earlier passage becomes a note naming that passage. Chunks of a
+      section overlap, and a short section borrows the text that follows it, so neighbouring passages
+      often repeat each other.
+    The stored passages are unchanged: search, the citation checks and the source cards use the full text."""
+    seen: dict[str, int] = {}  # line -> id of the first passage showing it
+    out = []
+    for h, pid in zip(hits, ids, strict=True):
+        lines = h.text.split("\n")
+        if h.section and lines and lines[0].strip() == h.section.strip():
+            lines = lines[1:]
+            while lines and not lines[0].strip():
+                lines = lines[1:]
+        kept, i = [], 0
+        while i < len(lines):
+            line = lines[i].strip()
+            if line in seen:
+                end = last = i  # the run: repeated lines and the blank lines between them
+                while end < len(lines) and (not lines[end].strip() or lines[end].strip() in seen):
+                    last = end if lines[end].strip() else last
+                    end += 1
+                run = [x for x in lines[i:last + 1] if x.strip()]
+                if sum(len(x) for x in run) >= REPEAT_MIN_CHARS:
+                    word = "line" if len(run) == 1 else "lines"
+                    kept.append(f"(… {len(run)} {word} repeated from passage {seen[line]} …)")
+                    i = last + 1
+                    continue
+            kept.append(lines[i])
+            i += 1
+        for line in lines:
+            if line.strip():
+                seen.setdefault(line.strip(), pid)
+        out.append("\n".join(kept))
+    return out
+
+
 def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: list[int] | None = None,
-                 instructions: str | None = None, conversation: Conversation | None = None) -> str:
+                 instructions: str | None = None, conversation: Conversation | None = None,
+                 compact: bool = False) -> str:
+    """`compact`: show the passages through compact_texts."""
     # XML-style tags keep small models from copying passage headers into the answer.
+    ids = ids or list(range(1, len(hits) + 1))
+    texts = compact_texts(hits, ids) if compact else [h.text for h in hits]
     blocks = []
-    for i, h in zip(ids or range(1, len(hits) + 1), hits, strict=True):
+    for i, h, text in zip(ids, hits, texts, strict=True):
         attrs = f'id="{i}" source="{pretty_source(h.source)}"'
         if h.section:
             attrs += f' section="{h.section}"'
         if not h.section or h.source.lower().endswith(".pdf"):  # PDFs: page numbers matter for citations
             attrs += f' page="{h.page}"'
-        blocks.append(f"<passage {attrs}>\n{h.text}\n</passage>")
+        blocks.append(f"<passage {attrs}>\n{text}\n</passage>")
     context = "\n\n".join(blocks) if blocks else "(no context found)"
     return (f"{context}\n\n{question_block(question, conversation)}\n\n"
             f"{instructions or MODES[mode].instructions} {CITATION_RULE}")
