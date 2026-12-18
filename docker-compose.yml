@@ -4,7 +4,7 @@
 # Another chat model: RAG_LLM_MODEL=llama3.2:3b docker compose up
 services:
   ollama:
-    image: ollama/ollama:0.40.21
+    image: ollama/ollama:0.40.22
     volumes:
       - ollama:/root/.ollama
     healthcheck:
@@ -15,7 +15,7 @@ services:
 
   # Pulls the models once, then exits. `ollama pull` only downloads what is missing.
   models:
-    image: ollama/ollama:0.40.21
+    image: ollama/ollama:0.40.22
     depends_on:
       ollama:
         condition: service_healthy

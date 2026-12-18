@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Updated dependencies:** 32 Python packages (minor and patch versions, including ollama 0.6.5, streamlit 1.68 and pypdf 7.4), the Ollama image (0.40.22) and the GitHub Actions (checkout 7, setup-python 7). Packages that dropped Python 3.10 keep an older version there, so CI on 3.10 still installs. The Python 3.15 Docker image waits for onnxruntime to support it.
+- **Command line tests:** `ingest` and `ask` are tested end to end (10 tests instead of 2).
+
 ## 1.12.0 (2026-12-18)
 
 - **Faster answers:** passages in ordinary answers skip lines an earlier passage already showed (a note such as "(… 5 lines repeated from passage 3 …)" takes their place) and drop a first line that repeats their section path. On 29 held-out questions, prompts are 14–23% shorter and answers 11–27% faster, with the expected fact cited as often or more. List answers and repairs keep the full passages. `RAG_COMPACT_PROMPT=0` turns it off.
