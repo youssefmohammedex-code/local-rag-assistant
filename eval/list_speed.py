@@ -66,7 +66,10 @@ def main() -> None:
                 # Ollama keeps several earlier prompts cached, so another prompt in between isn't enough:
                 # unload the model, then load it again before the clock starts.
                 pipeline._llm.generate(model=base.llm_model, prompt="", keep_alive=0)
+                deadline = time.monotonic() + 60
                 while any(m.model == base.llm_model for m in pipeline._llm.ps().models):
+                    if time.monotonic() > deadline:
+                        raise SystemExit("The model stays loaded: another program is using it. Run this alone.")
                     time.sleep(0.5)
                 pipeline._llm.generate(model=base.llm_model, prompt="", keep_alive=base.keep_alive,
                                        options={"num_ctx": base.num_ctx})

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Questions about one release:** "List all the kinds of changes in httpcore 0.13.0" now answers from that release's own list: on 35 held-out questions, one for each release, the right list was chosen 35 times instead of 24. A version in a link's address (`compare/2.1.0...2.1.1`) no longer counts as the release's name.
 - **Faster list answers:** 27% less time on 10 held-out list questions (1,821 s → 1,330 s). The model reads only the passages of the list it picked, and text a short section borrowed from the next one is shown once. Coverage and citations held, but when neither candidate list is the right one, the answer no longer has the other search results to fall back on.
 - **Follow-ups about a long list or an older answer:** "the sixth one", "the second to last option" and "the third dependency you named earlier" now find the right item. List answers are shown to the rewrite as numbered items, counting is done in code, and the two answers before the last one are used too. On 14 held-out references, the right item was named in 13 instead of 4. Other follow-ups are rewritten exactly as before.
 - **Updated dependencies:** 32 Python packages (minor and patch versions, including ollama 0.6.5, streamlit 1.68 and pypdf 7.4), the Ollama image (0.40.22) and the GitHub Actions (checkout 7, setup-python 7). Packages that dropped Python 3.10 keep an older version there, so CI on 3.10 still installs. The Python 3.15 Docker image waits for onnxruntime to support it.
