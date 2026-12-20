@@ -317,8 +317,9 @@ for message in messages:
 if question:
     # Earlier questions, as they were searched, so a follow-up can be rewritten (rag/followup.py).
     history = [m.get("searched") or m["content"] for m in messages if m["role"] == "user"]
-    answers = [m["content"] for m in messages if m["role"] == "assistant" and m.get("hits")]
-    last_answer = answers[-1] if answers and messages and messages[-1]["role"] == "assistant" else None
+    # The answer to each of them, None when there wasn't one (no documents, an error).
+    answers = [next((a["content"] for a in messages[i + 1:i + 2] if a["role"] == "assistant" and a.get("hits")), None)
+               for i, m in enumerate(messages) if m["role"] == "user"]
     user_message = {"role": "user", "content": question}
     messages.append(user_message)
     with st.chat_message("user", avatar="🧑"):
@@ -326,7 +327,7 @@ if question:
         if not st.session_state.pop("skip_rewrite", False) and chunk_count and history:
             try:
                 with st.spinner("Reading your question in the context of the conversation…"):
-                    question = pipeline.standalone_question(question, history, last_answer)
+                    question = pipeline.standalone_question(question, history, answers[-1], answers[:-1])
             except Exception:  # Ollama problems are reported by the answer step below
                 pass
         user_message["searched"] = question

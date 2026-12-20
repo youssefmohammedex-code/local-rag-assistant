@@ -5,7 +5,15 @@ import dataclasses
 from test_answer_cache import counted  # noqa: F401  (fixture)
 
 from rag.config import Settings
-from rag.followup import clean_rewrite, keeps_question_words, rewrite_prompt, shorten_answer
+from rag.followup import (
+    answer_items,
+    clean_rewrite,
+    keeps_question_words,
+    outline,
+    referred_item,
+    rewrite_prompt,
+    shorten_answer,
+)
 from rag.store import Hit
 
 
@@ -91,9 +99,9 @@ def test_cli_searches_and_caches_with_the_rewritten_question(counted, monkeypatc
 def test_rewrite_prompt_includes_the_start_of_the_last_answer_without_citations_or_code():
     answer = "Use **load_dotenv()** [1]. Or dotenv_values() returns a dict [2, 3].\n```python\nx = 1\n```\n" + "more " * 300
     prompt = rewrite_prompt("What does the second function return?", ["How do I read a .env file?"], answer)
-    assert "Answer to the last of them (shortened):\nUse load_dotenv(). Or dotenv_values() returns a dict." in prompt
+    assert "Last answer (shortened):\nUse load_dotenv(). Or dotenv_values() returns a dict." in prompt
     assert "[1]" not in prompt and "x = 1" not in prompt and prompt.count("more") < 200
-    assert "Answer to the last" not in rewrite_prompt("q?", ["earlier?"], None)
+    assert "(shortened)" not in rewrite_prompt("q?", ["earlier?"], None)
     assert shorten_answer("a " * 400).endswith(" …") and len(shorten_answer("a " * 400)) <= 602
 
 
@@ -116,3 +124,64 @@ def test_a_follow_ups_cache_key_depends_on_its_conversation(pipeline):
     a = pipeline.answer_key(q, conversation=Conversation(("Tell me about Alpha one.",), "What does it cover?"))
     b = pipeline.answer_key(q, conversation=Conversation(("Tell me about Alpha.",), "What does it cover?"))
     assert len({pipeline.answer_key(q), a, b}) == 3
+
+
+def test_a_list_answer_is_shown_as_numbered_item_names_however_long_it_is():
+    answer = "These are the options:\n\n" + "\n".join(
+        f"- **OPT_{i}**: {'what it does ' * 20}[{i}].\n  - a detail" for i in range(1, 13)) + "\n\nUse them together."
+    lines = outline(answer).splitlines()
+    assert len(lines) == 12 and lines[5].startswith("6. OPT_6: what it does") and lines[-1].startswith("12. OPT_12")
+    assert "[6]" not in outline(answer) and len(outline(answer)) < 800
+
+
+def test_items_come_from_headings_or_else_the_outermost_list():
+    assert [n for n, _ in answer_items("### Log\ntext\n- x\n- y\n### `Tree`\n```\n# not a heading\n```")] == ["Log", "Tree"]
+    assert answer_items("1. `delim`: the delimiter [1]\n2. Stack Overflow for usage questions [2]") == [
+        ("delim", "the delimiter"), ("Stack Overflow for usage questions", "")]
+    assert answer_items("Yes, it does [1].\n\n- one note") == []  # a single bullet is not a list
+    assert outline("Yes, it **does** [1].") == "Yes, it does."
+
+
+def test_a_very_long_list_keeps_its_first_and_last_items_with_their_numbers():
+    lines = outline("\n".join(f"- version {i}" for i in range(1, 101))).splitlines()
+    assert lines[0] == "1. version 1" and lines[-1] == "100. version 100"
+    assert lines.count("…") == 1 and len(lines) == 41
+
+
+def test_rewrite_prompt_puts_each_answer_under_its_question():
+    prompt = rewrite_prompt("And the first one?", ["a?", "b?", "c?", "d?"], "D answer [1].", ["A", None, "C " * 400])
+    assert "- b?\n- c?\nAnswer (shortened):\nC C" in prompt and "- a?" not in prompt  # only the last 3 questions
+    assert "- d?\nLast answer (shortened):\nD answer.\n" in prompt
+    assert prompt.count("C ") < 130  # an earlier answer gets less room than the last one
+    assert "- c?\n- d?\nLast answer" in rewrite_prompt("And the last one?", ["c?", "d?"], "D")  # optional
+
+
+def test_only_a_question_that_points_back_gets_the_earlier_answers():
+    """Other follow-ups keep the prompt they were measured with."""
+    prompt = rewrite_prompt("Does it support numpy?", ["a?", "b?"], "- x: one\n- y: two", ["A answer"])
+    assert "- a?\n- b?\n\nAnswer to the last of them (shortened):\n- x: one - y: two\n" in prompt
+    assert "A answer" not in prompt and "point back" not in prompt
+
+
+def test_the_item_an_ordinal_means_is_worked_out_in_code():
+    answer = "\n".join(f"- **opt{i}**: text" for i in range(1, 6))
+    for said, name in (("the second one", "opt2"), ("the last one", "opt5"), ("the second to last option", "opt4"),
+                       ("the third-to-last one", "opt3"), ("the 4th", "opt4"), ("the former", "opt1")):
+        assert referred_item(f"What does {said} do?", answer)[1] == name, said
+    assert referred_item("What does the ninth one do?", answer) is None  # no such item
+    assert referred_item("What does it do?", answer) is None
+    assert referred_item("What does the last one do?", "It has a, b and c.") is None  # not a list
+    assert 'In this answer, "the second to last one" is: opt4' in rewrite_prompt(
+        "What is the second to last one for?", ["Which options are there?"], answer)
+
+
+def test_words_that_only_point_at_an_earlier_answer_may_be_replaced():
+    rewrite = "What does tzdata provide for pandas?"
+    for asked in ("What does the third dependency you named provide?", "What does the 3rd one provide?",
+                  "Of the dependencies you listed earlier, what does the third one provide?",
+                  "In your first answer, what does the last package provide?"):
+        assert keeps_question_words(asked, rewrite), asked
+    # everything else the user typed still has to stay
+    assert not keeps_question_words("What does the third one you mentioned cost?", rewrite)
+    assert not keeps_question_words("With override=True, what is the first place dotenv looks?",
+                                    "What is the first place dotenv looks?")

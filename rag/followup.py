@@ -2,12 +2,14 @@
 
 "Does it support HTTP/2?" after "What is httpcore?" retrieves nothing useful by itself, and pasting the
 previous question in front of it breaks when the user switches topic. So, when there is a conversation,
-the chat model rewrites the latest question into a standalone one, using the earlier questions only,
-and is told to return a question that is already self-contained unchanged."""
+the chat model rewrites the latest question into a standalone one, using the earlier questions and their
+answers (shortened; a list becomes its numbered item names, so "the sixth one" can be looked up), and is told
+to return a question that is already self-contained unchanged."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from rag.bm25 import tokenize
 
@@ -16,8 +18,21 @@ from rag.bm25 import tokenize
 REFERENCE_WORDS = frozenset(tokenize(
     "they them there these those one ones he she him her same above previous mentioned former latter last "
     "first second third fourth fifth sixth seventh eighth ninth tenth"))
+_NUMBER_WORDS = ("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth").split()
+_ORDINAL = rf"(?:(?:second|third|next)[ -]to[ -]last|{'|'.join(_NUMBER_WORDS)}|last|former|latter|\d+(?:st|nd|rd|th))"
+_YOU_SAID = (r"you(?:'ve| have| had| just| already)*\s+(?:listed|mentioned|named|described|gave|given|said|showed|shown|"
+             r"suggested|explained)(?:\s+(?:earlier|before|above|previously|first))?")
+# Phrases that only point at an earlier answer. The rewrite puts the item's name in their place.
+_POINTERS = re.compile(
+    rf"^[^,:?]*\b(?:back to|{_YOU_SAID}|your (?:\w+ )?answer)\b[^,:?]*[,:]"  # "Of the options you listed earlier, ..."
+    rf"|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,4}}?{_YOU_SAID}"  # "the third dependency you named"
+    rf"|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,2}}?ones?\b"  # "the second deprecated one"
+    rf"|\b{_ORDINAL}\s+[a-z]+\b"  # "the second function"
+    rf"|\b{_YOU_SAID}", re.I)
 HISTORY_TURNS = 3  # earlier questions shown to the model
 ANSWER_CHARS = 600  # how much of the last answer the rewrite sees (~150 tokens: ~4 s on a laptop CPU)
+EARLIER_ANSWER_CHARS = 250  # the same for each answer before it
+MAX_ITEMS = 40  # items of a list answer shown to the rewrite: the first ones, and always the last 3
 MAX_GROWTH = 3  # a rewrite longer than this many times the question (plus 12 words) is rejected
 
 PROMPT = """You rewrite questions from a conversation about documents so that they can be understood on their own.
@@ -29,35 +44,125 @@ Latest question: {question}
 
 Rewrite the latest question so it can be understood without the conversation:
 - Replace words like "it", "its", "they" and "there" with what they refer to.
-- Replace a reference to an item of the last answer, such as "the second one" or "the last one", with that \
-item's name.
+{item_rule}
 - If the latest question does not name the library, tool or document it is about, add the one the \
 earlier questions are about.
 - Add nothing else from the earlier questions, and keep the rest of the wording.
 If the latest question already names what it is about, return it unchanged. Reply with the question only."""
 
+ITEM_RULE = """- Replace a reference to an item of the last answer, such as "the second one" or "the last one", with that \
+item's name."""
+# For a question that points back at an answer (see _POINTERS), which is shown the earlier answers too.
+POINTING_RULE = """- Replace a reference to an item of an answer, such as "the second one" or "the last one", with that item's \
+name. It means the last answer, unless the question points at an earlier one.
+- Leave out words that only point back, such as "you mentioned earlier"."""
+
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")  # the prompt lists earlier questions as "- ..."
 _PREFIX = re.compile(r"^\s*(?:rewritten question|standalone question|question|rewrite|answer)\s*:\s*", re.I)
 
 
-def rewrite_prompt(question: str, history: list[str], last_answer: str | None = None) -> str:
-    shown = [h.strip() for h in history if h.strip()][-HISTORY_TURNS:]
-    earlier = "\n".join(f"- {h}" for h in shown)
-    answer = shorten_answer(last_answer or "")
-    if answer:
-        earlier += f"\n\nAnswer to the last of them (shortened):\n{answer}"
-    return PROMPT.format(history=earlier, question=question.strip())
+def rewrite_prompt(question: str, history: list[str], last_answer: str | None = None,
+                   earlier_answers: Sequence[str | None] = ()) -> str:
+    """`earlier_answers` are the answers to the questions before the last one, in the same order (None or "" for
+    a question without an answer). They are shown, and list answers outlined, only when the question points back
+    at an answer ("the third one", "you mentioned"): on other follow-ups the longer prompt made one rewrite worse."""
+    question = question.strip()
+    if not _POINTERS.search(question):
+        earlier = "\n".join(f"- {h}" for h in [h.strip() for h in history if h.strip()][-HISTORY_TURNS:])
+        if answer := shorten_answer(last_answer or ""):
+            earlier += f"\n\nAnswer to the last of them (shortened):\n{answer}"
+        return PROMPT.format(history=earlier, question=question, item_rule=ITEM_RULE)
+    before = list(earlier_answers)[-(len(history) - 1):] if len(history) > 1 else []
+    answers = [None] * (len(history) - 1 - len(before)) + before + [last_answer]
+    turns = [(h.strip(), a) for h, a in zip(history, answers, strict=True) if h.strip()][-HISTORY_TURNS:]
+    lines = []
+    for i, (asked, reply) in enumerate(turns):
+        lines.append(f"- {asked}")
+        is_last = i == len(turns) - 1
+        shown = outline(reply or "", ANSWER_CHARS if is_last else EARLIER_ANSWER_CHARS)
+        if shown:
+            lines.append(f"{'Last answer' if is_last else 'Answer'} (shortened):\n{shown}")
+            if meant := referred_item(question, reply or ""):
+                lines.append('In this answer, "the {} one" is: {}'.format(*meant))
+    return PROMPT.format(history="\n".join(lines), question=question, item_rule=POINTING_RULE)
+
+
+def answer_items(answer: str) -> list[tuple[str, str]]:
+    """(name, rest) of each item when the answer is a list: its headings, or else its outermost bullets or
+    numbers. Empty when it has fewer than two."""
+    text = _strip(answer)
+    headings = re.findall(r"^#{1,6}[ \t]+(.+?)[ \t#]*$", text, flags=re.M)
+    if len(headings) > 1:
+        return [(h.strip("*` "), "") for h in headings]
+    found = re.findall(r"^([ \t]*)(?:[-*•]|\d+[.)])[ \t]+(\S.*)$", text, flags=re.M)
+    outer = min((len(indent.expandtabs(4)) for indent, _ in found), default=0)
+    items = []
+    for indent, line in found:
+        if len(indent.expandtabs(4)) == outer:
+            # "**Name**: text", "`name` - text" or "Name: text"; otherwise the whole line is the name
+            named = re.match(r"(\*\*.+?\*\*|`[^`]+`|[^:]{1,60}?)\s*(?::|\s[-–—]\s)\s*(.*)", line)
+            name, rest = named.groups() if named else (line, "")
+            items.append((_plain(name).rstrip(":"), _plain(rest)))
+    return items if len(items) > 1 else []
+
+
+def referred_item(question: str, answer: str) -> tuple[str, str] | None:
+    """(ordinal, item name) when the question says "the sixth one" or "the second to last option" and the answer is
+    a list with that item. Counting is left to code: the model miscounts, above all from the end."""
+    found = re.search(rf"\b{_ORDINAL}\b", question, re.I)
+    items = answer_items(answer)
+    if not found or not items:
+        return None
+    ordinal = found[0].lower().replace("-", " ")
+    from_end = re.fullmatch(r"(\w+) to last", ordinal)
+    if ordinal in ("last", "latter"):
+        index = len(items) - 1
+    elif from_end:
+        index = len(items) - {"next": 2, "second": 2, "third": 3}[from_end[1]]
+    elif ordinal == "former":
+        index = 0
+    else:
+        index = (int(ordinal[:-2]) if ordinal[0].isdigit() else _NUMBER_WORDS.index(ordinal) + 1) - 1
+    return (ordinal, items[index][0]) if 0 <= index < len(items) else None
+
+
+def outline(answer: str, limit: int = ANSWER_CHARS) -> str:
+    """An answer for the rewrite prompt. A list becomes its numbered items, each cut to an equal share of `limit`
+    but never shorter than its name, so "the sixth one" and "the last one" can be found however long the
+    answer is. Anything else becomes the start of the answer."""
+    items = answer_items(answer)
+    if not items:
+        return shorten_answer(answer, limit)
+    share = limit // len(items)
+    lines: list[str] = []
+    for number, (name, rest) in enumerate(items, 1):
+        if MAX_ITEMS - 3 < number <= len(items) - 3:
+            if lines[-1] != "…":
+                lines.append("…")
+            continue
+        name = _cut(name, 80)
+        room = share - len(name)
+        lines.append(f"{number}. {name}" + (f": {_cut(rest, room)}" if rest and room > 20 else ""))
+    return "\n".join(lines)
 
 
 def shorten_answer(answer: str, limit: int = ANSWER_CHARS) -> str:
     """The start of an answer for the rewrite prompt: citations, code and markup removed, cut at a word."""
+    return _cut(_plain(re.sub(r"^\s*(?:#+|>)\s*", "", _strip(answer), flags=re.M)), limit)
+
+
+def _strip(answer: str) -> str:
+    """The answer without code blocks and citations."""
     text = re.sub(r"```.*?```", " ", answer, flags=re.S)
-    text = re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]", "", text)
-    text = re.sub(r"\*\*|`|^\s*(?:#+|>)\s*", "", text, flags=re.M)  # keep the _ in names like load_dotenv
-    text = re.sub(r"\s+", " ", text).strip()
-    if len(text) <= limit:
-        return text
-    return text[:limit].rsplit(" ", 1)[0] + " …"
+    return re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]", "", text)
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"\*\*|`", "", text)).strip()  # keep the _ in names like load_dotenv
+
+
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …"
 
 
 def clean_rewrite(reply: str, question: str) -> str:
@@ -75,8 +180,9 @@ def clean_rewrite(reply: str, question: str) -> str:
 
 
 def keeps_question_words(question: str, rewrite: str) -> bool:
-    """A rewrite may add words and replace pronouns, never drop or swap what the user typed: when the user
-    switches topic ("...python-dotenv...?" after a question about orjson) the model sometimes swaps the new
-    name for the old one, and searching for that would answer the wrong question."""
+    """A rewrite may add words and replace pronouns and phrases that point at an earlier answer ("the third one you
+    mentioned"), never drop or swap anything else the user typed: when the user switches topic
+    ("...python-dotenv...?" after a question about orjson) the model sometimes swaps the new name for the old
+    one, and searching for that would answer the wrong question."""
     kept = set(tokenize(rewrite))
-    return all(token in kept for token in set(tokenize(question)) - REFERENCE_WORDS)
+    return all(token in kept for token in set(tokenize(_POINTERS.sub(" ", question))) - REFERENCE_WORDS)

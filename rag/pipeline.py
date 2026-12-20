@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import warnings
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
 import ollama
@@ -200,14 +200,16 @@ class RAGPipeline(ListAnswers, FillerRepair):
             options["seed"] = self.settings.seed
         return options
 
-    def standalone_question(self, question: str, history: list[str], last_answer: str | None = None) -> str:
-        """The question rewritten so it can be searched without the conversation (see rag.followup):
-        from the earlier questions and, when given, the start of the last answer.
+    def standalone_question(self, question: str, history: list[str], last_answer: str | None = None,
+                            earlier_answers: Sequence[str | None] = ()) -> str:
+        """The question rewritten so it can be searched without the conversation (see rag.followup): from the
+        earlier questions and, when given, the last answer and the answers to the questions before it.
         Unchanged when there is no history or follow-ups are turned off."""
         if not self.settings.followups or not any(h.strip() for h in history):
             return question
         request = {"model": self.settings.rewrite_model or self.settings.llm_model,
-                   "messages": [{"role": "user", "content": rewrite_prompt(question, history, last_answer)}],
+                   "messages": [{"role": "user", "content": rewrite_prompt(question, history, last_answer,
+                                                                          earlier_answers)}],
                    "options": self._options(temperature=0, num_predict=80)}
         return clean_rewrite("".join(self._stream_call(request)), question)
 
