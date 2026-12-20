@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Follow-ups about a long list or an older answer:** "the sixth one", "the second to last option" and "the third dependency you named earlier" now find the right item. List answers are shown to the rewrite as numbered items, counting is done in code, and the two answers before the last one are used too. On 14 held-out references, the right item was named in 13 instead of 4. Other follow-ups are rewritten exactly as before.
 - **Updated dependencies:** 32 Python packages (minor and patch versions, including ollama 0.6.5, streamlit 1.68 and pypdf 7.4), the Ollama image (0.40.22) and the GitHub Actions (checkout 7, setup-python 7). Packages that dropped Python 3.10 keep an older version there, so CI on 3.10 still installs. The Python 3.15 Docker image waits for onnxruntime to support it.
 - **Command line tests:** `ingest` and `ask` are tested end to end (10 tests instead of 2).
 

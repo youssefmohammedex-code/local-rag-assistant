@@ -40,10 +40,10 @@ Every design decision is backed by a measurement like these, usually on question
   - a small inference model flags sentences their passage contradicts;
   - wrong passage numbers are corrected when only one passage fits (cited sentences passing the check: 77% → 92%);
   - empty, skipped or unsupported sections of long answers are regenerated, and answers that start looping are stopped.
-- **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and the last answer, so "What does the last one do?" works. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
+- **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question.
-- **Engineering:** 266 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 273 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -60,6 +60,7 @@ Every design decision is backed by a measurement like these, usually on question
 | Citation checker on answers not used to build it | **22 of 24** flags are real errors |
 | Meaning check on held-out documents: sentences edited to say something false with the same words / real sentences | **202 of 257** caught / **0 of 457** wrongly flagged |
 | Follow-up questions, 20 held-out conversations (expected passage in the top 5) | as typed 16 → **rewritten 19**; previous question pasted in front: 18, and it broke 1 of 4 topic switches |
+| Follow-ups about an item of a long list or an older answer, 14 held out (right item named) | 4 → **13** |
 | Correcting wrong passage numbers, 32 fresh answers | cited sentences passing the check 77% → **92%**; 22 of 22 corrections right |
 | Filler repair on 3 answers never used to build it | **102 of 102** empty sections filled, all citations checked |
 | Rewriting sections no citation supports, replayed on the 8 saved answers it flags | every answer kept or improved; the invented httpcore answer went from 28 of 68 cited sentences passing to **93 of 106**, with nothing invented in any rewrite (checked by hand) |
@@ -82,7 +83,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Broken links are restored only from the passages:** in 1 of 33 answers at the app's real setting, the model replaced every link with a passage number (`https://12`). The clean-up puts back the URL a passage gives that link text. When no passage has one (text extracted from a PDF usually loses its links), the link is shown as plain text with its citation.
 - **The citation checker mostly compares words:** the meaning check only catches a sentence its passage line contradicts, and misses most swapped version numbers (31 of 78 caught on held-out documents). A sentence its passage simply doesn't contain can still pass on shared words: one invented httpcore bullet, "This is the latest version as of November 11th, 2021", did, because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
 - **A summary section's length can vary:** charset-normalizer's top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages. It depends on which other section is repaired in the same call and, in the app (which doesn't use `--cold`), on Ollama's prompt cache. Benchmark runs use `--cold`, so their answers don't depend on question order.
-- **Follow-up rewrites can pick the wrong item:** on held-out conversations, 2 of 6 references to the previous answer were resolved to the wrong thing ("the second one" became pandas instead of python-dateutil). Only the start of the last answer is used. Showing the answer model the conversation fixed every wrong rewrite on development (19 of 19 answers right, against 16 when answering the rewrite alone), but tied on held-out (19 of 21 each). The app shows the searched question so you can rephrase. Each follow-up adds about 10 s on a laptop CPU (`RAG_FOLLOWUPS=0` turns it off).
+- **Follow-up rewrites can pick the wrong item:** items of a bulleted, numbered or headed answer are counted in code, but items listed in a sentence are left to the model, which sometimes picks the wrong one ("the second one" became NumPy instead of python-dateutil). Only the last 3 questions and their answers are considered. The app shows the searched question so you can rephrase. Each follow-up adds about 10 s on a laptop CPU (`RAG_FOLLOWUPS=0` turns it off).
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
 
@@ -266,7 +267,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 266 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 273 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 

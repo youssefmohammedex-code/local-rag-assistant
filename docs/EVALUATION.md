@@ -35,6 +35,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [A smaller model for the rewrite](#a-smaller-model-for-the-rewrite)
   - [FAQ items written as bold lines: not worth a chunking change yet](#faq-items-written-as-bold-lines-not-worth-a-chunking-change-yet)
   - [Faster answers: shorter prompts and loading the models early](#faster-answers-shorter-prompts-and-loading-the-models-early)
+  - [Follow-ups about a long list or an older answer](#follow-ups-about-a-long-list-or-an-older-answer)
 
 ## Retrieval evaluation harness
 
@@ -1049,7 +1050,7 @@ Results: `eval/results/followups_dev.jsonl`, `followups_heldout.jsonl` (search) 
 **Cost:** the answer adds about 150 tokens to the rewrite prompt: median 7.0 s → 9.7 s per follow-up on held-out. (The development run was slower overall, 12 → 16 s, with the laptop under load.) The answer prompt grows by the earlier questions, a few dozen tokens.
 
 **Limits:**
-- Only the start of the **last** answer is used. A reference to an earlier answer, or to an item past the first 600 characters of a long answer, isn't resolved.
+- Only the start of the **last** answer is used. A reference to an earlier answer, or to an item past the first 600 characters of a long answer, isn't resolved. (Changed after 1.12.0, see [Follow-ups about a long list or an older answer](#follow-ups-about-a-long-list-or-an-older-answer).)
 - The rewrite can still pick the wrong item (2 of 6 held-out references). The answer model then answers what was searched, and the "Searched for: ..." line is how the user notices.
 - 50 conversations, 40 answers per variant read by hand by one person; the held-out difference between the variants is zero, so the answer gain rests on 19 development follow-ups.
 
@@ -1137,3 +1138,41 @@ The handbook's full detailed answers include one that the citation check sent ba
 **Loading the models early:** the first question used to wait for the answer model (about 10 s), the embedding model, the re-ranker and the meaning-check model. The app now loads them in the background as soon as it starts (`RAGPipeline.warm_up`, 27 s on this laptop), at the same `num_ctx` as the answers so Ollama doesn't load the model again. It also asks Ollama to keep the models loaded for 30 minutes instead of its default 5 (`RAG_KEEP_ALIVE`), so a pause to read an answer doesn't mean waiting for the load again.
 
 **Decision:** shorter prompts are on by default. On held-out questions they cut answer time by 11–27% with the same or better citations, and the one slightly worse answer read by hand was still correct.
+
+### Follow-ups about a long list or an older answer
+
+**Why:** the rewrite saw only the first 600 characters of the last answer, as running text. "The sixth one" of a long list was often past the cut, or miscounted, and "the third dependency you named" two questions ago couldn't be resolved at all.
+
+**What changed**, only for questions that point back at an answer ("the second one", "the last option", "you mentioned"):
+- **A list answer is shown as its numbered items.** The items are the answer's headings, or else its outermost bullets or numbers, each cut so that they all fit.
+- **Code does the counting.** With numbered items in front of it, the model still read "the second to last one" as the wrong option, so the prompt now says which item the phrase means.
+- **The answers to the two questions before the last one are shown too**, up to 250 characters each or as an outline.
+- **The guard lets pointing phrases go.** It rejected correct rewrites for dropping "you listed earlier", or "dependency" in "the third dependency". Every other word the user typed must still be kept.
+
+**Other follow-ups keep the released prompt, character for character.** The first version used the new wording for every follow-up, and one earlier development conversation got worse: "Which command prints the variables in JSON format?" no longer had its subject filled in (rank 3 to 6). With the final version, 42 of the 50 earlier conversations get an identical prompt. The other 8 were rerun: 7 are in the top 5, as before.
+
+**Test set:** `eval/followups_items.jsonl`, 32 new conversations, written and split before any change. 14 are development (orjson, python-dotenv, Rich, fsspec) and 18 held out (Typer, tqdm, annotated-types, charset-normalizer, pandas, httpcore). The answers are written by hand from the documents, in the style of the model's. Each conversation names the item a correct rewrite must mention ("resolved"), because in collections this small a search often finds the passage without it.
+
+**Held-out, measured once** (`python -m eval.followup_items_check`):
+
+| | 1.12.0 | now |
+|---|---|---|
+| Resolved: item of a list answer (8) | 4 | **8** |
+| Resolved: item of an older answer (6) | 0 | **5** |
+| Topic switches left alone (4) | 4 | 4 |
+| Expected passage in the top 5 (the 14 references) | 8 | **12** |
+| Median time per rewrite | 11.3 s | 11.7 s |
+
+Searching those 14 as typed finds 9, and the hand-written questions find 12. On development, the references resolved went from 4 to 9 of 11.
+
+**Reading the rewrites:**
+- **The one miss:** "In your first answer, what can go wrong with the last constraint when numbers are very large?" stayed almost as typed. That answer listed its constraints in a sentence, so there were no items to count.
+- **Right item, passage not found:** "What exactly does shellingham detect?" is what was asked, but its passage wasn't retrieved. Searched as typed, it was at rank 1.
+- **Right but clumsy:** "What do I have to install to use Supports async backends?" copies the item's text. It was found at rank 1.
+
+**Limits:**
+- Items in a sentence ("NumPy, python-dateutil and tzdata") are left to the model, which still miscounts sometimes: "the second one" of that list became NumPy.
+- Only the last 3 questions and their answers are considered. On the command line, `--after` takes questions only, so there are no answers to point at.
+- One person wrote the conversations and the code, and 18 held-out conversations are few. These numbers measure the rewrite and the search, not the final answers.
+
+Results: `eval/results/followups_items_{dev,heldout}.jsonl`, and the same names ending in `_1.12.0` for the version before.
