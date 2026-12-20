@@ -36,6 +36,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [FAQ items written as bold lines: not worth a chunking change yet](#faq-items-written-as-bold-lines-not-worth-a-chunking-change-yet)
   - [Faster answers: shorter prompts and loading the models early](#faster-answers-shorter-prompts-and-loading-the-models-early)
   - [Follow-ups about a long list or an older answer](#follow-ups-about-a-long-list-or-an-older-answer)
+  - [Faster list answers: only the chosen list, without borrowed text](#faster-list-answers-only-the-chosen-list-without-borrowed-text)
 
 ## Retrieval evaluation harness
 
@@ -1103,7 +1104,7 @@ Results: `eval/results/followups_dev_qwen2.5-3b.jsonl` (search) and `eval/result
 
 **Where prompt tokens go to waste** (28 real prompts): each passage starts with its section path, and the passage's first line often repeats it (about 6% of the tokens). Lines already shown in an earlier passage, from overlapping chunks and from sections borrowed by short passages, are another 14%.
 
-**Shorter prompts** (`rag.prompts.compact_texts`): the repeated header line is dropped, and a run of lines already shown in an earlier passage is replaced by a note such as "(… 5 lines repeated from passage 3 …)" when it is at least 80 characters long. Shorter repeats stay, since the note would save little. Passage numbers don't change, and the citation check still compares against the full passages. List answers and repairs keep the full passages, because they ask for every item of a section. `RAG_COMPACT_PROMPT=0` turns it off.
+**Shorter prompts** (`rag.prompts.compact_texts`): the repeated header line is dropped, and a run of lines already shown in an earlier passage is replaced by a note such as "(… 5 lines repeated from passage 3 …)" when it is at least 80 characters long. Shorter repeats stay, since the note would save little. Passage numbers don't change, and the citation check still compares against the full passages. List answers and repairs keep the full passages, because they ask for every item of a section. (List answers changed after 1.12.0, see [Faster list answers: only the chosen list, without borrowed text](#faster-list-answers-only-the-chosen-list-without-borrowed-text).) `RAG_COMPACT_PROMPT=0` turns it off.
 
 **Development** (`eval/generalization/q_precise.jsonl` and `q_ood.jsonl`, 33 questions on the generalization corpus; `eval/results/compact_dev.jsonl`):
 
@@ -1176,3 +1177,35 @@ Searching those 14 as typed finds 9, and the hand-written questions find 12. On 
 - One person wrote the conversations and the code, and 18 held-out conversations are few. These numbers measure the rewrite and the search, not the final answers.
 
 Results: `eval/results/followups_items_{dev,heldout}.jsonl`, and the same names ending in `_1.12.0` for the version before.
+
+### Faster list answers: only the chosen list, without borrowed text
+
+**Why:** a list answer takes 2–6 minutes on a laptop CPU, and about half of that is the model reading the prompt. List prompts still held two kinds of text the answer doesn't need.
+
+**What changed:**
+- **Borrowed text is shown once** (`rag.prompts.list_texts`). A short section's passage runs on into the sections after it. In a list those sections have passages of their own, so the borrowed copy is cut, but only when every line of it is in a passage that is shown. The shortening used for ordinary answers could have replaced an item's *own* text with a "repeated from" note. `RAG_COMPACT_PROMPT=0` turns this off.
+- **Only the chosen list's passages are shown** (`rag.lists.CHOSEN_LIST_ONLY`). When the list chooser picks one of the two candidate lists, the ordinary search results outside that list are now left out too. When it can't decide, everything stays.
+
+**Measured** with `eval/list_speed.py`: temperature 0, seed 42, the variants of each question in rotating order. The model is unloaded and loaded again before each answer. A first run only sent an unrelated prompt in between, and one 3,105-token prompt was then "read" in 1 second from Ollama's cache, so that run was thrown away. The script now stops if a prompt is read that fast.
+
+| | Development (12 benchmark questions) | Held-out, measured once (10 new questions) |
+|---|---|---|
+| Total time, before | 2,929 s | 1,821 s |
+| Borrowed text cut | 2,522 s (−14%) | not run |
+| **Chosen list only as well** | **2,251 s (−23%)** | **1,330 s (−27%)** |
+| Reading the prompts | 1,374 → 927 s (−33%) | 1,077 → 606 s (−44%) |
+| Writing | 1,552 → 1,323 s | 742 → 723 s |
+| Questions at 100% coverage | 12 → 12 | 8 → 9 |
+| Cited sentences passing the check | 152 of 155 → 163 of 166 | 98 of 103 → 117 of 123 |
+
+The held-out questions (`eval/generalization/q_lists_speed_heldout.jsonl`) were written before any answer was generated, on the same documents as the benchmark. Time varies by question: from −60% (pydantic releases) to +9% (orjson's Serialize section), because a shorter prompt sometimes gets a longer answer.
+
+**Read by hand, all 22 pairs:**
+- **Better:** "List every 0.10 release of python-dotenv" was six broken lines such as "[12] - 2020-01-17", and is now all six releases with their changes.
+- **Worse, and the citation check doesn't see it:** "List all the kinds of changes in charset-normalizer 2.1.0". Both candidate lists were other releases (2.0.1 and 2.0.7). Before, four of the six changes named were really from 2.1.0, from an ordinary search result. That result is now left out, and most of the changes listed are from 2.0.5–2.0.7. Every citation passes, because the passages do say it, about another release.
+- **Slightly worse:** the httpcore guide's "Requirements" no longer says Python 3.8+ and describes a neighbouring section instead. charset-normalizer's unsupported Python versions are garbled. The pydantic releases and parts of the handbook have fewer details.
+- **The rest** name the same items with similar detail.
+
+**Limits:** when neither candidate list is the right one, the answer now depends on it entirely. Nothing was tuned after reading the held-out answers, so this case is left as it is. Each variant ran once per question.
+
+Results: `eval/results/list_speed_{dev,heldout}.jsonl`.

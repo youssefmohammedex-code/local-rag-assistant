@@ -1,0 +1,10 @@
+{"docs": "gen", "question": "List every JSON file used in orjson's latency benchmarks.", "expected_items": ["twitter.json", "github.json", "citm_catalog.json", "canada.json"]}
+{"docs": "gen", "question": "Summarize every category of changes in pydantic v2.13.0.", "expected_items": ["New Features", "Changes", "Fixes", "Packaging"]}
+{"docs": "gen", "question": "List all the kinds of changes in charset-normalizer 2.1.0.", "expected_items": ["Added", "Changed", "Fixed", "Removed", "Deprecated"]}
+{"docs": "gen", "question": "Walk me through each top-level section of the annotated-types README.", "expected_items": ["Install", "Examples", "Documentation", "Design & History"]}
+{"docs": "gen", "question": "Explain each part of orjson's Serialize section.", "expected_items": ["default", "option", "Fragment"]}
+{"docs": "gen", "question": "List every 0.10 release of python-dotenv.", "expected_items": ["0.10.5", "0.10.4", "0.10.3", "0.10.2", "0.10.1", "0.10.0"]}
+{"docs": "pdf", "question": "Describe each section of the pandas guide.", "expected_items": ["What is it?", "Main Features", "Where to get it", "Dependencies", "Installation from sources", "License", "Documentation", "Background", "Getting Help", "Discussion and Development", "Contributing to pandas"]}
+{"docs": "pdf", "question": "List all the required dependencies of pandas.", "expected_items": ["NumPy", "python-dateutil", "tzdata"]}
+{"docs": "pdf", "question": "List all the changes in httpcore 0.13.0 by type.", "expected_items": ["Changed", "Added", "Fixed"]}
+{"docs": "sample", "question": "Describe each section of the lab safety rules.", "expected_items": ["General Rules", "Electronics Laboratory", "Chemistry and Materials Laboratory", "Emergencies", "Equipment Borrowing"]}
