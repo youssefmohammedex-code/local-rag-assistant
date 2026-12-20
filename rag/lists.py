@@ -117,6 +117,18 @@ def items_without_passages(node: tuple, hits: list[Hit]) -> list[str]:
                        for h in hits)]
 
 
+CHOSEN_LIST_ONLY = True  # answer from the chosen list's passages alone, without the other search results
+
+
+def in_list(node: tuple, hits: list[Hit], ids: list[int]) -> list[int]:
+    """Those of `ids` (1-based) whose passage belongs to the list: its items, or the text right under its heading."""
+    source, parent, kids = node
+    chunk_ids = {chunk_id for _, chunk_id in kids}
+    paths = [f"{parent} > {name}" if parent else name for name, _ in kids]
+    return [i for i in ids if (h := hits[i - 1]).source == source and (
+        h.id in chunk_ids or h.section == parent or any(h.section == p or h.section.startswith(p + " > ") for p in paths))]
+
+
 def not_covered_note(names: list[str]) -> str:
     """A closing section naming the items the answer couldn't cover, from the document's outline, so a
     long list is complete and says where it lacks details instead of silently stopping."""

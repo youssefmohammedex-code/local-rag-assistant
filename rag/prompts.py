@@ -3,8 +3,9 @@ including a follow-up's conversation (see rag.followup)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from rag.citations import segments
 from rag.followup import HISTORY_TURNS
 from rag.loaders import pretty_source
 from rag.store import Hit
@@ -109,13 +110,52 @@ def compact_texts(hits: list[Hit], ids: list[int]) -> list[str]:
     return out
 
 
+def _covered(text: str, owner: str) -> bool:
+    """Is every line of `text`, after its heading line, in `owner`? A last line cut short (" …") may be the start of one."""
+    have = {line.strip() for line in owner.split("\n")}
+    lines = [line.strip() for line in text.split("\n")[1:] if line.strip()]
+    if lines and lines[-1].endswith("…"):
+        start = lines.pop().rstrip("… ")
+        if not any(line.startswith(start) for line in have):
+            return False
+    return all(line in have for line in lines)
+
+
+def list_texts(hits: list[Hit], ids: list[int], paths: set[str]) -> list[str]:
+    """The passages' text for a list answer. compact_texts could replace an item's own text with a note, when the
+    short section before it borrowed that text. Here the borrowed copy is the one removed, and only when the
+    passage of the section it belongs to is shown too, so nothing is lost. What chunks of one section repeat
+    from each other is still noted as in compact_texts. `paths`: every section path of the documents."""
+    trimmed = []
+    for h in hits:
+        if not h.section:
+            trimmed.append(h)
+            continue
+        (_, own), *borrowed = segments(h.text, h.section, paths)
+        kept = [own] + [text for heading, text in borrowed if not any(
+            o is not h and o.source == h.source and o.section.split(" > ")[-1] == heading and _covered(text, o.text)
+            for o in hits)]
+        trimmed.append(replace(h, text="\n".join(kept).rstrip()))
+    sections: dict[tuple[str, str], list[int]] = {}
+    for n, h in enumerate(trimmed):
+        sections.setdefault((h.source, h.section), []).append(n)
+    out = [""] * len(hits)
+    for members in sections.values():
+        for n, text in zip(members, compact_texts([trimmed[n] for n in members], [ids[n] for n in members]), strict=True):
+            out[n] = text
+    return out
+
+
 def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: list[int] | None = None,
                  instructions: str | None = None, conversation: Conversation | None = None,
-                 compact: bool = False) -> str:
-    """`compact`: show the passages through compact_texts."""
+                 compact: bool = False, list_paths: set[str] | None = None) -> str:
+    """`compact`: show the passages through compact_texts, or through list_texts when `list_paths` is given."""
     # XML-style tags keep small models from copying passage headers into the answer.
     ids = ids or list(range(1, len(hits) + 1))
-    texts = compact_texts(hits, ids) if compact else [h.text for h in hits]
+    if not compact:
+        texts = [h.text for h in hits]
+    else:
+        texts = compact_texts(hits, ids) if list_paths is None else list_texts(hits, ids, list_paths)
     blocks = []
     for i, h, text in zip(ids, hits, texts, strict=True):
         attrs = f'id="{i}" source="{pretty_source(h.source)}"'

@@ -60,8 +60,8 @@ class Settings:
     # How detailed answers to list questions are generated: "checklist" (the model is shown the
     # outline of the expanded sections so it cannot silently skip one), "single" or "per-item".
     list_answers: str = field(default_factory=lambda: os.getenv("RAG_LIST_ANSWERS", "checklist"))
-    # Show ordinary answers' passages without the text they repeat from each other (rag.prompts.compact_texts):
-    # about 18% less prompt for the model to read. List answers and repairs always see the full passages.
+    # Show passages without the text they repeat from each other (rag.prompts.compact_texts, and list_texts for
+    # list answers): about 18% less prompt for the model to read. Repairs see passages cut to their own section.
     compact_prompt: bool = field(default_factory=lambda: os.getenv("RAG_COMPACT_PROMPT", "1") != "0")
     # Ollama's default context window is small; 10 passages + a long answer needs more room.
     num_ctx: int = field(default_factory=lambda: _env_int("RAG_NUM_CTX", 8192))

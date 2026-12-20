@@ -66,12 +66,12 @@ def make_pipeline(tmp_path, **settings):
     return pipeline
 
 
-def test_ordinary_answers_get_the_compact_prompt_and_list_answers_do_not(tmp_path):
+def test_ordinary_answers_get_the_compact_prompt_and_repairs_do_not(tmp_path):
     pipeline = make_pipeline(tmp_path)
     hits = [hit(f"{SECTION}\n\n{BODY}"), hit(f"{SECTION}\n\n{BODY}")]
     plain = pipeline._request("q", hits, "concise")["messages"][1]["content"]
-    listed = pipeline._request("q", hits, "detailed", instructions="Cover each item.")["messages"][1]["content"]
-    assert "repeated from passage 1" in plain and "repeated from" not in listed
+    repair = pipeline._request("q", hits, "detailed", instructions="Cover each item.")["messages"][1]["content"]
+    assert "repeated from passage 1" in plain and "repeated from" not in repair
     off = make_pipeline(tmp_path, compact_prompt=False)._request("q", hits, "concise")["messages"][1]["content"]
     assert "repeated from" not in off
 

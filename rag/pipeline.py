@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import ollama
 
+from rag import lists
 from rag.cache import AnswerCache, cache_key, normalize_question
 from rag.chunking import chunk_pages
 from rag.citations import CitationCheck, check_citations, correct_citations, tidy_citations
@@ -214,12 +215,13 @@ class RAGPipeline(ListAnswers, FillerRepair):
         return clean_rewrite("".join(self._stream_call(request)), question)
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
-                 instructions: str | None = None, conversation: Conversation | None = None) -> dict:
-        # Only ordinary answers are compacted: list answers and repairs (given instructions) rely on the headings
-        # and the text inside every passage.
+                 instructions: str | None = None, conversation: Conversation | None = None,
+                 list_paths: set[str] | None = None) -> dict:
+        # Repairs (instructions, no list_paths) get passages already cut to their own section.
         prompt = build_prompt(question, hits, mode or self.settings.answer_mode, ids=ids, instructions=instructions,
                               conversation=conversation,
-                              compact=self.settings.compact_prompt and instructions is None)
+                              compact=self.settings.compact_prompt and (instructions is None or list_paths is not None),
+                              list_paths=list_paths)
         return {
             "model": self.settings.llm_model,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
@@ -281,6 +283,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
                 chosen = self._list_plans[question][choice]
                 expanded_for_it = {chunk_id for _, chunk_id in chosen[2]}
                 ids = [i for i, h in enumerate(hits, start=1) if h.via != "section" or h.id in expanded_for_it]
+                if lists.CHOSEN_LIST_ONLY:
+                    ids = lists.in_list(chosen, hits, ids) or ids
                 kept = set(ids)
                 items = [dataclasses.replace(item, passages=[i for i in item.passages if i in kept])
                          for item in self.list_items(question, hits, lists=[chosen])]
@@ -289,7 +293,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
             # section's passages sit together under the heading order the model is asked to follow.
             ids = sorted(ids, key=lambda i: _document_order(hits[i - 1], hits))
             request = self._request(question, [hits[i - 1] for i in ids], mode, ids=ids,
-                                    instructions=checklist_instructions(items), conversation=conversation)
+                                    instructions=checklist_instructions(items), conversation=conversation,
+                                    list_paths=self.section_paths(hits))
             yield from self._stream_call(request)
             plan = self._list_plans.get(question, [])
             # Only a known list is completed. When the chooser is undecided between two nested lists, the

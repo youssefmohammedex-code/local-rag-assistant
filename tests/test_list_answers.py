@@ -116,6 +116,26 @@ def test_checklist_answers_from_the_list_both_orders_agree_on(pipeline):
         assert f"### {name}" in prompt
 
 
+def test_search_results_outside_the_chosen_list_are_left_out(pipeline, monkeypatch):
+    from rag import lists
+    from rag.store import Hit
+    question, hits = _setup(pipeline, "checklist")
+    hits = [*hits, Hit(text="Nothing about modules.", source="other.md", page=1, score=0.5, section="Other",
+                       id="other.md::p1::s0::c0")]
+
+    def prompt(chooser):
+        pipeline._llm = FakeLLM(chooser=chooser)
+        pipeline.generate(question, hits)
+        return pipeline._llm.prompts[0]
+
+    assert "Nothing about modules." not in prompt(lambda p: _letter_of(p, "Modules:"))
+    monkeypatch.setattr(lists, "CHOSEN_LIST_ONLY", False)
+    assert "Nothing about modules." in prompt(lambda p: _letter_of(p, "Modules:"))
+    monkeypatch.setattr(lists, "CHOSEN_LIST_ONLY", True)
+    monkeypatch.setattr(lists, "NESTED_BY_WORDING", False)
+    assert "Nothing about modules." in prompt(lambda p: "?")  # undecided: everything stays
+
+
 def test_checklist_shows_passages_in_document_order_with_their_real_ids(pipeline, undecided):
     question, hits = _setup(pipeline, "checklist")
     pipeline.generate(question, hits)
