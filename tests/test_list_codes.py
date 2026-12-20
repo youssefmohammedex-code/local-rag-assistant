@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 from test_lists import overlap_scorer
 
-from rag.lists import candidate_lists, filter_by_codes, names_code
+from rag.lists import candidate_lists, filter_by_codes, named_item_lists, names_code
 from rag.store import Hit
 
 
@@ -57,3 +57,42 @@ def test_old_releases_in_a_long_changelog_are_retrieved(pipeline):
     pipeline.ingest()
     sections = {h.section for h in pipeline.retrieve("List every 3.1 release.", k=2)}
     assert {f"Changelog > v3.1.{p}" for p in range(6)} <= sections
+
+
+def test_a_links_address_does_not_name_a_release():
+    assert names_code("[2.1.1](https://example.com/compare/2.1.0...2.1.1) (2022-08-19)", "2.1.0") is False
+    assert names_code("[2.1.0](https://example.com/compare/2.0.12...2.1.0) (2022-06-19)", "2.1.0") is True
+
+
+RELEASES = [("[2.1.1](u/2.1.0...2.1.1)", "a"), ("[2.1.0](u/2.0.12...2.1.0)", "b"), ("[2.0.7](u/2.0.6...2.0.7)", "c")]
+
+
+def _outline(kinds):
+    return [(f"c::s{i}::c{j}", f"Changelog > {name} > {kind}")
+            for i, (name, _) in enumerate(RELEASES) for j, kind in enumerate(kinds[name[:6]])]
+
+
+def test_the_list_of_the_one_release_a_question_names_is_found():
+    outline = _outline({"[2.1.1": ["Fixed", "Added"], "[2.1.0": ["Added", "Changed", "Removed"],
+                        "[2.0.7": ["Fixed", "Added"]})
+    nodes = {("c.md", "Changelog"): RELEASES}
+    [(source, path, kids)] = named_item_lists(nodes, {"c.md": outline}, {"2.1.0"})
+    assert (source, path) == ("c.md", "Changelog > [2.1.0](u/2.0.12...2.1.0)")
+    assert [name for name, _ in kids] == ["Added", "Changed", "Removed"]
+    assert named_item_lists(nodes, {"c.md": outline}, {"2.1"}) == []  # names two releases: filter_by_codes' case
+    assert named_item_lists(nodes, {"c.md": outline}, {"9.9.9"}) == []
+    one_kind = _outline({"[2.1.1": ["Fixed", "Added"], "[2.1.0": ["Added"], "[2.0.7": ["Fixed", "Added"]})
+    assert named_item_lists(nodes, {"c.md": one_kind}, {"2.1.0"}) == []  # nothing to list under it
+
+
+def test_the_named_release_is_offered_first_however_it_scores(pipeline):
+    text = "# Changelog\n\n" + "\n\n".join(
+        f"## {version}\n\n" + "\n\n".join(f"### {kind}\n\n- {kind} item of the parser in {version}." for kind in kinds)
+        for version, kinds in (("3.1.0", ["Added", "Fixed"]), ("3.0.0", ["Added", "Changed", "Fixed"]),
+                               ("2.9.0", ["Added", "Fixed"])))
+    (pipeline.settings.docs_dir / "changelog.md").write_text(text, encoding="utf-8")
+    pipeline.ingest()
+    pipeline.list_scorer = lambda question, texts: [0.0 if "3.0.0" in t else 1.0 for t in texts]  # ranks it last
+    question = "List all the kinds of changes in 3.0.0."
+    pipeline.retrieve(question, k=4)
+    assert pipeline._list_plans[question][0][1] == "Changelog > 3.0.0"

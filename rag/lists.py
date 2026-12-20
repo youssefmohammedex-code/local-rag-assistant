@@ -31,7 +31,9 @@ def is_list_question(question: str) -> bool:
 
 def names_code(name: str, code: str) -> bool:
     """True if a heading contains an exact code from the question as a whole code or a prefix of one:
-    "2.14" matches "v2.14.4 (2026-10-08)" but not "v12.14" or "2.140"; "v2.14.0" does not match "v2.14.0b1"."""
+    "2.14" matches "v2.14.4 (2026-10-08)" but not "v12.14" or "2.140"; "v2.14.0" does not match "v2.14.0b1".
+    A link's address doesn't count: "[2.1.1](.../compare/2.1.0...2.1.1)" is release 2.1.1, not 2.1.0."""
+    name = re.sub(r"\]\([^)]*\)", "]", name)
     return re.search(rf"(?<![0-9.]){re.escape(code)}(?![0-9a-z])", name.lower()) is not None
 
 
@@ -59,6 +61,23 @@ def candidate_lists(hits: list[Hit], outlines: dict[str, list[tuple[str, str]]],
                     kids = filter_by_codes(kids, codes)
                 nodes[key] = kids if len(kids) >= 2 else []
     return {key: kids for key, kids in nodes.items() if kids}
+
+
+def named_item_lists(nodes: dict[tuple[str, str], list], outlines: dict[str, list[tuple[str, str]]],
+                     codes: set[str]) -> list[tuple[str, str, list]]:
+    """The lists of the single item a code in the question names ("the changes in charset-normalizer 2.1.0": the
+    release "[2.1.0] (2022-06-19)" and its "Added; Changed; Fixed; ..."). Similarity can't tell one release's list
+    from another's, and ranked releases 2.0.1 and 2.0.7 above it. Only an item named alone, with 2+ sub-sections:
+    a code naming several items already narrows the list to them (filter_by_codes)."""
+    found: dict[tuple[str, str], list] = {}
+    for (source, parent), kids in nodes.items():
+        named = [name for name, _ in kids if any(names_code(name, code) for code in codes)]
+        if len(named) == 1:
+            path = f"{parent} > {named[0]}" if parent else named[0]
+            sub = children_in_outline(outlines[source], path)
+            if len(sub) >= 2:
+                found.setdefault((source, path), sub)
+    return [(*key, kids) for key, kids in found.items()]
 
 
 # Which ranked sections to expand. Benchmarked on 29 list questions over 4 document sets:
@@ -117,6 +136,7 @@ def items_without_passages(node: tuple, hits: list[Hit]) -> list[str]:
                        for h in hits)]
 
 
+NAMED_ITEM_FIRST = True  # a list question naming one item by a code ranks that item's list first (named_item_lists)
 CHOSEN_LIST_ONLY = True  # answer from the chosen list's passages alone, without the other search results
 
 
@@ -274,13 +294,19 @@ class ListAnswers:
         model as search). No hand-tuned weights: an earlier weighted-heuristic version overfit one
         document set and failed on new documents."""
         outlines = {source: self.store.outline(source) for source in {h.source for h in candidates}}
-        nodes = candidate_lists(candidates, outlines, identifiers(question))
+        codes = identifiers(question)
+        nodes = candidate_lists(candidates, outlines, codes)
         if not nodes:
             return []
         keys = list(nodes)
         scores = self.list_scorer(question, [describe_list(s, p, nodes[(s, p)]) for s, p in keys])
         order = sorted(range(len(keys)), key=lambda i: -scores[i])
-        return [(*keys[i], nodes[keys[i]]) for i in order]
+        ranked = [(*keys[i], nodes[keys[i]]) for i in order]
+        if not NAMED_ITEM_FIRST or not codes:
+            return ranked
+        named = named_item_lists(nodes, outlines, codes)
+        first = {(s, p) for s, p, _ in named}
+        return named + [node for node in ranked if (node[0], node[1]) not in first]
 
     def pick_lists(self, question: str, candidates: list[Hit]) -> list[tuple[str, str, list]]:
         ranked = self.rank_lists(question, candidates)
