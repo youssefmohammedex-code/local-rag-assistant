@@ -2,7 +2,8 @@
 release (eval/generalization/q_release_lists.jsonl), the passages the answer would be given once that release's list
 is chosen, and how many of their lines come from no section of the release. A passage is cut to a fixed size, so a
 short section's passage runs on into the sections after it, another release's included (rag.lists.outside_list).
-Compares the passages shown with and without leaving out that run-on text.
+Compares the passages shown with and without leaving out that run-on text. Also counts how many of the release's
+own list lines ("- ...", "* ...") the passages show in full, and the characters the model reads.
 
     python -m eval.run_on_text <docs-dir> <db-dir> --set gen --split dev --out FILE
 """
@@ -68,9 +69,14 @@ def main() -> None:
                            if inside(section := meta.get("section", ""), plan[choice][1])
                            for line in segments(text, section, paths)[0][1].split("\n")}
                 before = foreign_lines(list_texts(shown, ids, paths), allowed)
-                after = foreign_lines(list_texts(shown, ids, paths, outside), allowed)
+                texts = list_texts(shown, ids, paths, outside)
+                after = foreign_lines(texts, allowed)
+                # How much of the release the model reads: its own list lines ("- ...", "* ...") shown in full.
+                changes = {line for line in allowed if line.startswith(("- ", "* "))}
+                seen = {line.strip() for text in texts for line in text.split("\n")}
                 row = {"question": r["question"], "offered": True, "list": plan[choice][1], "passages": len(ids),
-                       "foreign_before": len(before), "foreign_after": len(after), "after": after}
+                       "foreign_before": len(before), "foreign_after": len(after), "after": after,
+                       "changes": len(changes), "changes_shown": len(changes & seen), "chars": sum(map(len, texts))}
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             out.flush()
             print(f"{row.get('foreign_before', '-')!s:>3} -> {row.get('foreign_after', '-')!s:>3} | {r['question']}", flush=True)

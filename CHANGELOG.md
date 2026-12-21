@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A release's kinds of changes, a level down:** "the kinds of changes in the latest pydantic release" named 2 of its 11 changes, because the kinds (Packaging, Fixes, …) sit under "What's Changed". A named release's list now goes a level deeper there, and a chosen list's passages use the space the other list left: on 35 held-out releases, 72% of their change lines reach the model, from 57%.
 - **List answers keep to the chosen list:** a passage that runs on past its section into another release no longer brings that release's changes into the answer: on 35 held-out questions, 224 such lines reached the model before, 8 now (bare headings).
 - **"The latest release" and "the first release":** a list question naming a release by its place gets that release's list, found by version number (4 of 4 held-out questions, from 0).
 - **Questions about one release:** "List all the kinds of changes in httpcore 0.13.0" now answers from that release's own list: on 35 held-out questions, one for each release, the right list was chosen 35 times instead of 24. A version in a link's address (`compare/2.1.0...2.1.1`) no longer counts as the release's name.

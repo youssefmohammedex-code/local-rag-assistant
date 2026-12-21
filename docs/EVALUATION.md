@@ -40,6 +40,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Questions about one release: its own list first](#questions-about-one-release-its-own-list-first)
   - [List answers keep to the chosen list's text](#list-answers-keep-to-the-chosen-lists-text)
   - [Releases named by their place: "the latest release"](#releases-named-by-their-place-the-latest-release)
+  - [A named release's kinds of changes, a level down](#a-named-releases-kinds-of-changes-a-level-down)
 
 ## Retrieval evaluation harness
 
@@ -1284,8 +1285,42 @@ Results: `eval/results/run_on_text_{dev,heldout}.jsonl`.
 
 **No other question changes:** of the 451 earlier evaluation questions, 1 has such wording ("What is the first version of Typer that vendored Click?"), and it isn't a list question.
 
-**End to end:** List
+**End to end:** "List all the kinds of changes in the latest pydantic release" got v2.14.4, the right release. Its answer was thin, though: the kinds of changes (Packaging, Changes, Performance, Fixes) are sub-sections of its "What's Changed", one level below the list items, so the answer gave 2 of the 11 changes under "What's Changed", and 1 of its 2 citations checks out. Kinds nested a level down are a separate limit, not changed here. (Fixed: see [A named release's kinds of changes, a level down](#a-named-releases-kinds-of-changes-a-level-down).)
 
 **Limits:** a small test set (12 questions, 4 releases), because the test documents have only 4 such releases. Only the two ends are handled: "the previous release" or "the second release" still depend on similarity.
 
 Results: `eval/results/release_places_{dev,heldout}.jsonl`, and the same names ending in `_before` for the code before.
+
+### A named release's kinds of changes, a level down
+
+**Why:** "List all the kinds of changes in the latest pydantic release" found the right release, v2.14.4, but its answer gave 2 of the release's 11 changes. Two causes:
+- **The kinds are a level below the release's items.** v2.14.4's items are "What's Changed" and "New Contributors". The kinds of changes (Packaging, Changes, Performance, Fixes) are sub-sections of "What's Changed". As one item, "What's Changed" got only its first passage: Packaging.
+- **The release's passages were cut to about 350 characters.** Both candidate lists are expanded before the model chooses, and the other one (the whole document, 57 items) shared the list budget. After the choice, the other list is dropped, but the release's passages stayed cut.
+
+**What changed:**
+- `rag.lists.deepen` (`DEEPEN_NAMED_ITEMS`): the list of a release a question names (by its version or its place) goes one level deeper where an item has 2+ sub-sections of its own: "What's Changed" becomes Packaging, Changes, Performance and Fixes. Each is shown under its own heading.
+- `RAGPipeline.widen_passages` (`CHOSEN_LIST_WIDENED`): once a list is chosen, its passages are cut again from their full text, to share the whole list budget. The citation checks and the source cards see the text the model read.
+
+**Measured with no model** (`python -m eval.run_on_text`): for each of the 80 questions about one release, how many of the release's own change lines ("- …", "* …") the passages show in full, and the characters the model reads.
+
+| | Development (45) | **Held-out (35)** |
+|---|---|---|
+| Change lines shown, before | 307 of 419 (73%) | 294 of 512 (57%) |
+| Change lines shown, after | 372 of 419 (89%) | **369 of 512 (72%)** |
+| Questions with more shown / fewer | 13 / 0 | **10 / 0** |
+| Characters the model reads | 46,614 → 54,839 (+18%) | 48,949 → 59,230 (+21%) |
+
+**The chooser still picks the release:** the deeper list changes how the release is described to it, for the 23 of the 92 release questions where a list goes deeper (all pydantic). It picked the release in 12 of 12 development and 11 of 11 held-out ones, as before.
+
+**Other list questions:** the wider passages apply to any chosen list. On the 30 earlier list questions, with each of their two candidate lists as the pick, the model reads 1% more (281,399 → 284,864 characters): a short list's passages grow, and a long list's stay at the minimum.
+
+**End to end:**
+- "The latest pydantic release" now names all 5 kinds and 10 of the 11 changes, against 2 before. The 11th is in a second Fixes passage, which isn't added. 10 of 13 citations check out. The 3 that don't are the New Contributors lines, where the model wrote a passage number as each link's address (`[#14223](15)`), as described under "Broken links".
+- "pydantic v2.14.3" names all 4 of its kinds, with 12 of its 19 changes, and all 13 citations check out. Its passages showed 2 of its change lines before.
+
+**Limits:**
+- Each kind still gets its first passage only, so a long one (Fixes, with 40+ changes in a big release) is shown in part: 72% of held-out change lines are shown.
+- The answer asks for 1-3 bullets per heading, so not every shown change is listed.
+- An item's own text above its sub-sections is left out when it's replaced by them.
+
+Results: `eval/results/release_coverage_{dev,heldout}.jsonl` (`_before` for the code before) and `release_lists_deepened_{dev,heldout}.jsonl`.

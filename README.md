@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** all tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 297 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -64,6 +64,7 @@ Every design decision is backed by a measurement like these, usually on question
 | Faster list answers, 10 held-out questions | 1,821 s → **1,330 s** (−27%); 8 → 9 complete, but one answer got worse (wrong release) |
 | Questions about one release, 35 held out (its own list chosen) | 24 → **35** |
 | Lines from other releases in a release's list answer, 35 held out | 224 → **8** |
+| A release's change lines the model sees, 35 held out | 57% → **72%** |
 | Correcting wrong passage numbers, 32 fresh answers | cited sentences passing the check 77% → **92%**; 22 of 22 corrections right |
 | Filler repair on 3 answers never used to build it | **102 of 102** empty sections filled, all citations checked |
 | Rewriting sections no citation supports, replayed on the 8 saved answers it flags | every answer kept or improved; the invented httpcore answer went from 28 of 68 cited sentences passing to **93 of 106**, with nothing invented in any rewrite (checked by hand) |
@@ -88,7 +89,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **The citation checker mostly compares words:** the meaning check only catches a sentence its passage line contradicts, and misses most swapped version numbers (31 of 78 caught on held-out documents). A sentence its passage simply doesn't contain can still pass on shared words: one invented httpcore bullet, "This is the latest version as of November 11th, 2021", did, because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
 - **A summary section's length can vary:** charset-normalizer's top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages. It depends on which other section is repaired in the same call and, in the app (which doesn't use `--cold`), on Ollama's prompt cache. Benchmark runs use `--cold`, so their answers don't depend on question order.
 - **Follow-up rewrites can pick the wrong item:** items of a bulleted, numbered or headed answer are counted in code, but items listed in a sentence are left to the model, which sometimes picks the wrong one ("the second one" became NumPy instead of python-dateutil). Only the last 3 questions and their answers are considered. The app shows the searched question so you can rephrase. Each follow-up adds about 10 s on a laptop CPU (`RAG_FOLLOWUPS=0` turns it off).
-- **Kinds nested a level below a list's items get thin answers:** pydantic's releases list "What's Changed" and "New Contributors", and the kinds of changes (Packaging, Fixes, …) sit one level below. "The kinds of changes in the latest pydantic release" found the right release but answered with 2 of its 11 changes.
+- **Long releases are shown in part:** a release's kinds of changes get a passage each, so a long one (Fixes, with 40+ changes) is cut short: 72% of the change lines of 35 held-out releases reach the model, and the answer lists 1-3 per kind.
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
 
@@ -272,7 +273,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # all tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 297 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
