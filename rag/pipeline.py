@@ -319,6 +319,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
                 ids = lists.in_list(chosen, hits, ids) or ids
             if lists.RUN_ON_OUTSIDE_DROPPED:
                 outside = lists.outside_list(chosen, self.store.outline(chosen[0]))
+            if lists.CHOSEN_LIST_WIDENED:
+                self.widen_passages(question, hits, ids)
             kept = set(ids)
             items = [dataclasses.replace(item, passages=[i for i in item.passages if i in kept])
                      for item in self.list_items(question, hits, lists=[chosen])]
@@ -326,6 +328,21 @@ class RAGPipeline(ListAnswers, FillerRepair):
         # Show passages in document order (the outline's order), keeping their real ids, so each
         # section's passages sit together under the heading order the model is asked to follow.
         return sorted(ids, key=lambda i: _document_order(hits[i - 1], hits)), items, outside
+
+    def widen_passages(self, question: str, hits: list[Hit], ids: list[int]) -> None:
+        """Retrieval cuts the passages added for both candidate lists to share the list budget, and a short list next
+        to a long one gets ~350 characters per item. Once one list is chosen and the other dropped, the chosen list's
+        passages (those of `ids` added for a list) are cut again from their full text to share the whole budget.
+        Changed in `hits` itself, so the citation checks and source cards see the text the model read."""
+        added = [i for i in ids if hits[i - 1].via == "section"]
+        if not added or not any(hits[i - 1].text.endswith(" …") for i in added):
+            return
+        budget = self.settings.list_char_budget - sum(len(hits[i - 1].text) for i in ids if i not in added)
+        per_item = max(lists.MIN_ITEM_CHARS, budget // len(added))
+        full = {h.id: h for h in self.store.hits_for([hits[i - 1].id for i in added], question, via="section")}
+        for i in added:
+            if (whole := full.get(hits[i - 1].id)) and len(cut := whole.truncated(per_item).text) > len(hits[i - 1].text):
+                hits[i - 1] = dataclasses.replace(hits[i - 1], text=cut)
 
     def section_paths(self, hits: list[Hit]) -> set[str]:
         """Every section path in the documents the hits come from."""

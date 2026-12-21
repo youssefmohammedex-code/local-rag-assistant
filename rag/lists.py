@@ -63,6 +63,24 @@ def candidate_lists(hits: list[Hit], outlines: dict[str, list[tuple[str, str]]],
     return {key: kids for key, kids in nodes.items() if kids}
 
 
+# The kinds of changes in a release can sit a level below its items: pydantic's "v2.14.4" lists "What's Changed"
+# (Packaging, Changes, Performance, Fixes) and "New Contributors". With "What's Changed" as one item, the answer was
+# given its first passage only (Packaging) and named 2 of the release's 11 changes.
+DEEPEN_NAMED_ITEMS = True
+
+
+def deepen(outline: list[tuple[str, str]], path: str, kids: list) -> list:
+    """A named item's list one level deeper where it helps: each sub-section with 2+ sub-sections of its own is
+    replaced by them ("What's Changed" -> "What's Changed > Packaging", "What's Changed > Fixes", ...)."""
+    if not DEEPEN_NAMED_ITEMS:
+        return kids
+    deeper: list[tuple[str, str]] = []
+    for name, chunk_id in kids:
+        grand = children_in_outline(outline, f"{path} > {name}")
+        deeper += [(f"{name} > {g}", cid) for g, cid in grand] if len(grand) >= 2 else [(name, chunk_id)]
+    return deeper
+
+
 def named_item_lists(nodes: dict[tuple[str, str], list], outlines: dict[str, list[tuple[str, str]]],
                      codes: set[str]) -> list[tuple[str, str, list]]:
     """The lists of the single item a code in the question names ("the changes in charset-normalizer 2.1.0": the
@@ -76,7 +94,7 @@ def named_item_lists(nodes: dict[tuple[str, str], list], outlines: dict[str, lis
             path = f"{parent} > {named[0]}" if parent else named[0]
             sub = children_in_outline(outlines[source], path)
             if len(sub) >= 2:
-                found.setdefault((source, path), sub)
+                found.setdefault((source, path), deepen(outlines[source], path, sub))
     return [(*key, kids) for key, kids in found.items()]
 
 
@@ -124,7 +142,7 @@ def ordinal_item_lists(nodes: dict[tuple[str, str], list], outlines: dict[str, l
             path = f"{parent} > {name}" if parent else name
             sub = children_in_outline(outlines[source], path)
             if len(sub) >= 2:
-                found.setdefault((source, path), sub)
+                found.setdefault((source, path), deepen(outlines[source], path, sub))
     return [(*key, kids) for key, kids in found.items()]
 
 
@@ -187,6 +205,7 @@ def items_without_passages(node: tuple, hits: list[Hit]) -> list[str]:
 NAMED_ITEM_FIRST = True  # a list question naming one item by a code ranks that item's list first (named_item_lists)
 ORDINAL_ITEM_FIRST = True  # ... and one naming a release by its place, "the latest release" (ordinal_item_lists)
 CHOSEN_LIST_ONLY = True  # answer from the chosen list's passages alone, without the other search results
+CHOSEN_LIST_WIDENED = True  # ... cut again to use the space the other list's passages left (RAGPipeline.widen_passages)
 
 
 def in_list(node: tuple, hits: list[Hit], ids: list[int]) -> list[int]:
@@ -478,8 +497,8 @@ class ListAnswers:
                     continue
                 passages = [i for i, h in enumerate(hits, start=1)
                             if h.source == source and (h.section == path or h.section.startswith(path + " > "))]
-                if passages:
-                    items[path] = ListItem(name, path, passages)
+                if passages:  # a nested item ("What's Changed > Fixes", see deepen) is shown by its own heading
+                    items[path] = ListItem(name.split(" > ")[-1], path, passages)
         return list(items.values())
 
     def choose_list(self, question: str) -> int | None:

@@ -7,6 +7,7 @@ from test_lists import overlap_scorer
 
 from rag.lists import (
     candidate_lists,
+    deepen,
     filter_by_codes,
     named_item_lists,
     names_code,
@@ -144,3 +145,49 @@ def test_the_list_of_the_latest_release_is_found_and_wins_an_undecided_choice():
     whole, latest = ("c.md", "Changelog", RELEASES), ("c.md", path, [("Fixed", "x"), ("Added", "y")])
     assert nested_pick("List all kinds of changes in the latest release.", [whole, latest]) == 1
     assert nested_pick("List all kinds of changes in every release.", [whole, latest]) == 0
+
+def test_a_named_releases_list_goes_a_level_deeper_where_its_items_are_lists():
+    outline = [("a", "Log > 3.0 > What's Changed > Packaging"), ("b", "Log > 3.0 > What's Changed > Fixes"),
+               ("c", "Log > 3.0 > What's Changed > Fixes"), ("d", "Log > 3.0 > New Contributors"),
+               ("e", "Log > 3.0 > Notes > Only one")]
+    kids = [("What's Changed", "a"), ("New Contributors", "d"), ("Notes", "e")]
+    assert deepen(outline, "Log > 3.0", kids) == [
+        ("What's Changed > Packaging", "a"), ("What's Changed > Fixes", "b"), ("New Contributors", "d"), ("Notes", "e")]
+
+
+def test_the_kinds_under_a_named_releases_items_become_the_list(pipeline):
+    text = "# Changelog\n\n" + "\n\n".join(
+        f"## {version}\n\n### What's Changed\n\n" + "\n\n".join(f"#### {kind}\n\n- A {kind.lower()} change in {version}."
+                                                                for kind in ("Packaging", "Fixes", "Performance"))
+        + f"\n\n### New Contributors\n\n- Someone joined in {version}."
+        for version in ("3.1.0", "3.0.0", "2.9.0"))
+    (pipeline.settings.docs_dir / "changelog.md").write_text(text, encoding="utf-8")
+    pipeline.ingest()
+    question = "List all the kinds of changes in 3.0.0."
+    hits = pipeline.retrieve(question, k=4)
+    source, path, kids = pipeline._list_plans[question][0]
+    assert path == "Changelog > 3.0.0"
+    assert [name for name, _ in kids] == ["What's Changed > Packaging", "What's Changed > Fixes",
+                                          "What's Changed > Performance", "New Contributors"]
+    names = [item.name for item in pipeline.list_items(question, hits, lists=[(source, path, kids)])]
+    assert names == ["Packaging", "Fixes", "Performance", "New Contributors"]  # shown by their own headings
+
+
+def test_the_chosen_lists_cut_passages_get_the_space_the_other_list_left(pipeline):
+    body = " ".join(f"word{i}" for i in range(300))
+    text = "# Guide\n\n" + "\n\n".join(f"## Part {n}\n\n{body} part {n}." for n in range(1, 4))
+    (pipeline.settings.docs_dir / "guide.md").write_text(text, encoding="utf-8")
+    pipeline.ingest()
+    question = "List every part of the guide."
+    hits = pipeline.retrieve(question, k=1)
+    added = [i for i, h in enumerate(hits, start=1) if h.via == "section"]
+    assert added
+    for i in added:
+        hits[i - 1] = hits[i - 1].truncated(400)  # as if a long second list had shared the budget
+    pipeline.widen_passages(question, hits, list(range(1, len(hits) + 1)))
+    assert all(len(hits[i - 1].text) > 400 for i in added)
+    short = hits[added[0] - 1]
+    pipeline.settings = dataclasses.replace(pipeline.settings, list_char_budget=0)  # no room: nothing changes
+    hits[added[0] - 1] = short.truncated(400)
+    pipeline.widen_passages(question, hits, list(range(1, len(hits) + 1)))
+    assert len(hits[added[0] - 1].text) <= 400
