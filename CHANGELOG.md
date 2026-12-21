@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.13.0 (2026-12-21)
 
 - **Citation check and word forms:** a correct sentence is no longer flagged for using another form of its passage's words ("fail" for "failure", "dismissed" for "dismissal", "used" for "use"). Plurals and -ed/-ing are now handled the same way every time. On 1,256 cited sentences 1 false flag was removed and 4 short or borderline sentences that the old check caught only through those inconsistencies now pass.
 - **A release's kinds of changes, a level down:** "the kinds of changes in the latest pydantic release" named 2 of its 11 changes, because the kinds (Packaging, Fixes, …) sit under "What's Changed". A named release's list now goes a level deeper there, and a chosen list's passages use the space the other list left: on 35 held-out releases, 72% of their change lines reach the model, from 57%.
