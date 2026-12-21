@@ -1,6 +1,8 @@
 """Citation checking by word overlap, with the cases found in real benchmark answers."""
 
-from rag.citations import check_citations, claims, issues, summary
+import pytest
+
+from rag.citations import check_citations, claims, issues, summary, word_forms
 
 PASSAGES = [
     "Guide > Requirements\n\nPython 3.8+ is required. The package depends on h11 and certifi.",
@@ -147,12 +149,39 @@ def test_single_letter_and_digit_codes_must_match():
 
 def test_digits_inside_a_longer_number_are_not_extra_codes():
     from rag.citations import content_words
-    assert content_words("a GPA below 2.0 and 3,000 credits in 2 years.") == {"gpa", "2.0", "3,000", "credit",
-                                                                            "year", "2"}
+    assert content_words("a GPA below 2.0 and 3,000 credits in 2 years.") == {"gpa", "2.0", "3,000", "credits",
+                                                                            "years", "2"}
 
 
 def test_short_claims_are_not_judged():
     assert check_citations("Yes [1].", PASSAGES) == []
+
+
+@pytest.mark.parametrize("a, b", [
+    ("fail", "failure"), ("dismissed", "dismissal"), ("change", "changes"), ("changes", "changing"),
+    ("changed", "change"), ("fixes", "fixed"), ("added", "add"), ("values", "value"), ("connection", "connect"),
+    ("required", "requirement"), ("configure", "configuration"), ("dependencies", "dependency"),
+    ("stopped", "stop"), ("used", "use"), ("removal", "removed"), ("validate", "validation"), ("available", "avail"),
+])
+def test_other_forms_of_a_word_match(a, b):
+    assert not word_forms(a).isdisjoint(word_forms(b))
+
+
+@pytest.mark.parametrize("a, b", [
+    ("optional", "option"), ("additional", "addition"), ("comment", "command"), ("changelog", "change"),
+    ("3.6", "3.8"), ("v2", "v20"), ("h11", "h1"),
+])
+def test_different_words_and_codes_do_not_match(a, b):
+    assert word_forms(a).isdisjoint(word_forms(b))
+
+
+def test_a_paraphrase_in_other_word_forms_is_supported():
+    # The audit's false flag: the handbook says "Failure to do so results in academic dismissal".
+    passages = ["Handbook > Probation\n\nA student on probation must raise their cumulative GPA to 2.0 within two "
+                "consecutive regular semesters. Failure to do so results in academic dismissal."]
+    assert _status("Failing students get dismissed [1].", passages) == [("supported", None)]  # 1 of 4 words before
+    assert _status("Students who fail are expelled and banned from the campus housing [1].",
+                   passages) == [("unsupported", None)]
 
 
 RELEASES = [

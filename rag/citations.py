@@ -30,6 +30,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 
 from rag.bm25 import identifiers
 
@@ -63,11 +64,66 @@ class CitationCheck:
     evidence: str | None = None  # for a contradicted claim: the passage line that says otherwise
 
 
-def _stem(word: str) -> str:
-    for suffix in ("ing", "ed", "es", "s"):
-        if len(word) > len(suffix) + 3 and word.endswith(suffix):
-            return word[: -len(suffix)]
-    return word
+# Endings that make a word from another one with much the same meaning: fail -> failure, dismiss
+# -> dismissal, connect -> connection, require -> requirement, avail -> available.
+_DERIVED = ("ation", "ion", "ure", "ment", "able", "ible", "ity", "ate", "al", "ly")
+_VOWEL = re.compile(r"[aeiouy]")
+
+
+def _inflections(word: str) -> set[str]:
+    """The word and what it may be an inflection of: changes -> change, fixes -> fix, applied ->
+    apply, changed -> chang/change, stopped -> stop."""
+    out = {word}
+    if len(word) > 4 and word.endswith(("ies", "ied")):
+        out.add(word[:-3] + "y")
+    if len(word) > 4 and word.endswith("es"):
+        out.add(word[:-2])
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        out.add(word[:-1])
+    for suffix in ("ing", "ed"):
+        base = word[:-len(suffix)]
+        if word.endswith(suffix) and len(base) >= 3 and _VOWEL.search(base):
+            out |= {base, base + "e"}
+            if len(base) > 3 and base[-1] == base[-2] and base[-1] not in "aeiouylsz":
+                out.add(base[:-1])
+            break
+    if len(word) == 4 and word.endswith("ed"):  # used -> use
+        out.add(word[:2] + "e")
+    return out
+
+
+@lru_cache(maxsize=65536)
+def word_forms(word: str) -> frozenset[str]:
+    """Every form `word` may share with another form of the same word. Two words match when their
+    forms meet: "failure" and "failed" both give "fail", "dismissal" and "dismissed" both give
+    "dismiss", "change" and "changing" both give "chang".
+
+    The stemmer before this cut only -ing/-ed/-es/-s, and not even consistently ("change" stayed,
+    "changes" became "chang"; "added" was too short to cut). Correct paraphrases were flagged:
+    "students who fail ... are dismissed" against "Failure to do so results in academic dismissal".
+    An -al that makes an adjective from an -ion noun is not followed: "optional" is not "option",
+    "additional" is not "addition". Numbers, codes and non-ASCII words only match exactly."""
+    if not word.isalpha() or not word.isascii():
+        return frozenset({word})
+    out = _inflections(word)
+    todo = list(out)
+    while todo:
+        w = todo.pop()
+        if len(w) > 3 and w.endswith("e"):
+            out.add(w[:-1])
+        for suffix in _DERIVED:
+            base = w[:-len(suffix)]
+            if w.endswith(suffix) and len(base) >= 4 and not (suffix == "al" and base.endswith("ion")):
+                for b in (base, base + "e"):
+                    if b not in out:
+                        out.add(b)
+                        todo.append(b)
+    return frozenset(out)
+
+
+def all_forms(words: set[str]) -> set[str]:
+    """The forms of every word in `words`: what a claim word is looked up in."""
+    return set().union(*(word_forms(w) for w in words)) if words else set()
 
 
 # "Module C", "Option B", "2 weeks"; not the digits inside a longer number like 2.0 or 3,000
@@ -75,9 +131,10 @@ _SINGLE_CODE = re.compile(r"(?<=[\w,;:)] )[A-Z](?![\w'])|(?<![\w.,])\d(?![\w]|[.
 
 
 def content_words(text: str) -> set[str]:
-    """Lower-cased, lightly stemmed words minus stopwords. Single characters are dropped, except
-    digits and capital letters inside a sentence, which are kept as codes ("Module C")."""
-    words = {_stem(w) for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1}
+    """Lower-cased words minus stopwords. Single characters are dropped, except digits and capital
+    letters inside a sentence, which are kept as codes ("Module C"). Other forms of a word are
+    matched by `overlap` (word_forms)."""
+    words = {w for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1}
     return words | {m.group().lower() for m in _SINGLE_CODE.finditer(text)}
 
 
@@ -243,12 +300,14 @@ def tidy_citations(answer: str, n_passages: int, passages: list[str] | None = No
     return move_code_citations(fix_leaked_id_links(answer, n_passages, passages), n_passages)
 
 
-def overlap(claim_words: set[str], passage_words: set[str]) -> float:
-    """Share of the claim's words in the passage; below the support threshold if any number or
-    code in the claim is missing from the passage."""
+def overlap(claim_words: set[str], passage_words: set[str], passage_forms: set[str] | None = None) -> float:
+    """Share of the claim's words in the passage, in any of their forms (word_forms); below the
+    support threshold if any number or code in the claim is missing from the passage.
+    `passage_forms`: all_forms(passage_words), when the caller has it already."""
     if not claim_words:
         return 0.0
-    score = len(claim_words & passage_words) / len(claim_words)
+    known = all_forms(passage_words) if passage_forms is None else passage_forms
+    score = sum(not word_forms(w).isdisjoint(known) for w in claim_words) / len(claim_words)
     codes = {w for w in claim_words if _is_code(w)}
     if codes - passage_words:
         score = min(score, SUPPORTED - 0.01)
@@ -368,7 +427,7 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
     marked "contradicted" when that span says otherwise."""
     split = [segments(p, s, paths) if sections and paths else [(None, p)]
              for p, s in zip(passages, sections or passages, strict=True)]
-    split_words = [[(h, content_words(t)) for h, t in parts] for parts in split]
+    split_words = [[(h, w, all_forms(w)) for h, t in parts for w in [content_words(t)]] for parts in split]
     results, spans = [], []
     for index, found in enumerate(_claims(answer)):
         claim, cited, under = found.text, found.ids, found.heading
@@ -376,9 +435,11 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
         if len(words) < MIN_WORDS:
             continue
         allowed = [[h is None or under is None or _belongs(h, claim, under) for h, _ in parts] for parts in split]
-        passage_words = [set().union(*(w for (h, w), ok in zip(parts, oks) if ok))
+        passage_words = [set().union(*(w for (h, w, _), ok in zip(parts, oks) if ok))
                          for parts, oks in zip(split_words, allowed)]
-        scores = [overlap(words, pw) for pw in passage_words]
+        passage_forms = [set().union(*(f for (h, _, f), ok in zip(parts, oks) if ok))
+                         for parts, oks in zip(split_words, allowed)]
+        scores = [overlap(words, pw, pf) for pw, pf in zip(passage_words, passage_forms, strict=True)]
         valid = [i for i in cited if 1 <= i <= len(passages)]
         score = max((scores[i - 1] for i in valid), default=0.0)
         best = max(range(len(scores)), key=scores.__getitem__) + 1 if scores else None
