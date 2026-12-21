@@ -41,6 +41,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [List answers keep to the chosen list's text](#list-answers-keep-to-the-chosen-lists-text)
   - [Releases named by their place: "the latest release"](#releases-named-by-their-place-the-latest-release)
   - [A named release's kinds of changes, a level down](#a-named-releases-kinds-of-changes-a-level-down)
+  - [Citation check: other forms of a word](#citation-check-other-forms-of-a-word)
 
 ## Retrieval evaluation harness
 
@@ -1324,3 +1325,32 @@ Results: `eval/results/release_places_{dev,heldout}.jsonl`, and the same names e
 - An item's own text above its sub-sections is left out when it's replaced by them.
 
 Results: `eval/results/release_coverage_{dev,heldout}.jsonl` (`_before` for the code before) and `release_lists_deepened_{dev,heldout}.jsonl`.
+
+### Citation check: other forms of a word
+
+**Why:** a correct handbook answer was flagged. "Students who fail ... are dismissed" was checked against "Failure to do so results in academic dismissal", and "fail"/"failure" and "dismissed"/"dismissal" counted as different words. The word check's stemmer only cut -ing, -ed, -es and -s, and not consistently: "change" stayed "change" but "changes" became "chang", "fixes" became "fixe" but "fixed" became "fix", and "added" was too short to cut at all, so it never matched "add".
+
+**How:** two words now match when one is a regular form of the other (`citations.word_forms`):
+- **Inflections, handled the same way every time:** changes, changed and changing all match change; applied matches apply; stopped matches stop; used matches use.
+- **Endings that keep the meaning:** -ure, -al, -ion, -ation, -ment, -able, -ity, -ate and -ly. So fail matches failure, dismiss matches dismissal, connect matches connection, require matches requirement, and configure matches configuration.
+- **Not followed:** an -al that makes an adjective from an -ion noun, because the meaning changes. "optional" is not "option", and "additional" is not "addition". On the design data, matching "optional" to "options" let a wrong sentence through.
+- **Unchanged:** numbers and codes still have to match exactly.
+
+**The data** (no new answers were needed for the first set):
+- **Saved answers:** the 1,138 cited sentences of the 15 saved benchmark answer files, with the 160 hand labels (see [Checking what a cited sentence means](#checking-what-a-cited-sentence-means)). The held-out totals were printed on the first run, so this set counts as design data.
+- **Fresh answers:** the 59 precise questions (30 on the generalization documents, 17 on the PDFs, 12 on the sample documents), answered with the current pipeline. That gave 118 cited sentences, split by document as before. Every flagged sentence was read by hand.
+
+| | Saved answers (1,138) | Fresh dev (69) | Fresh held-out (49) |
+|---|---|---|---|
+| Flags before → after | 143 → 140 | 8 → 7 | 9 → 8 |
+| Correct sentences no longer flagged | 0 | 1 ("elevators should not be used" for "Do not use elevators") | 0 |
+| Wrong sentences now accepted | 3 short changelog lines (1 hand-labeled wrong) | 0 | 1 partly wrong (pandas: the command is in the passage, "a community-led collection of packages" isn't) |
+
+**What it shows:**
+- **False flags from word forms are rare in these answers.** qwen2.5:7b mostly copies its passages. Of the 17 fresh flags, 1 was this problem; the other 16 are sentences the passage doesn't back, such as "This can be seen in the example provided", or details the model added.
+- **The losses sit right at the threshold.** The old check caught "Added iPython Support [48]" and "Adds an unspecified feature [52]" (3 words each) only because "added" didn't match "add", and "features" didn't match "feature". With consistent matching they pass at 2 of 3 words, like any 3-word line that copies 2 words.
+- **A guard was tried and dropped:** a claim of 4 words or fewer needing 3 found caught the 3 short lines, but flagged correct ones too ("Earlier changes can be found", "Appends a newline to the output").
+
+**Cost:** about 25 ms more per answer.
+
+**Limits:** the matching follows endings only. "expelled" for "dismissed" or "ask" for "request" still don't match, and short claims stay the word check's weak spot.

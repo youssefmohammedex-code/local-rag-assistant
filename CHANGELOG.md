@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Citation check and word forms:** a correct sentence is no longer flagged for using another form of its passage's words ("fail" for "failure", "dismissed" for "dismissal", "used" for "use"). Plurals and -ed/-ing are now handled the same way every time. On 1,256 cited sentences 1 false flag was removed and 4 short or borderline sentences that the old check caught only through those inconsistencies now pass.
 - **A release's kinds of changes, a level down:** "the kinds of changes in the latest pydantic release" named 2 of its 11 changes, because the kinds (Packaging, Fixes, …) sit under "What's Changed". A named release's list now goes a level deeper there, and a chosen list's passages use the space the other list left: on 35 held-out releases, 72% of their change lines reach the model, from 57%.
 - **List answers keep to the chosen list:** a passage that runs on past its section into another release no longer brings that release's changes into the answer: on 35 held-out questions, 224 such lines reached the model before, 8 now (bare headings).
 - **"The latest release" and "the first release":** a list question naming a release by its place gets that release's list, found by version number (4 of 4 held-out questions, from 0).
