@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 283 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** all tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -63,6 +63,7 @@ Every design decision is backed by a measurement like these, usually on question
 | Follow-ups about an item of a long list or an older answer, 14 held out (right item named) | 4 → **13** |
 | Faster list answers, 10 held-out questions | 1,821 s → **1,330 s** (−27%); 8 → 9 complete, but one answer got worse (wrong release) |
 | Questions about one release, 35 held out (its own list chosen) | 24 → **35** |
+| Lines from other releases in a release's list answer, 35 held out | 224 → **8** |
 | Correcting wrong passage numbers, 32 fresh answers | cited sentences passing the check 77% → **92%**; 22 of 22 corrections right |
 | Filler repair on 3 answers never used to build it | **102 of 102** empty sections filled, all citations checked |
 | Rewriting sections no citation supports, replayed on the 8 saved answers it flags | every answer kept or improved; the invented httpcore answer went from 28 of 68 cited sentences passing to **93 of 106**, with nothing invented in any rewrite (checked by hand) |
@@ -75,7 +76,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 
 ## Known limits
 
-- **A list question can be answered from the wrong list:** search offers two candidate lists, and the answer uses only the one the model picks. A question that names one release by its version gets that release's list first (35 of 35 held out, from 24). A release named in words ("the latest one") still depends on similarity, and when neither list is right, the answer describes the wrong one with citations that check out.
+- **A list question can be answered from the wrong list:** search offers two candidate lists, and the answer uses only the one the model picks. A question that names one release by its version gets that release's list first (35 of 35 held out, from 24), and so does "the latest release" or "the first release" (4 of 4 held out, from 0). Other wordings ("the previous release") still depend on similarity, and when neither list is right, the answer describes the wrong one with citations that check out.
 - **Speed:** qwen2.5:7b reads a prompt at about 35–40 tokens/s and writes about 3–4 tokens/s on a laptop CPU, so a list answer spends 1–2 minutes before its first word. Ollama's thread and batch settings didn't change that measurably, and qwen2.5:3b halved the time but fell to 7 of 12 list answers complete (see EVALUATION.md, "Where the time goes"). Ordinary answers read about 14–23% fewer prompt tokens since passages skip repeated lines, list answers read only the list they are about, and the models load in the background when the app starts. A long list answer takes 2–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
 - **Very long lists only get details for what fits:** about 30 releases fit in the context budget for retrieved passages. The rest are named in a closing note from the document's headings, without details.
 - **The list chooser sometimes can't decide, or picks the wrong list:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. Between nested lists, the question's wording now decides (7 of 8 undecided cases, all correct). On 3 held-out changelog questions the chooser itself picked one release's sub-list instead of the changelog, and the wording rule never overrides it.
@@ -87,6 +88,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **The citation checker mostly compares words:** the meaning check only catches a sentence its passage line contradicts, and misses most swapped version numbers (31 of 78 caught on held-out documents). A sentence its passage simply doesn't contain can still pass on shared words: one invented httpcore bullet, "This is the latest version as of November 11th, 2021", did, because its passage contains that date. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
 - **A summary section's length can vary:** charset-normalizer's top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages. It depends on which other section is repaired in the same call and, in the app (which doesn't use `--cold`), on Ollama's prompt cache. Benchmark runs use `--cold`, so their answers don't depend on question order.
 - **Follow-up rewrites can pick the wrong item:** items of a bulleted, numbered or headed answer are counted in code, but items listed in a sentence are left to the model, which sometimes picks the wrong one ("the second one" became NumPy instead of python-dateutil). Only the last 3 questions and their answers are considered. The app shows the searched question so you can rephrase. Each follow-up adds about 10 s on a laptop CPU (`RAG_FOLLOWUPS=0` turns it off).
+- **Kinds nested a level below a list's items get thin answers:** pydantic's releases list "What's Changed" and "New Contributors", and the kinds of changes (Packaging, Fixes, …) sit one level below. "The kinds of changes in the latest pydantic release" found the right release but answered with 2 of its 11 changes.
 - **Items written inside a section's text,** such as FAQ questions as bold lines, benefit less from list handling than items that are headings.
 - **Small question sets:** 12–30 questions per benchmark, hand-graded where it matters. Treat the numbers as evidence, not guarantees.
 
@@ -270,7 +272,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 283 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # all tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 

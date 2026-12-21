@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **List answers keep to the chosen list:** a passage that runs on past its section into another release no longer brings that release's changes into the answer: on 35 held-out questions, 224 such lines reached the model before, 8 now (bare headings).
+- **"The latest release" and "the first release":** a list question naming a release by its place gets that release's list, found by version number (4 of 4 held-out questions, from 0).
 - **Questions about one release:** "List all the kinds of changes in httpcore 0.13.0" now answers from that release's own list: on 35 held-out questions, one for each release, the right list was chosen 35 times instead of 24. A version in a link's address (`compare/2.1.0...2.1.1`) no longer counts as the release's name.
 - **Faster list answers:** 27% less time on 10 held-out list questions (1,821 s → 1,330 s). The model reads only the passages of the list it picked, and text a short section borrowed from the next one is shown once. Coverage and citations held, but when neither candidate list is the right one, the answer no longer has the other search results to fall back on.
 - **Follow-ups about a long list or an older answer:** "the sixth one", "the second to last option" and "the third dependency you named earlier" now find the right item. List answers are shown to the rewrite as numbered items, counting is done in code, and the two answers before the last one are used too. On 14 held-out references, the right item was named in 13 instead of 4. Other follow-ups are rewritten exactly as before.

@@ -2,7 +2,10 @@
 among the two candidate lists, and is it the one the chooser picks? One question per release with 2+ sub-sections,
 in every changelog of the test corpora (eval/generalization/q_release_lists.jsonl).
 
-    python -m eval.release_lists <docs-dir> <db-dir> --set gen --split dev --out FILE [--quiet]
+    python -m eval.release_lists <docs-dir> <db-dir> --set gen --split dev --out FILE [--quiet] [--questions FILE]
+
+--questions eval/generalization/q_release_places.jsonl: releases named by their place ("the latest pydantic
+release"), each written down by hand.
 """
 
 from __future__ import annotations
@@ -29,10 +32,11 @@ def main() -> None:
     ap.add_argument("--split", required=True, choices=["dev", "heldout"])
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--quiet", action="store_true", help="print no results (held-out runs before the design is final)")
+    ap.add_argument("--questions", type=Path, default=QUESTIONS)
     args = ap.parse_args()
     pipeline = RAGPipeline(dataclasses.replace(Settings(), docs_dir=args.docs, db_dir=args.db, temperature=0.0, seed=42,
                                                answer_cache=False, entailment=False))
-    rows = [json.loads(line) for line in QUESTIONS.open(encoding="utf-8")]
+    rows = [json.loads(line) for line in args.questions.open(encoding="utf-8")]
     rows = [r for r in rows if r["docs"] == args.set and r["split"] == args.split]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("a", encoding="utf-8", newline="\n") as out:

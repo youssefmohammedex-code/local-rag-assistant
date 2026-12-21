@@ -38,6 +38,8 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Follow-ups about a long list or an older answer](#follow-ups-about-a-long-list-or-an-older-answer)
   - [Faster list answers: only the chosen list, without borrowed text](#faster-list-answers-only-the-chosen-list-without-borrowed-text)
   - [Questions about one release: its own list first](#questions-about-one-release-its-own-list-first)
+  - [List answers keep to the chosen list's text](#list-answers-keep-to-the-chosen-lists-text)
+  - [Releases named by their place: "the latest release"](#releases-named-by-their-place-the-latest-release)
 
 ## Retrieval evaluation harness
 
@@ -1236,8 +1238,54 @@ Every miss before the change was a list that was never offered.
 - "Summarize every category of changes in pydantic v2.13.0" was offered the **pre-release** v2.13.0b1's list before, and now gets v2.13.0's.
 - "Summarize every part of the pydantic v2.14.0 release notes" now gets the release itself (What's Changed and New Contributors), not only its "What's Changed" part.
 
-**End to end:** The 2.1.0 question was answered again with the new code. Its answer names all 7 of 2.1.0's changes, against 4 before, and its 9 citations check out. It also adds 2 changes from other releases that sit in neighbouring passages: "Explicit support for Python 3.11" and "ASCII miss-detection on rare cases" (2.0.12).
+**End to end:** The 2.1.0 question was answered again with the new code. Its answer names all 7 of 2.1.0's changes, against 4 before, and its 9 citations check out. It also adds 2 changes from other releases that sit in neighbouring passages: "Explicit support for Python 3.11" and "ASCII miss-detection on rare cases" (2.0.12). (Fixed: see [List answers keep to the chosen list's text](#list-answers-keep-to-the-chosen-lists-text).)
 
-**Limits:** only questions that name an item by a code (a version, an ID) are helped. A release named in words ("the latest release") still depends on similarity.
+**Limits:** only questions that name an item by a code (a version, an ID) are helped. A release named in words ("the latest release") still depends on similarity. (Now handled for the newest and oldest release: see [Releases named by their place: "the latest release"](#releases-named-by-their-place-the-latest-release).)
 
 Results: `eval/results/release_lists_{dev,heldout}.jsonl`, and the same names ending in `_1.12.0` for the code before.
+
+### List answers keep to the chosen list's text
+
+**Why:** after the fix above, the 2.1.0 answer still listed 2 changes from other releases. A passage is cut to a fixed size, so a short section's passage runs on into the sections after it: 2.1.0's "Removed" passage went on into its "Deprecated" and then into 2.0.12's "Fixed" and "Added". The model wrote those as 2.1.0's changes, with citations that check out, because the text really was in the passage it cited.
+
+**What changed** (`rag.lists.run_on_paths`, `outside_list`, `RUN_ON_OUTSIDE_DROPPED`): once the chooser has picked a list, each passage's run-on parts are placed in the document. Each part is the next section, in document order, with that heading. A part outside the chosen list is left out of the passages the answer model reads. The stored passages, the citation checks and the source cards are unchanged. A part that can't be placed is kept.
+
+**Measured with no model** (`python -m eval.run_on_text`): for each of the 80 questions about one release (the set above), the passages the answer gets once that release's list is chosen. It counts how many of their lines come from no section of the release. Here a section's text means its passages up to where they run on, so a leaked line can't count as the release's own.
+
+| Lines from other sections in the passages | Development (45) | **Held-out (35)** |
+|---|---|---|
+| Before | 259 lines, in 37 questions | 224 lines, in 31 questions |
+| After | 2 lines, in 2 questions | **8 lines, in 7 questions** |
+
+The lines left are all bare headings with nothing under them ("Added", "Fixed", "Fixes", "New Contributors", "Packaging", "v2.11.0b2 …", "v2.12.0a1 …"): a heading cut short, or one that can't be placed.
+
+**End to end:** the 2.1.0 question now gets exactly 2.1.0's 7 changes, with none from other releases, and all 7 citations check out.
+
+**Limits:** only applies once the chooser picks one list. When it can't decide, both lists' text is shown as before. It also needs the shorter prompt (`RAG_COMPACT_PROMPT`, on by default).
+
+Results: `eval/results/run_on_text_{dev,heldout}.jsonl`.
+
+### Releases named by their place: "the latest release"
+
+**Why:** "List all the kinds of changes in the latest pydantic release" names no version, so similarity chose the list, and it can't tell which release is the latest.
+
+**What changed** (`rag.lists.ordinal_pick`, `ordinal_item_lists`, `ORDINAL_ITEM_FIRST`):
+- "Latest", "newest", "most recent", "last" or "current", and "first", "earliest", "oldest" or "initial", followed within 2 words by "release" or "version" (singular, so "the last 3 releases" doesn't count), pick the highest or the lowest version among a list's items.
+- This works by version number, whatever order the changelog is written in.
+- A final release is preferred to a pre-release: pydantic's oldest final release is v2.10.0, not v2.10.0b1.
+- That release's list is offered first, as for a version named by its number. When the chooser can't decide between it and the whole changelog, the wording decides for the release.
+- An item counts as a release only if its heading starts with a version. During development, "Pydantic V1.10 vs. V2" was taken as release 1.10, the oldest. That was the 2 development misses, fixed before the held-out run.
+
+**Test set:** the newest and oldest final releases with 2+ sub-sections. Only charset-normalizer and pydantic have those: python-dotenv's and httpcore's newest and oldest releases have at most one sub-section, so there's no list to pick. Each release was asked about in 3 wordings, 12 questions in all. The release each one means was written down by hand from the headings (`eval/generalization/q_release_places.jsonl`). The questions were split by a hash: 8 for development, 4 held out.
+
+| `python -m eval.release_lists --questions …q_release_places.jsonl` | Development, before | Development, after | **Held-out, before** | **Held-out, after** |
+|---|---|---|---|---|
+| The release's own list chosen | 0 of 8 | 8 of 8 | 0 of 4 | **4 of 4** |
+
+**No other question changes:** of the 451 earlier evaluation questions, 1 has such wording ("What is the first version of Typer that vendored Click?"), and it isn't a list question.
+
+**End to end:** List
+
+**Limits:** a small test set (12 questions, 4 releases), because the test documents have only 4 such releases. Only the two ends are handled: "the previous release" or "the second release" still depend on similarity.
+
+Results: `eval/results/release_places_{dev,heldout}.jsonl`, and the same names ending in `_before` for the code before.
