@@ -80,6 +80,54 @@ def named_item_lists(nodes: dict[tuple[str, str], list], outlines: dict[str, lis
     return [(*key, kids) for key, kids in found.items()]
 
 
+_ORDINAL = re.compile(r"\b(latest|newest|most recent|last|current|first|earliest|oldest|initial)\s+"
+                      r"(?:[\w.-]+\s+){0,2}?(?:release|version)\b", re.IGNORECASE)  # one: not "the last 3 releases"
+_NEWEST = {"latest", "newest", "most recent", "last", "current"}
+# A release's heading starts with its version: "v2.14.4 (2026-11-19)", "[2.1.0](...)", "Version 1.0.9 (...)".
+# "Pydantic V1.10 vs. V2" is a section comparing versions, not release 1.10.
+_VERSION = re.compile(r"^\W*(?:(?:version|release)\s+)?v?(\d+(?:\.\d+)+)(?:[-.]?(a|b|rc|alpha|beta|dev|pre)\.?(\d*))?"
+                      r"(?![\w.])", re.IGNORECASE)
+
+
+def version_key(name: str) -> tuple | None:
+    """A release heading's version as a sortable key, final releases above their pre-releases ("v2.14.0b1" <
+    "v2.14.0"); None if the heading doesn't start with a version. A link's address doesn't count:
+    "[2.1.1](.../compare/2.1.0...2.1.1)" is 2.1.1."""
+    match = _VERSION.search(re.sub(r"\]\([^)]*\)", "]", name))
+    if not match:
+        return None
+    numbers = tuple(int(n) for n in match.group(1).split("."))
+    pre = match.group(2)
+    return (numbers, 0 if pre else 1, pre.lower() if pre else "", int(match.group(3) or 0))
+
+
+def ordinal_pick(question: str, names: list[str]) -> str | None:
+    """The release a question names by its place ("the latest release", "the first pydantic version") among
+    `names`, when most of them are versions (3+): the highest or lowest version, a final release when there is one,
+    whatever the order of the headings. None when the question doesn't ask for one."""
+    match = _ORDINAL.search(question)
+    versions = [(key, name) for name in names if (key := version_key(name))]
+    if not match or len(versions) < 3 or 2 * len(versions) < len(names):
+        return None
+    finals = [v for v in versions if v[0][1]] or versions
+    return (max if match.group(1).lower() in _NEWEST else min)(finals, key=lambda v: v[0])[1]
+
+
+def ordinal_item_lists(nodes: dict[tuple[str, str], list], outlines: dict[str, list[tuple[str, str]]],
+                       question: str) -> list[tuple[str, str, list]]:
+    """The lists of the release a question names by its place, like named_item_lists for a version: similarity can't
+    tell which release is the latest. Only a release with 2+ sub-sections."""
+    found: dict[tuple[str, str], list] = {}
+    for (source, parent), kids in nodes.items():
+        name = ordinal_pick(question, [kid for kid, _ in kids])
+        if name is not None:
+            path = f"{parent} > {name}" if parent else name
+            sub = children_in_outline(outlines[source], path)
+            if len(sub) >= 2:
+                found.setdefault((source, path), sub)
+    return [(*key, kids) for key, kids in found.items()]
+
+
 # Which ranked sections to expand. Benchmarked on 29 list questions over 4 document sets:
 # top1 86%, ancestor 84%, nested-both 94%, top2 97% coverage, and top2 made no question worse than
 # top1. The selector is often unsure (0.793 vs 0.791 between a changelog and one release's
@@ -137,6 +185,7 @@ def items_without_passages(node: tuple, hits: list[Hit]) -> list[str]:
 
 
 NAMED_ITEM_FIRST = True  # a list question naming one item by a code ranks that item's list first (named_item_lists)
+ORDINAL_ITEM_FIRST = True  # ... and one naming a release by its place, "the latest release" (ordinal_item_lists)
 CHOSEN_LIST_ONLY = True  # answer from the chosen list's passages alone, without the other search results
 
 
@@ -147,6 +196,46 @@ def in_list(node: tuple, hits: list[Hit], ids: list[int]) -> list[int]:
     paths = [f"{parent} > {name}" if parent else name for name, _ in kids]
     return [i for i in ids if (h := hits[i - 1]).source == source and (
         h.id in chunk_ids or h.section == parent or any(h.section == p or h.section.startswith(p + " > ") for p in paths))]
+
+
+# A passage is cut to a fixed size, so a short section's passage runs on into the sections after it: 2.1.0's
+# "Removed" passage went on into 2.0.12's "Fixed" and "Added", and the answer listed those as 2.1.0's changes.
+# What it runs on into outside the chosen list is left out of the answer's passages (the stored passage is unchanged).
+RUN_ON_OUTSIDE_DROPPED = True
+
+
+def run_on_paths(chunk_id: str, headings: list[str | None], outline: list[tuple[str, str]]) -> list[str | None]:
+    """Where the sections a passage runs on into are (rag.citations.segments' headings, in order): each one is the
+    next section in document order, after the passage's own chunk, with that heading as a part of its path. None
+    when it can't be found, and for every heading after it."""
+    position = next((i for i, (cid, _) in enumerate(outline) if cid == chunk_id), None)
+    found: list[str | None] = []
+    for heading in headings:
+        path = None
+        if position is not None and heading:
+            for j in range(position + 1, len(outline)):
+                parts = [part.strip() for part in outline[j][1].split(" > ")]
+                if heading.strip() in parts:
+                    last = len(parts) - 1 - parts[::-1].index(heading.strip())
+                    path, position = " > ".join(outline[j][1].split(" > ")[:last + 1]), j
+                    break
+        if path is None:
+            position = None
+        found.append(path)
+    return found
+
+
+def outside_list(node: tuple, outline: list[tuple[str, str]]) -> Callable[[Hit, list[str | None]], list[bool]]:
+    """For rag.prompts.list_texts: which sections a passage runs on into lie outside the list `node` (only for
+    passages of its document; a section that can't be placed is kept)."""
+    source, parent, _ = node
+
+    def outside(hit: Hit, headings: list[str | None]) -> list[bool]:
+        if hit.source != source or not parent:
+            return [False] * len(headings)
+        return [path is not None and path != parent and not path.startswith(parent + " > ")
+                for path in run_on_paths(hit.id, headings, outline)]
+    return outside
 
 
 def not_covered_note(names: list[str]) -> str:
@@ -169,7 +258,8 @@ def nested_pick(question: str, lists: list) -> int | None:
     """For two nested lists the chooser can't decide between (a whole changelog and one release's
     "Added / Fixed"), the question's wording decides. The inner list sits under one item of the outer
     list (the release "0.10.0 (August 7th, 2020)", Typer's "Example upgrade"): if the question names
-    that item, by one of its codes or by most of its words, it asks about the inner list; otherwise
+    that item, by one of its codes, by most of its words or by its place ("the latest release", ordinal_pick),
+    it asks about the inner list; otherwise
     it asks about the outer one. Only the item counts, not the inner list's own heading: "What's
     Changed" sits under every pydantic release, so "what changed in each release" doesn't name one.
     None when the question names a code (a version) that neither the item nor the outer list's
@@ -182,7 +272,8 @@ def nested_pick(question: str, lists: list) -> int | None:
     q_codes, q_words = identifiers(question), set(tokenize(question))
     item_codes = identifiers(item)
     item_words = {w for w in tokenize(item) if w.isalpha() and w not in STOPWORDS}
-    if q_codes & item_codes or (item_words and 2 * len(item_words & q_words) >= len(item_words)):
+    if q_codes & item_codes or (item_words and 2 * len(item_words & q_words) >= len(item_words)) or \
+            ordinal_pick(question, [name for name, _ in lists[outer][2]]) == item:
         return 1 - outer
     if q_codes - identifiers(outer_path):
         return None
@@ -302,9 +393,11 @@ class ListAnswers:
         scores = self.list_scorer(question, [describe_list(s, p, nodes[(s, p)]) for s, p in keys])
         order = sorted(range(len(keys)), key=lambda i: -scores[i])
         ranked = [(*keys[i], nodes[keys[i]]) for i in order]
-        if not NAMED_ITEM_FIRST or not codes:
+        named = named_item_lists(nodes, outlines, codes) if NAMED_ITEM_FIRST and codes else []
+        if ORDINAL_ITEM_FIRST and not named:
+            named = ordinal_item_lists(nodes, outlines, question)
+        if not named:
             return ranked
-        named = named_item_lists(nodes, outlines, codes)
         first = {(s, p) for s, p, _ in named}
         return named + [node for node in ranked if (node[0], node[1]) not in first]
 

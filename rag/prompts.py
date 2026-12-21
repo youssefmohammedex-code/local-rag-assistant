@@ -3,6 +3,7 @@ including a follow-up's conversation (see rag.followup)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from rag.citations import segments
@@ -121,18 +122,22 @@ def _covered(text: str, owner: str) -> bool:
     return all(line in have for line in lines)
 
 
-def list_texts(hits: list[Hit], ids: list[int], paths: set[str]) -> list[str]:
+def list_texts(hits: list[Hit], ids: list[int], paths: set[str],
+               outside: Callable[[Hit, list[str | None]], list[bool]] | None = None) -> list[str]:
     """The passages' text for a list answer. compact_texts could replace an item's own text with a note, when the
     short section before it borrowed that text. Here the borrowed copy is the one removed, and only when the
     passage of the section it belongs to is shown too, so nothing is lost. What chunks of one section repeat
-    from each other is still noted as in compact_texts. `paths`: every section path of the documents."""
+    from each other is still noted as in compact_texts. `paths`: every section path of the documents.
+    `outside(hit, headings)`: which of the sections a passage runs on into lie outside the list being answered;
+    their text is removed too (see rag.lists.outside_list)."""
     trimmed = []
     for h in hits:
         if not h.section:
             trimmed.append(h)
             continue
         (_, own), *borrowed = segments(h.text, h.section, paths)
-        kept = [own] + [text for heading, text in borrowed if not any(
+        gone = outside(h, [heading for heading, _ in borrowed]) if outside else [False] * len(borrowed)
+        kept = [own] + [text for (heading, text), out in zip(borrowed, gone, strict=True) if not out and not any(
             o is not h and o.source == h.source and o.section.split(" > ")[-1] == heading and _covered(text, o.text)
             for o in hits)]
         trimmed.append(replace(h, text="\n".join(kept).rstrip()))
@@ -148,14 +153,16 @@ def list_texts(hits: list[Hit], ids: list[int], paths: set[str]) -> list[str]:
 
 def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: list[int] | None = None,
                  instructions: str | None = None, conversation: Conversation | None = None,
-                 compact: bool = False, list_paths: set[str] | None = None) -> str:
-    """`compact`: show the passages through compact_texts, or through list_texts when `list_paths` is given."""
+                 compact: bool = False, list_paths: set[str] | None = None,
+                 outside: Callable[[Hit, list[str | None]], list[bool]] | None = None) -> str:
+    """`compact`: show the passages through compact_texts, or through list_texts when `list_paths` is given
+    (with `outside`, see list_texts)."""
     # XML-style tags keep small models from copying passage headers into the answer.
     ids = ids or list(range(1, len(hits) + 1))
     if not compact:
         texts = [h.text for h in hits]
     else:
-        texts = compact_texts(hits, ids) if list_paths is None else list_texts(hits, ids, list_paths)
+        texts = compact_texts(hits, ids) if list_paths is None else list_texts(hits, ids, list_paths, outside)
     blocks = []
     for i, h, text in zip(ids, hits, texts, strict=True):
         attrs = f'id="{i}" source="{pretty_source(h.source)}"'

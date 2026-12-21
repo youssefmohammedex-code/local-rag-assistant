@@ -22,6 +22,7 @@ from rag.lists import (
     LIST_ANSWERS,
     LIST_ITEMS_PER_CALL,
     ListAnswers,
+    ListItem,
     _document_order,
     checklist_instructions,
     is_list_question,
@@ -216,12 +217,13 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
                  instructions: str | None = None, conversation: Conversation | None = None,
-                 list_paths: set[str] | None = None) -> dict:
+                 list_paths: set[str] | None = None,
+                 outside: Callable[[Hit, list[str | None]], list[bool]] | None = None) -> dict:
         # Repairs (instructions, no list_paths) get passages already cut to their own section.
         prompt = build_prompt(question, hits, mode or self.settings.answer_mode, ids=ids, instructions=instructions,
                               conversation=conversation,
                               compact=self.settings.compact_prompt and (instructions is None or list_paths is not None),
-                              list_paths=list_paths)
+                              list_paths=list_paths, outside=outside)
         return {
             "model": self.settings.llm_model,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
@@ -275,26 +277,11 @@ class RAGPipeline(ListAnswers, FillerRepair):
             yield from self._stream_call(self._request(question, hits, mode, conversation=conversation))
             return
         if strategy == "checklist":
-            ids = list(range(1, len(hits) + 1))
             choice = self.choose_list(question)
-            if choice is not None:
-                # Answer from the chosen list only: keep the normal top-k (as always) plus the passages
-                # expanded for that list, and drop the other list's.
-                chosen = self._list_plans[question][choice]
-                expanded_for_it = {chunk_id for _, chunk_id in chosen[2]}
-                ids = [i for i, h in enumerate(hits, start=1) if h.via != "section" or h.id in expanded_for_it]
-                if lists.CHOSEN_LIST_ONLY:
-                    ids = lists.in_list(chosen, hits, ids) or ids
-                kept = set(ids)
-                items = [dataclasses.replace(item, passages=[i for i in item.passages if i in kept])
-                         for item in self.list_items(question, hits, lists=[chosen])]
-                items = [item for item in items if item.passages] or self.list_items(question, hits)
-            # Show passages in document order (the outline's order), keeping their real ids, so each
-            # section's passages sit together under the heading order the model is asked to follow.
-            ids = sorted(ids, key=lambda i: _document_order(hits[i - 1], hits))
+            ids, items, outside = self.list_passages(question, hits, choice, items)
             request = self._request(question, [hits[i - 1] for i in ids], mode, ids=ids,
                                     instructions=checklist_instructions(items), conversation=conversation,
-                                    list_paths=self.section_paths(hits))
+                                    list_paths=self.section_paths(hits), outside=outside)
             yield from self._stream_call(request)
             plan = self._list_plans.get(question, [])
             # Only a known list is completed. When the chooser is undecided between two nested lists, the
@@ -315,6 +302,30 @@ class RAGPipeline(ListAnswers, FillerRepair):
             yield from self._stream_call(request)
             yield "\n\n"
 
+
+    def list_passages(self, question: str, hits: list[Hit], choice: int | None, items: list[ListItem]
+                      ) -> tuple[list[int], list[ListItem], Callable[[Hit, list[str | None]], list[bool]] | None]:
+        """What a checklist answer is given once the list is chosen (`choice`, None if undecided): the passage ids
+        (1-based, in document order), the list's items, and which run-on text to leave out (rag.lists.outside_list)."""
+        ids = list(range(1, len(hits) + 1))
+        outside = None
+        if choice is not None:
+            # Answer from the chosen list only: keep the normal top-k (as always) plus the passages
+            # expanded for that list, and drop the other list's.
+            chosen = self._list_plans[question][choice]
+            expanded_for_it = {chunk_id for _, chunk_id in chosen[2]}
+            ids = [i for i, h in enumerate(hits, start=1) if h.via != "section" or h.id in expanded_for_it]
+            if lists.CHOSEN_LIST_ONLY:
+                ids = lists.in_list(chosen, hits, ids) or ids
+            if lists.RUN_ON_OUTSIDE_DROPPED:
+                outside = lists.outside_list(chosen, self.store.outline(chosen[0]))
+            kept = set(ids)
+            items = [dataclasses.replace(item, passages=[i for i in item.passages if i in kept])
+                     for item in self.list_items(question, hits, lists=[chosen])]
+            items = [item for item in items if item.passages] or self.list_items(question, hits)
+        # Show passages in document order (the outline's order), keeping their real ids, so each
+        # section's passages sit together under the heading order the model is asked to follow.
+        return sorted(ids, key=lambda i: _document_order(hits[i - 1], hits)), items, outside
 
     def section_paths(self, hits: list[Hit]) -> set[str]:
         """Every section path in the documents the hits come from."""

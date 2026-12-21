@@ -1,5 +1,5 @@
 """Shorter passages for list answers (rag.prompts.list_texts) and the passages of one list (rag.lists.in_list)."""
-from rag.lists import in_list
+from rag.lists import in_list, outside_list, run_on_paths
 from rag.prompts import build_prompt, list_texts
 from rag.store import Hit
 
@@ -45,6 +45,32 @@ def test_build_prompt_uses_the_list_texts_only_when_compact():
     full = build_prompt("List all sections.", [INSTALL, USAGE], compact=False, list_paths=PATHS)
     assert short.count("Import it and call run().") == 1 and full.count("Import it and call run().") == 2
     assert 'section="Guide > Install"' in short  # the heading is still given with the passage
+
+
+LOG = "Changelog"
+OUTLINE = [("c1", f"{LOG} > [2.1.0] > Added"), ("c2", f"{LOG} > [2.1.0] > Removed"),
+           ("c3", f"{LOG} > [2.1.0] > Deprecated"), ("c4", f"{LOG} > [2.0.12] > Fixed"), ("c5", f"{LOG} > [2.0.12] > Added")]
+LOG_PATHS = {section for _, section in OUTLINE}
+REMOVED = Hit(text=f"{LOG} > [2.1.0] > Removed\n\n- Python 3.5\n\nDeprecated\n- unicodedata2\n\nFixed\n- ASCII miss-detection\n\n"
+                   "Added\n- Python 3.11", source="log.md", page=1, score=1.0, section=f"{LOG} > [2.1.0] > Removed", id="c2")
+
+
+def test_run_on_sections_are_placed_by_the_next_heading_in_document_order():
+    # "Added" is also 2.1.0's first section, but it comes before the passage: the one after it is 2.0.12's.
+    assert run_on_paths("c2", ["Deprecated", "Fixed", "Added"], OUTLINE) == [
+        f"{LOG} > [2.1.0] > Deprecated", f"{LOG} > [2.0.12] > Fixed", f"{LOG} > [2.0.12] > Added"]
+    assert run_on_paths("c2", ["Nowhere", "Fixed"], OUTLINE) == [None, None]
+    assert run_on_paths("unknown", ["Fixed"], OUTLINE) == [None]
+
+
+def test_text_another_release_ran_on_into_is_left_out_of_that_releases_list():
+    release = ("log.md", f"{LOG} > [2.1.0]", [("Added", "c1"), ("Removed", "c2"), ("Deprecated", "c3")])
+    text = list_texts([REMOVED], [1], LOG_PATHS, outside_list(release, OUTLINE))[0]
+    assert "Python 3.5" in text and "unicodedata2" in text
+    assert "ASCII" not in text and "3.11" not in text
+    whole_log = ("log.md", LOG, [("[2.1.0]", "c1"), ("[2.0.12]", "c4")])
+    assert "ASCII" in list_texts([REMOVED], [1], LOG_PATHS, outside_list(whole_log, OUTLINE))[0]
+    assert "ASCII" in list_texts([REMOVED], [1], LOG_PATHS)[0]  # without a chosen list, as before
 
 
 def test_in_list_keeps_the_items_and_the_text_under_the_lists_heading():

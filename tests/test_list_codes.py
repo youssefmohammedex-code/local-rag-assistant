@@ -5,7 +5,16 @@ import dataclasses
 import pytest
 from test_lists import overlap_scorer
 
-from rag.lists import candidate_lists, filter_by_codes, named_item_lists, names_code
+from rag.lists import (
+    candidate_lists,
+    filter_by_codes,
+    named_item_lists,
+    names_code,
+    nested_pick,
+    ordinal_item_lists,
+    ordinal_pick,
+    version_key,
+)
 from rag.store import Hit
 
 
@@ -96,3 +105,42 @@ def test_the_named_release_is_offered_first_however_it_scores(pipeline):
     question = "List all the kinds of changes in 3.0.0."
     pipeline.retrieve(question, k=4)
     assert pipeline._list_plans[question][0][1] == "Changelog > 3.0.0"
+
+def test_version_keys_put_a_final_release_above_its_pre_releases():
+    assert version_key("v2.14.0b1 (2026-08-06)") < version_key("v2.14.0 (2026-10-08)") < version_key("v2.14.1")
+    assert version_key("[2.1.1](u/compare/2.1.0...2.1.1) (2022-08-19)")[0] == (2, 1, 1)  # not the link's 2.1.0
+    assert version_key("Version 0.10.0 (August 7th, 2020)")[0] == (0, 10, 0)
+    assert version_key("Installation") is None and version_key("2022-06-19") is None
+    assert version_key("Pydantic V1.10 vs. V2") is None  # compares versions, isn't one
+
+
+NAMES = ["v2.14.0b1", "v2.13.1", "v2.13.0", "v2.12.0", "v2.11.0a1", "Changelog"]
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("List all the kinds of changes in the latest release.", "v2.13.1"),  # a final release, not the beta above it
+    ("What changed in the most recent pydantic release? List every kind.", "v2.13.1"),
+    ("List each kind of change in the first version.", "v2.12.0"),
+    ("List all the changes in the oldest pydantic release.", "v2.12.0"),
+    ("List all the changes in the last 3 releases.", None),  # several releases
+    ("List every release.", None),
+])
+def test_a_release_named_by_its_place_is_found_by_version_whatever_the_order(question, expected):
+    assert ordinal_pick(question, NAMES) == expected
+    assert ordinal_pick(question, list(reversed(NAMES))) == expected
+
+
+def test_a_place_needs_a_list_of_versions():
+    assert ordinal_pick("List the latest release's changes.", ["Install", "Usage", "v1.0.0"]) is None
+
+
+def test_the_list_of_the_latest_release_is_found_and_wins_an_undecided_choice():
+    outline = _outline({"[2.1.1": ["Fixed", "Added"], "[2.1.0": ["Added", "Changed", "Removed"],
+                        "[2.0.7": ["Fixed", "Added"]})
+    nodes = {("c.md", "Changelog"): RELEASES}
+    [(_, path, _)] = ordinal_item_lists(nodes, {"c.md": outline}, "List all kinds of changes in the latest release.")
+    assert path == "Changelog > [2.1.1](u/2.1.0...2.1.1)"
+    assert ordinal_item_lists(nodes, {"c.md": outline}, "List every release.") == []
+    whole, latest = ("c.md", "Changelog", RELEASES), ("c.md", path, [("Fixed", "x"), ("Added", "y")])
+    assert nested_pick("List all kinds of changes in the latest release.", [whole, latest]) == 1
+    assert nested_pick("List all kinds of changes in every release.", [whole, latest]) == 0
