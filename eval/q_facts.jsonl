@@ -1,0 +1,12 @@
+{"docs": "gen", "question": "What does load_dotenv do by default?", "facts": ["same directory|higher up|directory tree", "os\\.environ|environment", "not override|override=False|without overriding"]}
+{"docs": "gen", "question": "Which escape sequences can I use in a .env file?", "facts": ["single-quoted", "double-quoted", "\\\\v", "\\\\a", "\\\\t"]}
+{"docs": "gen", "question": "How do I load a .env file in IPython?", "facts": ["%load_ext dotenv", "%dotenv", "find_dotenv|path", "-o\\b", "-v\\b"]}
+{"docs": "gen", "question": "Which charset-normalizer versions can I use on Python 3.6 and older?", "facts": ["3\\.5", "2\\.1", "3\\.6", "3\\.1", "unsupported|not supported"]}
+{"docs": "gen", "question": "Does Typer still depend on Click?", "facts": ["0\\.26", "vendor|includ", "not be available|no longer be available|some .*functionality"]}
+{"docs": "gen", "question": "Why does tqdm print many lines instead of one progress bar?", "facts": ["carriage return|\\\\r|\\bCR\\b", "nested|cursor", "TQDM_POSITION|colorama"]}
+{"docs": "gen", "question": "Where can I install tqdm from?", "facts": ["pip install|PyPI", "conda", "snap", "docker"]}
+{"docs": "gen", "question": "How much overhead does tqdm add per iteration?", "facts": ["60 ?ns", "80 ?ns"]}
+{"docs": "gen", "question": "How is ftfy different from charset-normalizer?", "facts": ["repair", "unknown encoding|raw file|convert"]}
+{"docs": "gen", "question": "What does the name tqdm mean?", "facts": ["progress", "te quiero demasiado|love you"]}
+{"docs": "pdf", "question": "What does pandas depend on?", "facts": ["NumPy", "dateutil", "tzdata", "Windows|Emscripten"]}
+{"docs": "pdf", "question": "How do I install pandas from source?", "facts": ["cython", "pip install \\."]}

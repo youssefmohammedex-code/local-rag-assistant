@@ -1,0 +1,12 @@
+{"docs": "sample", "question": "When can I drop or withdraw from a course, and what shows on my transcript?", "facts": ["fourth week|week 4", "not appear", "tenth week|week 10", "\\bW\\b", "not affect|no effect|without affecting"]}
+{"docs": "sample", "question": "What happens if I am caught cheating in an exam?", "facts": ["grade of F|an F\\b", "Disciplinary Board", "suspen", "one full semester"]}
+{"docs": "sample", "question": "Can I take more than 18 credit hours?", "facts": ["3\\.5", "21", "advisor", "approval"]}
+{"docs": "sample", "question": "What should I wear in the labs?", "facts": ["closed-toe", "hair", "goggles", "lab coat"]}
+{"docs": "sample", "question": "How do I graduate with honors?", "facts": ["3\\.5", "never been on (academic )?probation|probation"]}
+{"docs": "sample", "question": "What is the minimum passing grade?", "facts": ["\\bD\\b", "\\bC\\b.*(higher|prerequisite)|prerequisite.*\\bC\\b"]}
+{"docs": "gen", "question": "When does orjson.loads raise JSONDecodeError?", "facts": ["invalid JSON|not valid JSON", "NaN", "1024", "buffer|memory", "UTF-8|invalid type"]}
+{"docs": "gen", "question": "How does orjson handle NaN and Infinity?", "facts": ["null", "JSONDecodeError"]}
+{"docs": "gen", "question": "How does orjson serialize enums?", "facts": ["native", "option", "default"]}
+{"docs": "gen", "question": "What do I need to build orjson from source?", "facts": ["1\\.95", "C compiler", "maturin"]}
+{"docs": "pdf", "question": "What is needed to run the full fsspec test suite?", "facts": ["docker", "docker-compose", "fuse", "test_full|s3fs|pytest"]}
+{"docs": "pdf", "question": "Which optional dependencies can I install with fsspec?", "facts": ["fsspec\\[ssh\\]", "fsspec\\[full\\]"]}

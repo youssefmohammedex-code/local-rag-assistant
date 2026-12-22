@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Less padding in ordinary answers:** the model is told to leave out what wasn't asked: remarks about the passages, reasons they don't give, closing summaries. On 12 unseen questions the answers are 27% shorter and hold as many of the expected facts (38 of 40, from 35).
+- **No "I don't know" after a correct answer:** the sentence is removed when it follows an answer that cites passages. Real refusals are unchanged.
+- **Fixed: old saved answers after updating to 1.13.0.** Its changes to list answers didn't reset the answer cache, so a question asked before the update could still get its old answer. Saved answers from earlier versions are no longer used.
+
 ## 1.13.0 (2026-12-21)
 
 - **Citation check and word forms:** a correct sentence is no longer flagged for using another form of its passage's words ("fail" for "failure", "dismissed" for "dismissal", "used" for "use"). Plurals and -ed/-ing are now handled the same way every time. On 1,256 cited sentences 1 false flag was removed and 4 short or borderline sentences that the old check caught only through those inconsistencies now pass.

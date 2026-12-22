@@ -42,6 +42,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Releases named by their place: "the latest release"](#releases-named-by-their-place-the-latest-release)
   - [A named release's kinds of changes, a level down](#a-named-releases-kinds-of-changes-a-level-down)
   - [Citation check: other forms of a word](#citation-check-other-forms-of-a-word)
+  - [Less padding in ordinary answers](#less-padding-in-ordinary-answers)
 
 ## Retrieval evaluation harness
 
@@ -1328,7 +1329,7 @@ Results: `eval/results/release_coverage_{dev,heldout}.jsonl` (`_before` for the 
 
 ### Citation check: other forms of a word
 
-**Why:** a correct handbook answer was flagged. "Students who fail ... are dismissed" was checked against "Failure to do so results in academic dismissal", and "fail"/"failure" and "dismissed"/"dismissal" counted as different words. The word check's stemmer only cut -ing, -ed, -es and -s, and not consistently: "change" stayed "change" but "changes" became "chang", "fixes" became "fixe" but "fixed" became "fix", and "added" was too short to cut at all, so it never matched "add".
+**Why:** a correct handbook answer was flagged in the app. "If you fail to do so, you will be academically dismissed" was checked against "Failure to do so results in academic dismissal", and "fail"/"failure" and "academically"/"academic" counted as different words: 1 of 3 words matched (3 of 3 now). The word check's stemmer only cut -ing, -ed, -es and -s, and not consistently: "change" stayed "change" but "changes" became "chang", "fixes" became "fixe" but "fixed" became "fix", and "added" was too short to cut at all, so it never matched "add".
 
 **How:** two words now match when one is a regular form of the other (`citations.word_forms`):
 - **Inflections, handled the same way every time:** changes, changed and changing all match change; applied matches apply; stopped matches stop; used matches use.
@@ -1347,10 +1348,48 @@ Results: `eval/results/release_coverage_{dev,heldout}.jsonl` (`_before` for the 
 | Wrong sentences now accepted | 3 short changelog lines (1 hand-labeled wrong) | 0 | 1 partly wrong (pandas: the command is in the passage, "a community-led collection of packages" isn't) |
 
 **What it shows:**
-- **False flags from word forms are rare in these answers.** qwen2.5:7b mostly copies its passages. Of the 17 fresh flags, 1 was this problem; the other 16 are sentences the passage doesn't back, such as "This can be seen in the example provided", or details the model added.
+- **False flags from word forms are rare in these answers.** qwen2.5:7b mostly copies its passages. Of the 17 fresh flags, 1 was this problem. Of the other 16, 6 cite the wrong passage number while another passage matches, and 10 are sentences no passage clearly backs, such as "This can be seen in the example provided", or details the model added.
 - **The losses sit right at the threshold.** The old check caught "Added iPython Support [48]" and "Adds an unspecified feature [52]" (3 words each) only because "added" didn't match "add", and "features" didn't match "feature". With consistent matching they pass at 2 of 3 words, like any 3-word line that copies 2 words.
 - **A guard was tried and dropped:** a claim of 4 words or fewer needing 3 found caught the 3 short lines, but flagged correct ones too ("Earlier changes can be found", "Appends a newline to the output").
 
-**Cost:** about 25 ms more per answer.
+**Cost:** 2-3 ms more per list answer (17 → 19-20 ms, over 65 answers).
 
 **Limits:** the matching follows endings only. "expelled" for "dismissed" or "ask" for "request" still don't match, and short claims stay the word check's weak spot.
+
+### Less padding in ordinary answers
+
+**Why:** the detailed mode asks for "a thorough, complete answer using every relevant passage", also when the answer is one fact. Reading 59 answers of 1.13.0 to ordinary questions showed what the model does with that: it answers, then keeps going. "This restriction is in place to ensure that students on probation can focus on improving their academic performance" is in no passage, "This is stated directly in the installation section" says nothing, and at 3-4 tokens/s each such sentence costs seconds.
+
+**The change:** one sentence added to the instruction: "Leave out what was not asked: remarks about the passages or about your answer, reasons or advice the passages do not give, and a closing summary." The rest is as before.
+
+**What was tried first and dropped: asking for a short answer.** Two wordings replaced "thorough" with "answer directly and completely, then stop". On the first questions they looked best, a third to half of the words with the fact still there. Reading the answers showed what was missing, so 12 questions with several facts each were written, with the facts listed from the documents before any answer was generated (`eval/q_facts.jsonl`, `eval/answer_facts.py`):
+
+| 12 questions, 40 facts | Facts found | Words | Cited sentences flagged |
+|---|---|---|---|
+| 1.13.0 | 38 | 1,004 | 6 of 32 |
+| Short answer | 33 | 449 | 0 of 19 |
+| Short answer, "give every case, condition and exception" | 34 | 487 | 0 of 22 |
+| **Thorough, but leave out what was not asked** | **38** | **762** | 3 of 31 |
+
+The short wordings lost Docker as a way to install tqdm, nested bars as a reason for tqdm's extra lines, and the limits for Python 3.5. The padding was a separate problem from the length.
+
+**Confirmed once on 12 other questions** (`eval/q_facts_confirm.jsonl`), written before the chosen wording had been run on them:
+
+| 12 unseen questions, 40 facts | Facts found | Words | Tokens written | Cited sentences flagged |
+|---|---|---|---|---|
+| 1.13.0 | 35 | 1,180 | 1,875 | 6 of 37 |
+| **Leave out what was not asked** | **38** | **866** | **1,268** | 4 of 35 |
+
+- **27% fewer words and 32% fewer tokens to write, with no loss of facts.** The 3 extra facts are too few to claim the answers got more complete: one answer had different passages to work from.
+- **Time:** the saving is in the writing only. Reading the passages takes most of an ordinary answer's time and hasn't changed.
+- **Refusals still work:** the 2 questions with no answer in the documents were refused, and "Does orjson support YAML?" got a no.
+
+**Also fixed, found while reading:** a correct, cited answer sometimes ended with "I don't know based on the provided documents." on its own line. 1.13.0 did it in 1 of 59 answers. The line is now removed when the text before it cites a passage (`drop_stray_refusal`); a refusal on its own stays.
+
+**Limits:**
+- **Some padding is left:** "These rules ensure your safety and compliance with the laboratory safety standards" is still there.
+- **Facts are matched by pattern,** so a wrong sentence can match. The answers were read as well.
+- **One answer per question** at temperature 0.1.
+- **List answers aren't affected:** they have their own instructions.
+
+Results: `eval/results/answer_facts.jsonl` and `answer_facts_confirm.jsonl`.
