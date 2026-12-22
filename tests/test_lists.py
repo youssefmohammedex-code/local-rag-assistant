@@ -22,7 +22,13 @@ from rag.store import Hit, children_in_outline
     ("Why do the bars overlap each other?", False),
     ("How do I keep short loops from showing a bar at all?", False),
     ("Why does it ask for a password every time?", False),
-    ("Do all modules depend on each other?", True),  # still says "all"
+    ("Do all modules depend on each other?", False),
+    ("Does it work on all platforms?", False),
+    ("It fails on Windows. Is every platform supported?", False),
+    ("Can you describe every module?", True),
+    ("Can I see all the options?", True),
+    ("Is there a list of all the flags?", True),
+    ("Is it documented? List every flag.", True),
     ("What GPA do I need for the Dean's Honor List?", False),
     ("Where can I find the list of changes between releases?", False),
     ("Can I pass a list to dumps?", False),
@@ -39,11 +45,11 @@ def test_list_question_detection(question, expected):
     assert is_list_question(question) is expected
 
 
-def test_no_fresh_wording_of_a_list_question_is_missed():
+def test_fresh_wordings_are_told_apart():
     path = Path(__file__).parent.parent / "eval" / "q_list_wordings.jsonl"
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert [r["question"] for r in rows if r["list"] and not is_list_question(r["question"])] == []
-    assert sum(not r["list"] and is_list_question(r["question"]) for r in rows) <= 5  # yes/no questions with "every"
+    assert [r["question"] for r in rows if not r["list"] and is_list_question(r["question"])] == []
 
 
 OUTLINE = [  # (chunk id, section) in document order

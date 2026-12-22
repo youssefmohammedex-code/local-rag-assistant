@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 # Words that ask for a whole list. "List" counts as a request ("List the ...", "give me a list of ...", "which
 # releases does it list?"), not as a thing ("the list of changes", "the Dean's Honor List").
 _LIST_QUESTION = re.compile(
-    r"\b(all|every|each|enumerate)\b"
+    r"\b(all|every|each|enumerate|(complete|full) list of)\b"
     r"|(^|[.?!:;,]\s*|\b(please|you|to|and|then|just)\s+)list\b(?!\s+(is|was|has|of)\b)"
     r"|\b(give|show|tell|write|make)\b.*\blist of\b|\b(get|need|want|like) a (full |complete |short )?list of\b"
     r"|\b(do|does|did)\s+(?!(i|we|you)\b).*(?<!\ba )(?<!\bthe )\blist\s*\??\s*$", re.IGNORECASE)
@@ -29,6 +29,11 @@ _LIST_QUESTION = re.compile(
 _NOT_A_LIST = re.compile(
     r"\b(each other|(each|every) time|(at|after|above) all|all the time|all right)\b"
     r"|((?<=\bhow do i )|(?<=\bhow can i ))((?!\b(all|list)\b)[^.?!])*\b(each|every)\b", re.IGNORECASE)
+# Nor is a yes/no question ("Does it work on all platforms?"), unless it asks to be shown the list ("Can you describe
+# every module?", "Can I see all the options?", "Is there a list of the flags?").
+_YES_NO = re.compile(
+    r"(^|[.?!]\s+)(is|are|was|were|do|does|did|has|have|can|could|will|would|should|must|may)\s+"
+    r"(?!you\b|(i|we)\s+(see|get|have|view)\b|there\b[^?!]*\blist\b)[^?!]*", re.IGNORECASE)
 LIST_CANDIDATES = 20  # candidates whose sections (and their ancestors) are considered as "the list"
 MIN_ITEM_CHARS = 350  # never trim a list item below this (heading + first lines)
 MAX_NODE_CHILDREN = 60  # sub-headings included when describing a section for selection
@@ -36,7 +41,7 @@ NESTED_BY_WORDING = True  # chooser undecided between nested lists: the question
 
 
 def is_list_question(question: str) -> bool:
-    return bool(_LIST_QUESTION.search(_NOT_A_LIST.sub(" ", question)))
+    return bool(_LIST_QUESTION.search(_NOT_A_LIST.sub(" ", _YES_NO.sub(" ", question))))
 
 
 def names_code(name: str, code: str) -> bool:

@@ -1,40 +1,76 @@
-{"question": "Could you list the supported platforms?", "list": true}
-{"question": "I'd like a list of the dependencies.", "list": true}
-{"question": "List what I need before the first lab session.", "list": true}
-{"question": "Show me every environment variable tqdm reads.", "list": true}
-{"question": "Tell me all the ways to install pandas.", "list": true}
-{"question": "What are the names of all the exceptions?", "list": true}
-{"question": "Explain each command line flag.", "list": true}
-{"question": "Go through every section and summarize it.", "list": true}
-{"question": "For each grade, what is the point value?", "list": true}
-{"question": "Which extras does httpcore list?", "list": true}
-{"question": "Give me the complete list of parameters.", "list": true}
-{"question": "Compare all the progress bar submodules.", "list": true}
-{"question": "What does each option do?", "list": true}
-{"question": "What are all the penalties in the handbook?", "list": true}
-{"question": "Please list everything that was removed in 1.0.", "list": true}
-{"question": "Name every library Typer depends on.", "list": true}
-{"question": "Enumerate the steps to graduate.", "list": true}
-{"question": "Can I get a list of the submodules?", "list": true}
-{"question": "What did each release fix?", "list": true}
-{"question": "Describe all lab safety rules.", "list": true}
-{"question": "How do I turn a list into a progress bar?", "list": false}
-{"question": "Is there a mailing list for the project?", "list": false}
-{"question": "Does orjson serialize a list of dataclasses?", "list": false}
-{"question": "What happens if my list is empty?", "list": false}
-{"question": "Is Rich slower than print at all?", "list": false}
-{"question": "Do nested bars overwrite each other?", "list": false}
-{"question": "Why is the file read again each time I call it?", "list": false}
-{"question": "How do I run a function after every iteration?", "list": false}
-{"question": "Who keeps the list of overdue borrowers?", "list": false}
-{"question": "How can I print a message for each file I process?", "list": false}
-{"question": "Does tqdm slow down every iteration?", "list": false}
-{"question": "Is attendance taken at every lecture?", "list": false}
-{"question": "Can I update the bar on each chunk?", "list": false}
-{"question": "How long is the waiting list?", "list": false}
-{"question": "Where do I get the list of approved courses?", "list": false}
-{"question": "Does it work on all platforms?", "list": false}
-{"question": "Is the clinic open all day?", "list": false}
-{"question": "After all, is Chardet faster?", "list": false}
-{"question": "Can a list be used as a dictionary key?", "list": false}
-{"question": "How do I sort a list by date before printing it?", "list": false}
+{"question": "Could you list the supported platforms?", "list": true, "batch": 1}
+{"question": "I'd like a list of the dependencies.", "list": true, "batch": 1}
+{"question": "List what I need before the first lab session.", "list": true, "batch": 1}
+{"question": "Show me every environment variable tqdm reads.", "list": true, "batch": 1}
+{"question": "Tell me all the ways to install pandas.", "list": true, "batch": 1}
+{"question": "What are the names of all the exceptions?", "list": true, "batch": 1}
+{"question": "Explain each command line flag.", "list": true, "batch": 1}
+{"question": "Go through every section and summarize it.", "list": true, "batch": 1}
+{"question": "For each grade, what is the point value?", "list": true, "batch": 1}
+{"question": "Which extras does httpcore list?", "list": true, "batch": 1}
+{"question": "Give me the complete list of parameters.", "list": true, "batch": 1}
+{"question": "Compare all the progress bar submodules.", "list": true, "batch": 1}
+{"question": "What does each option do?", "list": true, "batch": 1}
+{"question": "What are all the penalties in the handbook?", "list": true, "batch": 1}
+{"question": "Please list everything that was removed in 1.0.", "list": true, "batch": 1}
+{"question": "Name every library Typer depends on.", "list": true, "batch": 1}
+{"question": "Enumerate the steps to graduate.", "list": true, "batch": 1}
+{"question": "Can I get a list of the submodules?", "list": true, "batch": 1}
+{"question": "What did each release fix?", "list": true, "batch": 1}
+{"question": "Describe all lab safety rules.", "list": true, "batch": 1}
+{"question": "How do I turn a list into a progress bar?", "list": false, "batch": 1}
+{"question": "Is there a mailing list for the project?", "list": false, "batch": 1}
+{"question": "Does orjson serialize a list of dataclasses?", "list": false, "batch": 1}
+{"question": "What happens if my list is empty?", "list": false, "batch": 1}
+{"question": "Is Rich slower than print at all?", "list": false, "batch": 1}
+{"question": "Do nested bars overwrite each other?", "list": false, "batch": 1}
+{"question": "Why is the file read again each time I call it?", "list": false, "batch": 1}
+{"question": "How do I run a function after every iteration?", "list": false, "batch": 1}
+{"question": "Who keeps the list of overdue borrowers?", "list": false, "batch": 1}
+{"question": "How can I print a message for each file I process?", "list": false, "batch": 1}
+{"question": "Does tqdm slow down every iteration?", "list": false, "batch": 1}
+{"question": "Is attendance taken at every lecture?", "list": false, "batch": 1}
+{"question": "Can I update the bar on each chunk?", "list": false, "batch": 1}
+{"question": "How long is the waiting list?", "list": false, "batch": 1}
+{"question": "Where do I get the list of approved courses?", "list": false, "batch": 1}
+{"question": "Does it work on all platforms?", "list": false, "batch": 1}
+{"question": "Is the clinic open all day?", "list": false, "batch": 1}
+{"question": "After all, is Chardet faster?", "list": false, "batch": 1}
+{"question": "Can a list be used as a dictionary key?", "list": false, "batch": 1}
+{"question": "How do I sort a list by date before printing it?", "list": false, "batch": 1}
+{"question": "Would you explain every kind of constraint?", "list": true, "batch": 2}
+{"question": "Can we get all the release dates?", "list": true, "batch": 2}
+{"question": "Is there a complete list of grades?", "list": true, "batch": 2}
+{"question": "Are there exceptions? Name all of them.", "list": true, "batch": 2}
+{"question": "Could you go over each requirement for graduation?", "list": true, "batch": 2}
+{"question": "Will you summarize all the sections?", "list": true, "batch": 2}
+{"question": "What does every column in the table mean?", "list": true, "batch": 2}
+{"question": "Which rules apply to all labs?", "list": true, "batch": 2}
+{"question": "I need every option that changes dates.", "list": true, "batch": 2}
+{"question": "Do you know all the backends it supports?", "list": true, "batch": 2}
+{"question": "Give an overview of all the changes since 1.0.", "list": true, "batch": 2}
+{"question": "Has it changed much? Describe every release.", "list": true, "batch": 2}
+{"question": "Tell me what each extra installs.", "list": true, "batch": 2}
+{"question": "Who maintains each package?", "list": true, "batch": 2}
+{"question": "What are all of the deadlines?", "list": true, "batch": 2}
+{"question": "Can you tell me every fee students may pay?", "list": true, "batch": 2}
+{"question": "Summarize all emergency procedures.", "list": true, "batch": 2}
+{"question": "Walk me through every step of the setup.", "list": true, "batch": 2}
+{"question": "Is every student required to do training?", "list": false, "batch": 2}
+{"question": "Are all labs covered by the same rules?", "list": false, "batch": 2}
+{"question": "Does the final exam count the same in every course?", "list": false, "batch": 2}
+{"question": "Do I need to wear goggles in all labs?", "list": false, "batch": 2}
+{"question": "Should I close the bar after each loop?", "list": false, "batch": 2}
+{"question": "Can I reset the bar for every file?", "list": false, "batch": 2}
+{"question": "Did all releases support Python 3.7?", "list": false, "batch": 2}
+{"question": "Will orjson keep all my keys in order?", "list": false, "batch": 2}
+{"question": "Must each student take the safety quiz?", "list": false, "batch": 2}
+{"question": "Has the pool always closed all connections?", "list": false, "batch": 2}
+{"question": "My bar is slow. Does it redraw on every update?", "list": false, "batch": 2}
+{"question": "Are errors shown for each failed request?", "list": false, "batch": 2}
+{"question": "Is it safe to share one client between all threads?", "list": false, "batch": 2}
+{"question": "Could a single option apply to every type?", "list": false, "batch": 2}
+{"question": "Does Rich highlight all languages?", "list": false, "batch": 2}
+{"question": "Would it retry each failed connection?", "list": false, "batch": 2}
+{"question": "May I borrow all the equipment at once?", "list": false, "batch": 2}
+{"question": "Have all known bugs been fixed?", "list": false, "batch": 2}
