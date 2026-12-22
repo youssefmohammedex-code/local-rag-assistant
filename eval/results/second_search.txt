@@ -1,0 +1,88 @@
+######## [wrongly refused] How do I drop the fractions of a second from timestamps in orjson?
+first (5 s): I don't know based on the provided documents. The passages do not contain information on how to drop the fractions of a second from timestamps in orjson. The passages discuss the serialization and deserialization of `datetime` objects, the performance of orjson compared to the standard `json` library, and options for handling datetimes, but do not provide a method for removing fractional seconds from timestamps.
+--- second search 10 s, 6 new passages, answer 116 s, ANSWERED
+To drop the fractions of a second from timestamps in orjson, you can use the `OPT_OMIT_MICROSECONDS` option. This option will remove the microsecond part of the timestamp, effectively dropping the fractions of a second. Here is an example of how to use this option [2]:
+
+```python
+>>> import orjson, datetime
+>>> orjson.dumps(
+ datetime.datetime(1970, 1, 1, 0, 0, 0, 1),
+ )
+b'"1970-01-01T00:00:00.000001"'
+>>> orjson.dumps(
+ datetime.datetime(1970, 1, 1, 0, 0, 0, 1),
+ option=orjson.OPT_OMIT_MICSECONDS,
+ )
+b'"1970-01-01T00:00:00"'
+```
+
+
+######## [wrongly refused] Can other threads run while orjson is working?
+first (4 s): I don't know based on the provided documents. The passages do not mention or discuss whether other threads can run while orjson is working. There is no information given about orjson's thread safety or its interaction with other threads during its operation. [1] [2] [4] [7] [9] [10]
+--- second search 10 s, 6 new passages, answer 41 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not contain any information about whether other threads can run while orjson is working.
+
+######## [wrongly refused] How much smaller is charset-normalizer than chardet?
+first (4 s): I don't know based on the provided documents. The passages do not contain any information comparing the size or file size of charset-normalizer to chardet.
+--- second search 10 s, 6 new passages, answer 60 s, ANSWERED
+According to the information provided, charset-normalizer is approximately 6 times smaller than chardet in terms of wheel size. Specifically, charset-normalizer has a wheel size of about 250 kB, while chardet has a wheel size of about 1500 kB [1].
+
+######## [wrongly refused] Will httpcore follow a 301 for me?
+first (3 s): I don't know based on the provided documents. The passages do not mention or discuss how httpcore handles HTTP status codes like 301 (Moved Permanently). They focus on features such as HTTP/2 support, connection pooling, and error handling, but do not provide information on following redirects.
+--- second search 9 s, 6 new passages, answer 54 s, REFUSED AGAIN
+I don't know based on the provided documents. The documents do not mention whether httpcore will follow a 301 redirect or any other specific behavior related to handling HTTP redirects. The documents focus on backend support, error handling, and HTTP/2 support, but do not provide information on redirect handling.
+
+######## [wrongly refused] How large can response headers be in httpcore?
+first (3 s): I don't know based on the provided documents. The passages do not mention any specific size limit for response headers in httpcore.
+--- second search 9 s, 6 new passages, answer 45 s, ANSWERED
+- The allowable HTTP header size in httpcore can be up to 100kB. [1]
+
+######## [no answer in the documents] Can orjson write directly to a file on disk?
+first (103 s): orjson does not provide functionality for reading from or writing to files directly. The passages mention that orjson supports deserialization from and serialization to various input types such as `bytes`, `bytearray`, `memoryview`, and `str` [5, 10], but do not include any information about writing to or reading from files [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].
+--- second search 0 s, 0 new passages, answer 0 s, NOT TRIED
+
+
+######## [no answer in the documents] How do I make tqdm play a sound when the loop is done?
+first (91 s): I don't know based on the provided documents. The passages do not mention or describe how to make tqdm play a sound when a loop is completed. They focus on using tqdm for progress bars, integration with various frameworks, and customization options, but do not include information on audio notifications.
+--- second search 8 s, 6 new passages, answer 65 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not mention any functionality or method in `tqdm` for making sounds or playing audio when a loop is completed. The closest related functionality is the `tqdm.write` method, which is noted to be thread-safe in Python 3 [1], but there is no mention of sound or audio functionality.
+
+######## [no answer in the documents] How do I encrypt the values in my .env file?
+first (69 s): I don't know based on the provided documents. The passages do not contain any information about encrypting values in a .env file. They discuss how to use and manage .env files, variable expansion, and how to load environment variables, but do not address encryption methods.
+--- second search 7 s, 6 new passages, answer 40 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not contain any information about encrypting values in a .env file. They discuss how to use and manage the .env file, but do not mention encryption methods.
+
+######## [no answer in the documents] Which database does Typer store its commands in?
+first (47 s): I don't know based on the provided documents. The passages do not mention any database that Typer uses to store its commands.
+--- second search 9 s, 6 new passages, answer 51 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not mention any database that Typer uses to store its commands. They discuss dependencies, usage, and features of Typer but do not provide information about storing commands in a database. [1][2][3][4][5][6]
+
+######## [no answer in the documents] How do I send a file upload with a progress bar in httpcore?
+first (66 s): I don't know based on the provided documents. The passages discuss sending HTTP requests, installing and using `httpcore`, and some of its features like HTTP/2 support and connection pooling. However, they do not provide any information on how to send file uploads with a progress bar using `httpcore`.
+--- second search 9 s, 6 new passages, answer 48 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not contain any information about sending file uploads with progress bars in httpcore.
+
+######## [no answer in the documents] Can Rich export a table to Excel?
+first (63 s): I don't know based on the provided documents. The passages do not mention any functionality for exporting tables or any other renderables to Excel. They focus on rendering tables, progress bars, and other rich text outputs directly in the terminal or console.
+--- second search 12 s, 6 new passages, answer 50 s, ANSWERED
+Rich can render pretty tables, but it does not directly export tables to Excel. The passage mentions that Rich can render pretty tables but does not include any information about exporting tables to Excel [3].
+
+######## [no answer in the documents] Does httpcore cache responses between runs of my program?
+first (49 s): I don't know based on the provided documents. The passages do not mention any caching mechanism for httpcore responses between program runs. They discuss connection pooling, HTTP/1.1 and HTTP/2 support, and async interfaces, but do not provide information on response caching. [9]
+--- second search 12 s, 6 new passages, answer 57 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not mention any caching mechanism for httpcore responses between program runs. There are no details about how httpcore handles caching or manages state between executions of a program. [1-6]
+
+######## [no answer in the documents] How much is the tuition fee per semester?
+first (66 s): I don't know based on the provided documents. The documents do not contain any information about tuition fees.
+--- second search 9 s, 5 new passages, answer 23 s, REFUSED AGAIN
+I don't know based on the provided documents.
+
+######## [no answer in the documents] Can I bring my dog to campus?
+first (56 s): I don't know based on the provided documents. The passages do not mention any policies regarding bringing pets to the campus. [1][2][3][4][5][6][7][8][9][10]
+--- second search 7 s, 5 new passages, answer 32 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not mention any policies regarding bringing pets to the campus, including dogs. [1-5]
+
+######## [no answer in the documents] What is the Wi-Fi password in the labs?
+first (48 s): I don't know based on the provided documents. The passages do not contain any information about Wi-Fi passwords in the labs.
+--- second search 11 s, 5 new passages, answer 30 s, REFUSED AGAIN
+I don't know based on the provided documents. The passages do not contain any information about Wi-Fi passwords in the labs. [5]

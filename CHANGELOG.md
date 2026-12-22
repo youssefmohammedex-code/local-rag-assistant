@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A second search after "I don't know":** people often ask in other words than the documents use. When nothing is found, DocChat now searches once more with the words a manual would use, and answers from what that finds. Of 5 questions it wrongly refused, 3 are now answered; on 10 questions the documents can't answer, it invented nothing. It takes about a minute more, only after a refusal; `RAG_SECOND_SEARCH=0` turns it off.
 - **Less padding in ordinary answers:** the model is told to leave out what wasn't asked: remarks about the passages, reasons they don't give, closing summaries. On 12 unseen questions the answers are 27% shorter and hold as many of the expected facts (38 of 40, from 35).
 - **No "I don't know" after a correct answer:** the sentence is removed when it follows an answer that cites passages. Real refusals are unchanged.
 - **Fewer ordinary questions mistaken for list questions:** "What GPA do I need for the Dean's Honor List?" or "Why do the bars overlap each other?" was read as a request for a whole list, and the model got up to 44 passages instead of 10. The same goes for yes/no questions: "Is it safe to share one httpcore pool between all threads?" took 300 s and ended in "I don't know"; it now takes 87 s and is answered. On 76 fresh wordings, 38 of them ordinary questions, all 38 used to be mistaken for lists and none is now.

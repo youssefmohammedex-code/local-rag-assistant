@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 346 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 351 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -209,6 +209,7 @@ Set these as environment variables, or pass the CLI flags `--chunk-size`, `--chu
 | `RAG_RETRIEVAL` | `hybrid` (or `vector`) |
 | `RAG_ANSWER_CACHE` | `1`: a repeated question (same settings and documents) gets its saved answer; `0` turns it off. `ask --no-cache` or the app's **Regenerate** writes a new one |
 | `RAG_RERANK` / `RAG_RERANK_POOL` | `minilm` (or `bge`, `off`) / `20` results re-ordered; the model (~91 MB) is downloaded on first use, and search keeps its own ranking if that fails |
+| `RAG_SECOND_SEARCH` | `1`: after an "I don't know", search once more in the words the documents may use, and answer again (about a minute more). `0` turns it off |
 | `RAG_ENTAILMENT` | `1`: the citation check also flags sentences their passage contradicts; the model (~87 MB) is downloaded on first use, and the word check runs alone if that fails. `0` turns it off |
 | `RAG_REWRITE_MODEL` | Chat model that rewrites follow-ups; empty: the answer model. `qwen2.5:3b` saves 6–9 s per follow-up and found one fewer passage in 23 ([details](docs/EVALUATION.md#a-smaller-model-for-the-rewrite)) |
 | `RAG_FOLLOWUPS` | `1`: a question after the first is rewritten into a standalone one before searching (one short model call); `0` searches it as typed |
@@ -274,7 +275,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 346 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 351 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 

@@ -46,6 +46,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [One ordinary word too many](#one-ordinary-word-too-many)
   - [Questions in other words](#questions-in-other-words)
   - [Yes/no questions read as list questions](#yesno-questions-read-as-list-questions)
+  - [A second search](#a-second-search)
 
 ## Retrieval evaluation harness
 
@@ -1469,3 +1470,35 @@ The missed one, "Is there a complete list of grades?", was lost by the change in
 | Score within 4 of the best, at least 4 | 3 | 72% |
 
 The scores do no better than a fixed number, and even 8 passages lose an answer, so all 10 stay. The held-out questions weren't used.
+
+### A second search
+
+**Why:** 24 of the [questions in other words](#questions-in-other-words) were answered for real and every answer was read against the documents (`eval/results/everyday_answers.jsonl`). The 24 include 10 whose expected text the search had missed, so they are harder than average:
+
+| Answer | Questions |
+|---|---|
+| Right | 13 |
+| **"I don't know", although the documents say it** | **5** |
+| Wrong or misleading | 5 |
+| About another package than the one meant ("Is there something for async code?") | 1 |
+
+All 5 refusals had the same cause: the passage wasn't among the 10. The question says "follow a 301", the document "handle redirects".
+
+**The change** (`rag/second_search.py`): when an answer starts with "I don't know based on the provided documents", the model is asked for the keywords a manual would use, the search runs again with the question and those keywords, and the question is answered from the first 6 passages that weren't shown before. If that is a refusal too, the first answer stays. Answers that were given are never touched.
+
+**Choosing the search,** on the 7 development questions whose expected text was missed. Found among 10 new passages:
+
+| Second search | Found |
+|---|---|
+| Further down the first search | 3 of 7 |
+| A made-up sentence from the manual, with or without the question | 5 of 7 |
+| Keywords alone | 5 of 7 |
+| **Keywords and the question** | **6 of 7, always in the first 3** |
+
+**The whole path, for real** (`eval/results/second_search.txt`):
+- **The 5 wrong refusals: 3 now get the right answer.** They are 2 of the 3 held-out ones (leaving out microseconds, the size compared with chardet) and 1 of the 2 development ones (header size). One of the 3 misspells the option in its code sample, though not in its text.
+- **10 questions the documents can't answer,** written before the run ("What is the Wi-Fi password in the labs?"): nothing was invented. 8 were refused twice, 1 was answered at once with "orjson does not provide functionality for..." and 1 changed from "I don't know" to "it does not directly export tables to Excel", which the passages don't say either way.
+
+**Cost:** only after a refusal: 7-12 s for the keywords and 23-65 s for the second answer when it is a refusal too. The first answer stays on screen meanwhile. `RAG_SECOND_SEARCH=0` turns it off. List questions don't use it, because their answer follows the list the first search picked.
+
+**Left:** the 5 wrong or misleading answers. Two had the right passage and misread it: `smoothing` should go towards 0 for a steadier estimate, not 1, and hiding a dataclass field also needs `OPT_PASSTHROUGH_DATACLASS`.
