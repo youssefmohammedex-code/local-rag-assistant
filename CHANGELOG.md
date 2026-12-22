@@ -4,7 +4,7 @@
 
 - **Less padding in ordinary answers:** the model is told to leave out what wasn't asked: remarks about the passages, reasons they don't give, closing summaries. On 12 unseen questions the answers are 27% shorter and hold as many of the expected facts (38 of 40, from 35).
 - **No "I don't know" after a correct answer:** the sentence is removed when it follows an answer that cites passages. Real refusals are unchanged.
-- **Fewer ordinary questions mistaken for list questions:** "What GPA do I need for the Dean's Honor List?" or "Why do the bars overlap each other?" was read as a request for a whole list, and the model got up to 44 passages instead of 10. On 40 fresh wordings, such mistakes drop from 20 to 5, and no real list question is missed.
+- **Fewer ordinary questions mistaken for list questions:** "What GPA do I need for the Dean's Honor List?" or "Why do the bars overlap each other?" was read as a request for a whole list, and the model got up to 44 passages instead of 10. The same goes for yes/no questions: "Is it safe to share one httpcore pool between all threads?" took 300 s and ended in "I don't know"; it now takes 87 s and is answered. On 76 fresh wordings, 38 of them ordinary questions, all 38 used to be mistaken for lists and none is now.
 - **A few more wrong passage numbers corrected:** when only one passage backs a sentence, its number is now corrected even if the sentence adds an ordinary word, such as "qualify". Numbers and code must still all match.
 - **Fixed: old saved answers after updating to 1.13.0.** Its changes to list answers didn't reset the answer cache, so a question asked before the update could still get its old answer. Saved answers from earlier versions are no longer used.
 

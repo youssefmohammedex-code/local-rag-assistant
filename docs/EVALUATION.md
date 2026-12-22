@@ -45,6 +45,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Less padding in ordinary answers](#less-padding-in-ordinary-answers)
   - [One ordinary word too many](#one-ordinary-word-too-many)
   - [Questions in other words](#questions-in-other-words)
+  - [Yes/no questions read as list questions](#yesno-questions-read-as-list-questions)
 
 ## Retrieval evaluation harness
 
@@ -1439,4 +1440,32 @@ Other passages had held those answers all along. So the expected-text score is a
 - **40 fresh wordings**, labelled before the rule was run on them once (`eval/q_list_wordings.jsonl`): ordinary questions taken for lists 20 → **5** of 20, list questions missed 0 of 20.
 - **Answers:** all four are right with 10 passages. Three were also compared with the old rule, whose answers were right too, so the gain is less to read, not better answers. Times aren't given: the runs weren't comparable.
 
-**Left:** yes/no questions such as "Does it work on all platforms?" are still read as list questions. They get a right but slower answer.
+**Left:** yes/no questions such as "Does it work on all platforms?" were still read as list questions; see the next section.
+
+### Yes/no questions read as list questions
+
+**The change** (`_YES_NO` in `rag/lists.py`): a question that starts with "is", "does", "can" and so on is no longer a list question, unless it asks to be shown the list ("Can you describe every module?", "Can I see all the options?", "Is there a list of all the flags?").
+
+**36 more fresh wordings**, labelled before the rule was run on them (batch 2 in `eval/q_list_wordings.jsonl`):
+
+| | Ordinary questions taken for lists | List questions missed |
+|---|---|---|
+| Before | 18 of 18 | 1 of 18 |
+| With the rule | **0 of 18** | 1 of 18 |
+
+The missed one, "Is there a complete list of grades?", was lost by the change in the previous section, not by this one. "A complete list of" and "a full list of" now count as requests. No list question in this repository's question sets is lost.
+
+**Three questions answered for real**, with and without the rule:
+- **"Is it safe to share one httpcore pool between all threads?"** Without it: 44 passages, mostly changelog, **300 s, and "I don't know"**, although the README says "Thread-safe / task-safe connection pooling". With it: 10 passages, **87 s, and the right answer** with its citation.
+- **The other two** (goggles in all labs, tqdm slowing every iteration) got the same 10 passages either way, because no list matched them. Their answers are right both times.
+
+**Also tried and dropped: cutting passages the re-ranker finds irrelevant.** Reading 10 passages is most of an ordinary answer's wait. On 70 development questions, 62 have their expected text among the 10:
+
+| Rule | Expected texts lost | Text left to read |
+|---|---|---|
+| Always 8 passages | 1 | 80% |
+| Always 6 passages | 3 | 61% |
+| Score within 6 of the best, at least 4 | 1 | 81% |
+| Score within 4 of the best, at least 4 | 3 | 72% |
+
+The scores do no better than a fixed number, and even 8 passages lose an answer, so all 10 stay. The held-out questions weren't used.
