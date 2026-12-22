@@ -1,6 +1,8 @@
 """List questions ("describe every module") get one extra passage per sub-section."""
 
 import dataclasses
+import json
+from pathlib import Path
 
 import pytest
 
@@ -17,9 +19,31 @@ from rag.store import Hit, children_in_outline
     ("Who owns the Backend API module?", False),
     ("What did decision D13 decide?", False),
     ("Is the overall plan realistic?", False),  # "overall" is not "all"
+    ("Why do the bars overlap each other?", False),
+    ("How do I keep short loops from showing a bar at all?", False),
+    ("Why does it ask for a password every time?", False),
+    ("Do all modules depend on each other?", True),  # still says "all"
+    ("What GPA do I need for the Dean's Honor List?", False),
+    ("Where can I find the list of changes between releases?", False),
+    ("Can I pass a list to dumps?", False),
+    ("How do I add a line break at the end of each record?", False),
+    ("How does it sort a list?", False),
+    ("How do I see all the options for each type?", True),
+    ("Please list the modules.", True),
+    ("Can you list the decisions?", True),
+    ("Give me a list of the modules.", True),
+    ("Which releases does the changelog list?", True),
+    ("How does each module work?", True),
 ])
 def test_list_question_detection(question, expected):
     assert is_list_question(question) is expected
+
+
+def test_no_fresh_wording_of_a_list_question_is_missed():
+    path = Path(__file__).parent.parent / "eval" / "q_list_wordings.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [r["question"] for r in rows if r["list"] and not is_list_question(r["question"])] == []
+    assert sum(not r["list"] and is_list_question(r["question"]) for r in rows) <= 5  # yes/no questions with "every"
 
 
 OUTLINE = [  # (chunk id, section) in document order
@@ -137,7 +161,7 @@ def test_lists_come_only_from_documents_the_search_found(pipeline, monkeypatch):
     _setup(pipeline, list_char_budget=50_000)
     (pipeline.settings.docs_dir / "pandas.md").write_text(PANDAS, encoding="utf-8")
     pipeline.ingest()
-    question = "Where is the list of changes between pandas releases?"
+    question = "List the changes between pandas releases."  # the question above no longer counts as one
     assert {h.source for h in pipeline.store.search(question, 2, "hybrid")} == {"pandas.md"}
     assert {h.source for h in pipeline.retrieve(question, k=2)} == {"pandas.md"}
     monkeypatch.setattr(pl, "LISTS_FROM_FOUND_DOCUMENTS", False)  # before: the guide's modules came along

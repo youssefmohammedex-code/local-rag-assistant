@@ -1,0 +1,40 @@
+{"question": "Could you list the supported platforms?", "list": true}
+{"question": "I'd like a list of the dependencies.", "list": true}
+{"question": "List what I need before the first lab session.", "list": true}
+{"question": "Show me every environment variable tqdm reads.", "list": true}
+{"question": "Tell me all the ways to install pandas.", "list": true}
+{"question": "What are the names of all the exceptions?", "list": true}
+{"question": "Explain each command line flag.", "list": true}
+{"question": "Go through every section and summarize it.", "list": true}
+{"question": "For each grade, what is the point value?", "list": true}
+{"question": "Which extras does httpcore list?", "list": true}
+{"question": "Give me the complete list of parameters.", "list": true}
+{"question": "Compare all the progress bar submodules.", "list": true}
+{"question": "What does each option do?", "list": true}
+{"question": "What are all the penalties in the handbook?", "list": true}
+{"question": "Please list everything that was removed in 1.0.", "list": true}
+{"question": "Name every library Typer depends on.", "list": true}
+{"question": "Enumerate the steps to graduate.", "list": true}
+{"question": "Can I get a list of the submodules?", "list": true}
+{"question": "What did each release fix?", "list": true}
+{"question": "Describe all lab safety rules.", "list": true}
+{"question": "How do I turn a list into a progress bar?", "list": false}
+{"question": "Is there a mailing list for the project?", "list": false}
+{"question": "Does orjson serialize a list of dataclasses?", "list": false}
+{"question": "What happens if my list is empty?", "list": false}
+{"question": "Is Rich slower than print at all?", "list": false}
+{"question": "Do nested bars overwrite each other?", "list": false}
+{"question": "Why is the file read again each time I call it?", "list": false}
+{"question": "How do I run a function after every iteration?", "list": false}
+{"question": "Who keeps the list of overdue borrowers?", "list": false}
+{"question": "How can I print a message for each file I process?", "list": false}
+{"question": "Does tqdm slow down every iteration?", "list": false}
+{"question": "Is attendance taken at every lecture?", "list": false}
+{"question": "Can I update the bar on each chunk?", "list": false}
+{"question": "How long is the waiting list?", "list": false}
+{"question": "Where do I get the list of approved courses?", "list": false}
+{"question": "Does it work on all platforms?", "list": false}
+{"question": "Is the clinic open all day?", "list": false}
+{"question": "After all, is Chardet faster?", "list": false}
+{"question": "Can a list be used as a dictionary key?", "list": false}
+{"question": "How do I sort a list by date before printing it?", "list": false}
