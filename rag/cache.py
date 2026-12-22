@@ -20,8 +20,9 @@ from pathlib import Path
 from rag.store import Hit
 
 # Bump when prompts or answer post-processing change, so old answers aren't served by new code.
-CACHE_VERSION = 5  # 2: citation numbers corrected; 3: broken links restored; 4: nested lists, unbacked sections;
-# 5: a rewritten section gets its own list item's passages, not an outer item's
+CACHE_VERSION = 6  # 2: citation numbers corrected; 3: broken links restored; 4: nested lists, unbacked sections;
+# 5: a rewritten section gets its own list item's passages, not an outer item's; 6: list answers from the chosen
+# list only and releases by name or place (1.13.0, which missed this bump), less padding
 MAX_ENTRIES = 500
 
 

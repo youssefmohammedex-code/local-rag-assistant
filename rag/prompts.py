@@ -34,7 +34,11 @@ MODES: dict[str, Mode] = {
             "If the question asks about several things (for example 'all', 'every', 'list', "
             "'compare', 'explain'), cover each one; do not stop after the first few. "
             "Format with Markdown: short headings or bullet points for multi-part answers, "
-            "and keep important specifics such as names, numbers, rules and steps."
+            "and keep important specifics such as names, numbers, rules and steps. "
+            # Against padding, some of it invented. Asking for a short, direct answer as well was tried and
+            # dropped: it lost 1 fact in 10 (docs/EVALUATION.md, "Less padding in ordinary answers").
+            "Leave out what was not asked: remarks about the passages or about your answer, reasons or advice the "
+            "passages do not give, and a closing summary."
         ),
     ),
     "concise": Mode(k=4, instructions="Answer in 1-3 sentences."),
