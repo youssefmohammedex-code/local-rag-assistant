@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fewer and fairer warnings in the citation check:** in ordinary answers, 11 of 13 warnings that "the passage seems to say otherwise" were on true sentences. The warning now shows the passage's line and asks you to compare. `orjson.JSONDecodeError` is recognised where the documents write `JSONDecodeError`, and sentences like "Here is the relevant code snippet" are no longer judged.
 - **A second search after "I don't know":** people often ask in other words than the documents use. When nothing is found, DocChat now searches once more with the words a manual would use, and answers from what that finds. Of 5 questions it wrongly refused, 3 are now answered; on 10 questions the documents can't answer, it invented nothing. It takes about a minute more, only after a refusal; `RAG_SECOND_SEARCH=0` turns it off.
 - **Less padding in ordinary answers:** the model is told to leave out what wasn't asked: remarks about the passages, reasons they don't give, closing summaries. On 12 unseen questions the answers are 27% shorter and hold as many of the expected facts (38 of 40, from 35).
 - **No "I don't know" after a correct answer:** the sentence is removed when it follows an answer that cites passages. Real refusals are unchanged.

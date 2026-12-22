@@ -47,6 +47,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Questions in other words](#questions-in-other-words)
   - [Yes/no questions read as list questions](#yesno-questions-read-as-list-questions)
   - [A second search](#a-second-search)
+  - [False warnings on right answers](#false-warnings-on-right-answers)
 
 ## Retrieval evaluation harness
 
@@ -960,6 +961,8 @@ Some answers are fine: the student handbook answer is complete and correct, only
 
 The 2 false flags are both correct sentences: "`Timezone` can be used with `None` to express that a naive datetime is allowed" (the passage: "`Annotated[datetime, Timezone(None)]` must be a naive datetime") and "Run `python -m pip install rich` to install".
 
+**Later finding:** in ordinary answers most of its flags are false, see [False warnings on right answers](#false-warnings-on-right-answers).
+
 **What it changes in real answers: nothing yet.** On the 12 current benchmark answers it flags no sentence, so the citation check stays at 160 of 165. Of the 120 labeled sentences the word check accepts, only 1 was wrong, and that one adds a detail ("and failed connections") rather than reversing one, which a contradiction check doesn't look for. qwen2.5:7b copies its passages closely, so the measured value is a safety net for the case the word check was blind to, at no measured cost in false alarms on held-out documents.
 
 **Where it runs:** only in the check shown with an answer (the app, the CLI and the benchmark report). Section repair and citation correction keep the word check alone, so answers are generated exactly as before. The model loads in about 5 s the first time, then checks a benchmark answer in 0.2–1.3 s. If it can't be downloaded, the word check runs alone, with a warning. `RAG_ENTAILMENT=0` turns it off.
@@ -1502,3 +1505,33 @@ All 5 refusals had the same cause: the passage wasn't among the 10. The question
 **Cost:** only after a refusal: 7-12 s for the keywords and 23-65 s for the second answer when it is a refusal too. The first answer stays on screen meanwhile. `RAG_SECOND_SEARCH=0` turns it off. List questions don't use it, because their answer follows the list the first search picked.
 
 **Left:** the 5 wrong or misleading answers. Two had the right passage and misread it: `smoothing` should go towards 0 for a steadier estimate, not 1, and hiding a dataclass field also needs `OPT_PASSTHROUGH_DATACLASS`.
+
+### False warnings on right answers
+
+**Why:** 19 more everyday questions (`eval/q_everyday.jsonl`), each with the right answer written down before the run, were answered for real (`eval/results/everyday_answers_new.jsonl`). **17 of 19 answers are right.** One misread the settings (a bar that seems stuck needs `miniters=1`; the answer starts with `unit_scale`), and one was refused, also after the [second search](#a-second-search) (`dynamic_ncols`), so that search has now rescued 3 of 6 wrong refusals. What stood out were the warnings: 10 sentences in the right answers were flagged, most of them true.
+
+**The data:** 328 saved ordinary answers with their passages rebuilt by the current search, 620 cited sentences. The concise and detailed answers of `compact_heldout_*` were held out. All flags on the rest were read by hand.
+
+**The meaning check is much less reliable here than on list answers.** [Its evaluation](#checking-what-a-cited-sentence-means) found 2 false flags in 995 real sentences, but nearly all of those are copied changelog bullets. In ordinary answers it called 13 sentences contradicted, and **11 of the 13 are true**. "This will add a `+00:00` suffix" was compared with a line about another option, and "orjson does not support JSON Lines" with the heading "Will it support NDJSON or JSONL?".
+
+**Tried and dropped:**
+
+| Rule (development answers) | False flags left, of 10 | Falsified sentences caught, of 179 |
+|---|---|---|
+| Not for sentences starting with "This", "It", … | 8 | 158 |
+| At least 60% of the words in the compared line | 7 | 140 |
+| Not against questions and headings | 7 | 171 |
+| Not if a nearby line entails the sentence | 9 | 175 |
+| The first three together | 3 | 120 |
+
+- **A higher threshold** can't help: the model is 81-100% sure of the false ones, most of them 95% or more.
+- **A second opinion from qwen2.5:7b** on flagged sentences only (4-5 s each) dropped 11 of 13 flags on development answers. On the held-out ones there was a single flag, a false one, and it kept it, while losing 16 of 30 falsified sentences. A clear cost for an unproven gain.
+
+**What changed instead:**
+- **The wording.** The flag no longer says "the passage seems to say otherwise", which was usually untrue. It says "compare it with the passage" and shows the line, so checking takes a glance.
+- **Dotted names** match when the passage has each part: `orjson.JSONDecodeError` against orjson's own `JSONDecodeError`. Version numbers must still match whole.
+- **Sentences that only point somewhere** ("Here is the relevant code snippet", "These steps are detailed in passage 1") are no longer judged, and "Based on the provided documents," no longer counts as part of a claim.
+
+**Result of the word rules:** 7 distinct sentences changed on the development answers, all 7 rightly (2 now supported, 5 no longer judged). On the held-out answers nothing changed, so they do no harm there, but the gain is shown on the development answers only.
+
+**Left:** true sentences in the answer's own words still get "no passage clearly supports it", such as "Since 220 volts is significantly higher than 50 volts, you would need a teaching assistant". The word check can't tell a sound conclusion from an invented one.

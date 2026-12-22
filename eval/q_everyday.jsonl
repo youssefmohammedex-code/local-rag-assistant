@@ -1,0 +1,19 @@
+{"docs": "gen", "question": "My progress bar fills the log file with thousands of lines. How do I make it update only every few seconds?", "expected": "mininterval=5 (seconds), or export TQDM_MININTERVAL=5"}
+{"docs": "gen", "question": "I resize my terminal and the bar keeps its old width. What do I change?", "expected": "dynamic_ncols=True"}
+{"docs": "gen", "question": "Some of my steps take a second and others a minute, and the bar seems stuck. What should I set?", "expected": "miniters=1"}
+{"docs": "gen", "question": "I exported a variable in my shell, but I want the one in the .env file to win.", "expected": "load_dotenv(override=True)"}
+{"docs": "gen", "question": "Can I read a .env file without touching the real environment?", "expected": "dotenv_values, which returns a dict"}
+{"docs": "gen", "question": "A package I can't edit loads the .env file in production. How do I stop it?", "expected": "PYTHON_DOTENV_DISABLED=1"}
+{"docs": "gen", "question": "My .env file has a name with nothing after it, not even an equals sign. What do I get?", "expected": "dotenv_values gives None for it; load_dotenv ignores it (FOO= would be an empty string)"}
+{"docs": "gen", "question": "orjson gives me bytes where json gave me a string. Is that normal?", "expected": "Yes: orjson.dumps returns bytes"}
+{"docs": "gen", "question": "I wrote a default function for orjson and some values come out as null. Why?", "expected": "The function returns None implicitly for types it doesn't handle; it must raise an exception such as TypeError"}
+{"docs": "gen", "question": "Can I get four spaces of indentation from orjson?", "expected": "No: only OPT_INDENT_2, other levels are not supported"}
+{"docs": "gen", "question": "My dates have no time zone. Can orjson write them as UTC?", "expected": "Yes: option=orjson.OPT_NAIVE_UTC"}
+{"docs": "pdf", "question": "How can I see everything a Python object can do, using Rich?", "expected": "inspect(obj, methods=True) from rich"}
+{"docs": "pdf", "question": "Will Rich look right in the old Windows command prompt?", "expected": "Works, but the classic terminal is limited to 16 colors"}
+{"docs": "pdf", "question": "I'm writing a normal app. Should I call httpcore myself?", "expected": "Probably not: use a higher level library such as httpx"}
+{"docs": "pdf", "question": "How do I skip the formatting check when I commit to fsspec?", "expected": "git commit --no-verify"}
+{"docs": "sample", "question": "Can I still sign up for classes once the semester has started?", "expected": "Yes, during the first week of classes, for a fee of 500 EGP; not after"}
+{"docs": "sample", "question": "I got a C- in a class that another class in my major builds on. Is that good enough?", "expected": "No: a C or higher is required in a prerequisite; the course can be repeated"}
+{"docs": "sample", "question": "I was thrown out because of my grades. Can I fight it?", "expected": "Appeal to the Academic Affairs Committee within 14 days of the dismissal notice"}
+{"docs": "sample", "question": "Can I work on a 220 volt board by myself in the lab?", "expected": "No: never on live circuits above 50 volts without a teaching assistant present"}
