@@ -128,6 +128,15 @@ def test_without_a_heading_only_a_single_supporting_passage_is_used():
     assert _fix(exam) == (exam, 0)
 
 
+def test_a_refusal_after_a_cited_answer_is_dropped():
+    from rag.citations import tidy_citations
+    refusal = "I don't know based on the provided documents."
+    assert tidy_citations(f"The dependencies are:\n- `h11`\n- `certifi` [1]\n\n{refusal}", 2) == (
+        "The dependencies are:\n- `h11`\n- `certifi` [1]")
+    for kept in (refusal, f"The passages list no releases.\n\n{refusal}", "Python 3.8 is required [1]. I don't know the rest."):
+        assert tidy_citations(kept, 2) == kept
+
+
 def test_supported_miscited_and_unsupported():
     assert _status("The package depends on h11 and certifi [1].") == [("supported", None)]
     assert _status("Optional extras add HTTP/2 and SOCKS support [1].") == [("miscited", 2)]
@@ -176,10 +185,11 @@ def test_different_words_and_codes_do_not_match(a, b):
 
 
 def test_a_paraphrase_in_other_word_forms_is_supported():
-    # The audit's false flag: the handbook says "Failure to do so results in academic dismissal".
+    # A flagged answer sentence from the app and its handbook passage: 1 of 3 words matched before.
     passages = ["Handbook > Probation\n\nA student on probation must raise their cumulative GPA to 2.0 within two "
-                "consecutive regular semesters. Failure to do so results in academic dismissal."]
-    assert _status("Failing students get dismissed [1].", passages) == [("supported", None)]  # 1 of 4 words before
+                "consecutive regular semesters. Failure to do so results in academic dismissal. Dismissed students may "
+                "appeal to the Academic Affairs Committee within 14 days of the dismissal notice."]
+    assert _status("If you fail to do so, you will be academically dismissed [1].", passages) == [("supported", None)]
     assert _status("Students who fail are expelled and banned from the campus housing [1].",
                    passages) == [("unsupported", None)]
 

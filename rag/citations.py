@@ -297,7 +297,19 @@ def fix_leaked_id_links(answer: str, n_passages: int, passages: list[str] | None
 def tidy_citations(answer: str, n_passages: int, passages: list[str] | None = None) -> str:
     """Every clean-up of a finished answer's citations. `passages`: the texts of the passages
     in prompt order, to restore links the model broke."""
+    answer = drop_stray_refusal(answer)
     return move_code_citations(fix_leaked_id_links(answer, n_passages, passages), n_passages)
+
+
+_REFUSAL_LINE = re.compile(r"\n\s*\"?I don['’]t know based on the provided documents\.?\"?\s*$", re.IGNORECASE)
+
+
+def drop_stray_refusal(answer: str) -> str:
+    """Remove the refusal sentence from the end of an answer that cites passages. Asked for a question's facts only,
+    qwen2.5:7b sometimes gave them with citations, then added the system prompt's "I don't know based on the provided
+    documents." on a line of its own. A refusal alone, or after text that cites nothing, is left as written."""
+    match = _REFUSAL_LINE.search(answer)
+    return answer[:match.start()].rstrip() if match and _CITATION.search(answer[:match.start()]) else answer
 
 
 def overlap(claim_words: set[str], passage_words: set[str], passage_forms: set[str] | None = None) -> float:
