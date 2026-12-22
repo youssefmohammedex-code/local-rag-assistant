@@ -250,3 +250,24 @@ def test_pipeline_checks_against_the_hits_it_answered_from(pipeline):
     wrong = next(i for i, h in enumerate(hits, 1) if "owns component C" not in h.text)
     checks = pipeline.check_citations(f"Module C owns component C [{right}]. Module C owns component C [{wrong}].", hits)
     assert [(c.status, c.best) for c in checks] == [("supported", None), ("miscited", right)]
+
+
+def test_a_dotted_name_matches_when_the_passage_has_its_parts():
+    page = ["orjson > Deserialize\n`loads()` raises `JSONDecodeError` if given invalid JSON. Since 3.8.1 it is a subclass."]
+    assert _status("`orjson.loads()` raises `orjson.JSONDecodeError` [1].", page) == [("supported", None)]
+    assert _status("`simplejson.loads()` raises `simplejson.EncodeError` [1].", page) == [("unsupported", None)]
+    assert _status("`loads()` raises `JSONDecodeError` since 3.8.2 [1].", page) == [("unsupported", None)]  # a version matches whole or not at all
+
+
+def test_a_sentence_that_only_points_to_a_passage_is_not_judged():
+    for pointer in ("Here is the relevant code snippet [1]:", "These steps are detailed in passage 1 [1].",
+                    "This can be seen in the example provided [1]."):
+        assert _status(pointer) == []
+    assert len(_status("Here is the code of conduct every student must sign [1].")) == 1
+    assert len(_status("This is described in the passage as unsafe for threads [1].")) == 1
+
+
+def test_an_opening_about_the_documents_is_not_part_of_the_claim():
+    page = ["Work > Rules\nNever repair live circuits alone."]
+    assert _status("Based on the provided documents, never repair circuits [1].", page) == [("supported", None)]
+    assert _status("According to passage 1, never repair circuits [1].", page) == [("supported", None)]

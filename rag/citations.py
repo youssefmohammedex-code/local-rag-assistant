@@ -139,6 +139,18 @@ def content_words(text: str) -> set[str]:
     return words | {m.group().lower() for m in _SINGLE_CODE.finditer(text)}
 
 
+_SOURCES = r"(?:documents?|documentation|passages?|text|context|information)"
+# "Based on the provided documents, ...": about the answer, not part of what it claims
+_PREAMBLE = re.compile(rf"^\W*(?:based on|according to)\s+(?:the\s+)?(?:(?:provided|given|cited)\s+)?{_SOURCES}(?:\s+provided)?"
+                       r"(?:\s+\d+)?\s*,\s+", re.IGNORECASE)
+# Sentences that only say where something is: "Here is the relevant code snippet", "These steps are detailed in passage 1",
+# "This can be seen in the example provided". Nothing in them can match a passage's words.
+_POINTER = re.compile(r"\W*(?:here\s+(?:is|are)\s+(?:[a-z]+\s+){0,4}(?:snippets?|code|examples?|steps?|commands?)"
+                      r"|(?:this|these|the)\s+(?:[a-z]+\s+){0,4}(?:mentioned|described|detailed|explained|shown|seen|found)\s+in\s+"
+                      r"(?:the\s+)?(?:passages?|examples?|documents?|documentation)(?:\s+(?:\d+|provided|above|below))?)\W*",
+                      re.IGNORECASE)
+
+
 def _is_code(word: str) -> bool:
     return len(word) == 1 or any(c.isdigit() for c in word)
 
@@ -313,6 +325,14 @@ def drop_stray_refusal(answer: str) -> str:
     return answer[:match.start()].rstrip() if match and _CITATION.search(answer[:match.start()]) else answer
 
 
+def _known(word: str, forms: set[str]) -> bool:
+    """Is `word` among `forms`, in any form? A dotted name also counts when each of its parts does: an answer writes
+    `orjson.JSONDecodeError` where orjson's own page says `JSONDecodeError`. Version numbers must match whole."""
+    if not word_forms(word).isdisjoint(forms):
+        return True
+    return "." in word and not _is_code(word) and all(not word_forms(p).isdisjoint(forms) for p in word.split("."))
+
+
 def overlap(claim_words: set[str], passage_words: set[str], passage_forms: set[str] | None = None) -> float:
     """Share of the claim's words in the passage, in any of their forms (word_forms); below the
     support threshold if any number or code in the claim is missing from the passage.
@@ -320,7 +340,7 @@ def overlap(claim_words: set[str], passage_words: set[str], passage_forms: set[s
     if not claim_words:
         return 0.0
     known = all_forms(passage_words) if passage_forms is None else passage_forms
-    score = sum(not word_forms(w).isdisjoint(known) for w in claim_words) / len(claim_words)
+    score = sum(_known(w, known) for w in claim_words) / len(claim_words)
     codes = {w for w in claim_words if _is_code(w)}
     if codes - passage_words:
         score = min(score, SUPPORTED - 0.01)
@@ -349,7 +369,7 @@ def issues(checks: list[CitationCheck]) -> list[str]:
         elif c.status == "contradicted":
             said = " ".join((c.evidence or "").split())
             said = said if len(said) <= 110 else said[:107] + "…"
-            lines.append(f"“{claim}” cites [{cited}], but the passage seems to say otherwise: “{said}”")
+            lines.append(f"“{claim}” cites [{cited}]; compare it with the passage: “{said}”")
     return lines
 
 
@@ -444,7 +464,9 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
     results, spans = [], []
     for index, found in enumerate(_claims(answer)):
         claim, cited, under = found.text, found.ids, found.heading
-        words = content_words(claim)
+        if under is None and _POINTER.fullmatch(claim):  # under a heading, it may be a section with nothing in it (failed_sections)
+            continue
+        words = content_words(_PREAMBLE.sub("", claim))
         if len(words) < MIN_WORDS:
             continue
         allowed = [[h is None or under is None or _belongs(h, claim, under) for h, _ in parts] for parts in split]

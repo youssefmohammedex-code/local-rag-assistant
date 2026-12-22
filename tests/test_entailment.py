@@ -42,7 +42,7 @@ def test_a_supported_sentence_the_passage_contradicts_is_flagged_with_its_line()
     assert checks[0].evidence == "- 'h2' is now strictly optional. (Pull #428)"
     assert fake.seen[0] == ("- 'h2' is now strictly optional. (Pull #428)", "'h2' is now strictly required")
     assert summary(checks) == "1 of 2 cited sentences match their passage · 1 to check"
-    assert issues(checks) == ["“'h2' is now strictly required” cites [1], but the passage seems to say otherwise: "
+    assert issues(checks) == ["“'h2' is now strictly required” cites [1]; compare it with the passage: "
                               "“- 'h2' is now strictly optional. (Pull #428)”"]
 
 
