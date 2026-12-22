@@ -35,6 +35,7 @@ from rag.loops import LoopDetector
 from rag.pdf import scanned_pages
 from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
 from rag.repair import FillerRepair
+from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.store import Hit, VectorStore
 
 __all__ = ["LIST_ANSWERS", "LOOP_NOTE", "MODES", "Answer", "Conversation", "GenerationStats", "IngestReport",
@@ -182,6 +183,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
                          temperature=s.temperature, seed=s.seed, list_answers=s.list_answers,
                          expand_lists=s.expand_lists, list_char_budget=s.list_char_budget, num_ctx=s.num_ctx,
                          max_answer_tokens=s.max_answer_tokens, compact_prompt=s.compact_prompt,
+                         second_search=s.second_search,
                          index=self.store.fingerprint())
 
     def default_k(self, mode: str | None = None) -> int:
@@ -214,6 +216,21 @@ class RAGPipeline(ListAnswers, FillerRepair):
                                                                           earlier_answers)}],
                    "options": self._options(temperature=0, num_predict=80)}
         return clean_rewrite("".join(self._stream_call(request)), question)
+
+    def search_again(self, question: str, hits: list[Hit], answer: str, retrieval: str | None = None,
+                     rerank: bool = True) -> list[Hit]:
+        """After a refusal: passages not in `hits`, found with the question and the words the documents may use instead
+        (rag.second_search). Empty when `answer` is not a refusal, when nothing new is found, when it's turned off, and
+        for a list question, whose answer follows the list the first search picked."""
+        if not (self.settings.second_search and is_refusal(answer)) or self._list_plans.get(question):
+            return []
+        request = {"model": self.settings.llm_model,
+                   "messages": [{"role": "user", "content": keywords_prompt(question)}],
+                   "options": self._options(temperature=0, num_predict=60)}
+        words = " ".join("".join(self._stream_call(request)).split())
+        seen = {h.id for h in hits}
+        found = self.store.search(f"{question} {words}", SECOND_SEARCH_POOL, retrieval or self.settings.retrieval, rerank)
+        return [h for h in found if h.id not in seen][:SECOND_SEARCH_PASSAGES]
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
                  instructions: str | None = None, conversation: Conversation | None = None,
@@ -377,7 +394,12 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def answer(self, question: str, k: int | None = None, mode: str | None = None) -> Answer:
         hits = self.retrieve(question, k or self.default_k(mode))
-        return Answer(self.generate(question, hits, mode), hits)
+        text = self.generate(question, hits, mode)
+        if more := self.search_again(question, hits, text):
+            second = self.generate(question, more, mode)
+            if not is_refusal(second):
+                return Answer(second, more)
+        return Answer(text, hits)
 
     def warm_up(self) -> list[str]:
         """Load what the first answer needs, so it doesn't wait for it: the embedding model, the re-ranker,

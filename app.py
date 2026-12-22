@@ -20,6 +20,7 @@ from rag.filler import filler_headings
 from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, pretty_source
 from rag.pdf import scanned_note
 from rag.pipeline import MODES, Conversation, RAGPipeline
+from rag.second_search import is_refusal
 from rag.store import Hit
 
 st.set_page_config(page_title="DocChat · Local RAG", page_icon="📚", layout="centered")
@@ -365,6 +366,14 @@ if question:
                     if time.perf_counter() - last_paint > 0.08:
                         placeholder.markdown(with_citation_badges(text) + " ▍", unsafe_allow_html=True)
                         last_paint = time.perf_counter()
+                found_again = False
+                if is_refusal(text):
+                    placeholder.markdown(with_citation_badges(text), unsafe_allow_html=True)
+                    with st.spinner("Not found. Searching again, in the words your documents may use… (about a minute)"):
+                        if more := pipeline.search_again(question, hits, text, retrieval, rerank):
+                            second = "".join(pipeline.stream(question, more, mode=mode, conversation=conversation))
+                            if not is_refusal(second):
+                                text, hits, found_again = second, more, True
                 n_filler, n_repaired = len(filler_headings(text)), 0
                 if n_filler:
                     placeholder.markdown(with_citation_badges(text), unsafe_allow_html=True)
@@ -376,6 +385,8 @@ if question:
                 stats = pipeline.last_stats
                 meta = (f"{html.escape(model)} · {len(hits)} passages · {stats.tokens} tokens · "
                         f"{stats.tokens_per_second:.1f} tok/s · {time.perf_counter() - start:.0f}s")
+                if found_again:
+                    meta += " · found on a second search"
                 if n_repaired:
                     meta += f" · {n_repaired} empty section(s) filled in"
                 if corrected:

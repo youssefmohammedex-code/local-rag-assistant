@@ -13,6 +13,7 @@ from rag.errors import friendly_error
 from rag.loaders import SUPPORTED_LABEL, pretty_source
 from rag.pdf import scanned_note
 from rag.pipeline import LIST_ANSWERS, MODES, Conversation, RAGPipeline
+from rag.second_search import is_refusal
 from rag.store import SEARCH_MODES
 
 
@@ -67,6 +68,14 @@ def cmd_ask(args: argparse.Namespace) -> None:
     for token in pipeline.stream(question, hits, conversation=conversation):
         answer += token
         print(token, end="", flush=True)
+    if more := pipeline.search_again(question, hits, answer):
+        print("\n\n(Searching again, in the words the documents may use...)", flush=True)
+        second = "".join(pipeline.stream(question, more, conversation=conversation))
+        if is_refusal(second):
+            print("(Nothing more was found.)", end="")
+        else:
+            answer, hits = second, more
+            print(f"\n{answer}", end="")
     fixed, repaired = pipeline.repair_filler(question, hits, answer)
     if repaired:
         # The streamed answer had sections with nothing but filler; print the regenerated version.
