@@ -1,0 +1,32 @@
+{"docs": "gen", "question": "How do I get human-readable output from orjson?", "texts": ["Pretty-print output with an indent of two spaces"]}
+{"docs": "gen", "question": "My dictionary has integer keys and orjson crashes.", "texts": ["keys of type other than `str`"]}
+{"docs": "gen", "question": "How do I drop the fractions of a second from timestamps in orjson?", "texts": ["Do not serialize the `microsecond` field"]}
+{"docs": "gen", "question": "Can I hide a password field when orjson writes out my dataclass?", "texts": ["Passthrough `dataclasses.dataclass` instances to `default`"]}
+{"docs": "gen", "question": "How do I combine two orjson settings?", "texts": ["To specify multiple options, mask them together"]}
+{"docs": "gen", "question": "orjson fails on Decimal values. What can I do?", "texts": ["isinstance(obj, decimal.Decimal)"]}
+{"docs": "gen", "question": "Can other threads run while orjson is working?", "texts": ["The global interpreter lock (GIL) is held for the duration of the call"]}
+{"docs": "gen", "question": "What does orjson do with objects that refer to themselves?", "texts": ["on circular references"]}
+{"docs": "gen", "question": "I want orjson output to be the same on every run so I can hash it.", "texts": ["ensure the order is deterministic for hashing or tests"]}
+{"docs": "gen", "question": "What replaces ensure_ascii when moving to orjson?", "texts": ["`ensure_ascii` is probably not relevant today"]}
+{"docs": "gen", "question": "I catch json.JSONDecodeError today. Do I have to change that for orjson?", "texts": ["`JSONDecodeError` is a subclass of `json.JSONDecodeError`"]}
+{"docs": "gen", "question": "How do I add a line break at the end of each orjson record?", "texts": ["Append `\\n` to the output"]}
+{"docs": "gen", "question": "Who made charset-normalizer?", "texts": ["[Ahmed TAHRI @Ousret]"]}
+{"docs": "gen", "question": "How do I replace chardet with charset-normalizer in old code?", "texts": ["from charset_normalizer import detect"]}
+{"docs": "gen", "question": "How much smaller is charset-normalizer than chardet?", "texts": ["~250 kB"]}
+{"docs": "gen", "question": "Can charset-normalizer convert a file in place from the terminal?", "texts": ["Replace file when trying to normalize it instead of"]}
+{"docs": "gen", "question": "How can I get paid support for charset-normalizer?", "texts": ["Professional support for charset-normalizer is available"]}
+{"docs": "gen", "question": "What does coherence mean in charset-normalizer?", "texts": ["ranked letter appearance occurrences"]}
+{"docs": "gen", "question": "What gives Typer coloured output on Windows?", "texts": ["for producing colored terminal text on Windows"]}
+{"docs": "gen", "question": "May I use Typer in a commercial product?", "texts": ["This project is licensed under the terms of the MIT license"]}
+{"docs": "pdf", "question": "How do I make text bold red with Rich?", "texts": ["style=\"bold red\""]}
+{"docs": "pdf", "question": "How do I put a smiley in my terminal output?", "texts": ["place the name between two colons"]}
+{"docs": "pdf", "question": "I don't know how long the task takes. What can Rich show meanwhile?", "texts": ["where it is hard to calculate progress"]}
+{"docs": "pdf", "question": "Can Rich show a folder structure?", "texts": ["ideal for displaying a file structure"]}
+{"docs": "pdf", "question": "How do I get nicer error messages for crashes with Rich?", "texts": ["set Rich as the default traceback handler"]}
+{"docs": "pdf", "question": "Will Rich shrink my table on a narrow window?", "texts": ["smart enough to resize columns to fit"]}
+{"docs": "pdf", "question": "Which line of my code printed this? Can Rich tell me?", "texts": ["the file and line which made the call"]}
+{"docs": "pdf", "question": "How do I display a README in the terminal with Rich?", "texts": ["import the ’Markdown’ class"]}
+{"docs": "pdf", "question": "I want to build a full app interface in the terminal. What do they recommend?", "texts": ["build sophisticated User Interfaces in the terminal"]}
+{"docs": "pdf", "question": "Can Rich colour the output of Python's logging?", "texts": ["use the builtin Handler class to format and colorize"]}
+{"docs": "pdf", "question": "How do I see all the spinners Rich has?", "texts": ["python -m rich.spinner"]}
+{"docs": "pdf", "question": "Can I view a CSV nicely without writing code?", "texts": ["display CSVs in tables"]}

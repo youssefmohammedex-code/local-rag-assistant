@@ -1,0 +1,40 @@
+{"docs": "gen", "question": "My script runs under cron and I only want the bar when a human is watching the terminal. What do I set?", "texts": ["If set to None, disable on non-TTY"]}
+{"docs": "gen", "question": "How do I make the bar green?", "texts": ["Bar colour (e.g. 'green', '#00ff00')"]}
+{"docs": "gen", "question": "My loop finishes but I want the bar to vanish afterwards.", "texts": ["keeps all traces of the progress bar"]}
+{"docs": "gen", "question": "How can I log a line of text without breaking the bar?", "texts": ["Print a message via tqdm (without overlap with bars)"]}
+{"docs": "gen", "question": "I resumed a download halfway. How do I start the counter from where I left off?", "texts": ["The initial counter value. Useful when restarting a progress"]}
+{"docs": "gen", "question": "Can I show the current loss next to the bar while training?", "texts": ["additional stats to display at the end of the bar"]}
+{"docs": "gen", "question": "Why is there no ETA when I loop over zip?", "texts": ["Replace ``tqdm(zip(a, b))`` with ``zip(tqdm(a), b)``"]}
+{"docs": "gen", "question": "Bars overlap each other on Windows when I use two loops. Which package helps?", "texts": ["Windows: additionally may require the Python module ``colorama``"]}
+{"docs": "gen", "question": "Nothing shows up when my container is started by compose. What should I change?", "texts": ["use ``docker-compose run`` instead of ``docker-compose up``"]}
+{"docs": "gen", "question": "Can I get progress updates sent to a chat app?", "texts": ["Posts to `Slack", "Posts to `Telegram"]}
+{"docs": "gen", "question": "How do I show download size in MB rather than a raw count?", "texts": ["a metric prefix following the"]}
+{"docs": "gen", "question": "Is there something for async code?", "texts": ["Wrapper for `asyncio.as_completed`"]}
+{"docs": "gen", "question": "How do I keep short loops from showing a bar at all?", "texts": ["Don't display until [default: 0] seconds have elapsed"]}
+{"docs": "gen", "question": "The speed estimate jumps around a lot. Can I make it steadier?", "texts": ["Exponential moving average smoothing factor for speed estimates"]}
+{"docs": "gen", "question": "Which stream does the bar print to?", "texts": ["(default: sys.stderr)"]}
+{"docs": "gen", "question": "Do I need to install anything else for tqdm to work?", "texts": ["does not require any dependencies"]}
+{"docs": "gen", "question": "Weird boxes appear instead of a smooth bar in my Windows console.", "texts": ["often require explicit ascii=True"]}
+{"docs": "gen", "question": "I'm uploading a file object. How do I track bytes read from it?", "texts": ["with tqdm.wrapattr(file_obj, \"read\", total=file_obj.size)"]}
+{"docs": "pdf", "question": "Will httpcore follow a 301 for me?", "texts": ["does not handle redirects"]}
+{"docs": "pdf", "question": "Can I share one httpcore pool between threads?", "texts": ["Thread-safe / task-safe connection pooling"]}
+{"docs": "pdf", "question": "How should I pin httpcore in my requirements?", "texts": ["We recommend pinning your requirements"]}
+{"docs": "pdf", "question": "Which httpcore release dropped Python 3.6?", "texts": ["Drop Python 3.6 support"]}
+{"docs": "pdf", "question": "When did httpcore start working with HTTPS proxies?", "texts": ["Add support for HTTPS proxies"]}
+{"docs": "pdf", "question": "Which httpcore version fixed the crash on Python 3.14?", "texts": ["when importing on Python 3.14"]}
+{"docs": "pdf", "question": "How large can response headers be in httpcore?", "texts": ["Increase the allowable HTTP header size to 100kB"]}
+{"docs": "pdf", "question": "When did httpcore stop lowercasing header names?", "texts": ["HTTP header casing is now preserved"]}
+{"docs": "pdf", "question": "Does httpcore work with websockets?", "texts": ["properly support websocket upgrade connections"]}
+{"docs": "pdf", "question": "Can httpcore log what happens inside a request?", "texts": ["a hook into inspecting the internal events"]}
+{"docs": "pdf", "question": "Is curio still supported by httpcore?", "texts": ["support is not currently available in 0.14.0"]}
+{"docs": "pdf", "question": "Which httpcore release fixed the security advisory in h11?", "texts": ["with h11 dependency update"]}
+{"docs": "sample", "question": "My average dropped to 1.8. How long do I have to fix it?", "texts": ["within two consecutive regular semesters"]}
+{"docs": "sample", "question": "I was sick on the day of the final. Can I take it later?", "texts": ["may sit a make-up exam"]}
+{"docs": "sample", "question": "How many classes can I skip before I fail?", "texts": ["absence exceeds 25%"]}
+{"docs": "sample", "question": "What happens if I bring back an oscilloscope late?", "texts": ["Late returns are charged 50 EGP per day"]}
+{"docs": "sample", "question": "Something smells burnt at my bench. Who do I tell?", "texts": ["must be reported to the lab supervisor"]}
+{"docs": "sample", "question": "Can I retake a class to improve my grade?", "texts": ["A student may repeat a course"]}
+{"docs": "sample", "question": "Where do I go if I cut my hand in the lab?", "texts": ["contact the campus clinic at extension 2222"]}
+{"docs": "sample", "question": "Do I need an internship to finish my degree?", "texts": ["a summer industrial training of at least 8 weeks"]}
+{"docs": "sample", "question": "Can I eat lunch in the lab?", "texts": ["Food and drinks are strictly prohibited"]}
+{"docs": "sample", "question": "How do I cut the power quickly at my workbench?", "texts": ["emergency power cut-off switch"]}

@@ -44,6 +44,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Citation check: other forms of a word](#citation-check-other-forms-of-a-word)
   - [Less padding in ordinary answers](#less-padding-in-ordinary-answers)
   - [One ordinary word too many](#one-ordinary-word-too-many)
+  - [Questions in other words](#questions-in-other-words)
 
 ## Retrieval evaluation harness
 
@@ -1409,3 +1410,33 @@ Results: `eval/results/answer_facts.jsonl` and `answer_facts_confirm.jsonl`.
 | Held out, run once | 132 | 10 | 4 | 4 |
 
 **The gain is small:** 5 sentences in 255 answers, two of them from the same question. The other 13 keep their flag because two or more passages support them, or because too much of the sentence is in none.
+
+### Questions in other words
+
+**Why:** most questions in this evaluation use the documents' own words. People don't: they ask how to make a bar "vanish", not about `leave=False`. 72 questions were written that way, each with the exact text that answers it, before any search was run: 40 for development (tqdm, httpcore, the sample documents) and 32 held out (orjson, Rich, Typer, charset-normalizer). `eval/paraphrase_search.py` checks whether that text is in the 10 passages the model gets.
+
+**Result:** 33 of 40 and 27 of 32.
+
+**A search change that looked good and was dropped.** The re-ranker had pushed out passages that the embeddings ranked in their first 5. Keeping those 5 among the 10 found more of the expected texts: 35 of 40, and 28 of 32 held out. On the 59 older questions it lost one and gained one. Then the 3 questions it had "rescued" were answered for real, with and without it, and **all 3 answers got worse:**
+- **orjson with integer keys:** the right answer (`OPT_NON_STR_KEYS`) became "should work" and the wrong option.
+- **A bar that vanishes:** the answer now began with how to keep the bar.
+- **Size in MB:** a wrong `unit='MB'` was added.
+
+Other passages had held those answers all along. So the expected-text score is a lower bound, and a change that only improves it is not an improvement. It was one answer per case, but there was nothing on the other side to set against it.
+
+**What the questions did uncover: ordinary questions read as list questions.** Any question with "all", "every", "each" or "list" got a list question's passages and instructions. "Bars overlap **each** other" got 44 passages, from charset-normalizer's changelog among others.
+
+**The change** (`is_list_question`): "list" counts when it is a request ("List the...", "give me a list of...", "which releases does it list?"), not when it is a thing ("the list of changes", "the Dean's Honor List"). "Each other", "every time", "at all" and similar don't count, nor does "How do I ... each ...".
+
+| Question | Passages before | Passages now | Characters to read |
+|---|---|---|---|
+| Bars overlap each other on Windows... | 44 | 10 | 19,916 → 8,192 |
+| ...a line break at the end of each orjson record? | 27 | 10 | 19,421 → 8,987 |
+| ...the list of changes between pandas releases? | 15 | 10 | 11,792 → 8,106 |
+| ...to qualify for the Dean's Honor List? | 15 | 10 | 9,862 → 7,392 |
+
+- **Real list questions:** of the 355 questions in this repository, 6 are no longer read as list questions, and none of the 6 asks for a list.
+- **40 fresh wordings**, labelled before the rule was run on them once (`eval/q_list_wordings.jsonl`): ordinary questions taken for lists 20 → **5** of 20, list questions missed 0 of 20.
+- **Answers:** all four are right with 10 passages. Three were also compared with the old rule, whose answers were right too, so the gain is less to read, not better answers. Times aren't given: the runs weren't comparable.
+
+**Left:** yes/no questions such as "Does it work on all platforms?" are still read as list questions. They get a right but slower answer.
