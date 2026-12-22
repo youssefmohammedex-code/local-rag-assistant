@@ -4,6 +4,7 @@
 
 - **Less padding in ordinary answers:** the model is told to leave out what wasn't asked: remarks about the passages, reasons they don't give, closing summaries. On 12 unseen questions the answers are 27% shorter and hold as many of the expected facts (38 of 40, from 35).
 - **No "I don't know" after a correct answer:** the sentence is removed when it follows an answer that cites passages. Real refusals are unchanged.
+- **A few more wrong passage numbers corrected:** when only one passage backs a sentence, its number is now corrected even if the sentence adds an ordinary word, such as "qualify". Numbers and code must still all match.
 - **Fixed: old saved answers after updating to 1.13.0.** Its changes to list answers didn't reset the answer cache, so a question asked before the update could still get its old answer. Saved answers from earlier versions are no longer used.
 
 ## 1.13.0 (2026-12-21)

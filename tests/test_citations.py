@@ -128,6 +128,16 @@ def test_without_a_heading_only_a_single_supporting_passage_is_used():
     assert _fix(exam) == (exam, 0)
 
 
+def test_a_lone_supporting_passage_may_miss_an_ordinary_word_but_not_a_number():
+    # "To qualify for the Dean's Honor List, a student must ..." cited [6]; only [1] says it, without "qualify".
+    said = "Remember that attendance is mandatory for all lectures and laboratory sessions [5]."
+    assert _fix(said) == (said.replace("[5]", "[1]"), 1)
+    for kept in ("Attendance is mandatory for every seminar and workshop and lecture [5].",
+                 "Attendance is mandatory for all 12 lectures and laboratory sessions [5].",
+                 "### Registration\n- " + said):
+        assert _fix(kept) == (kept, 0), kept
+
+
 def test_a_refusal_after_a_cited_answer_is_dropped():
     from rag.citations import tidy_citations
     refusal = "I don't know based on the provided documents."

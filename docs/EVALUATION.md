@@ -43,6 +43,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [A named release's kinds of changes, a level down](#a-named-releases-kinds-of-changes-a-level-down)
   - [Citation check: other forms of a word](#citation-check-other-forms-of-a-word)
   - [Less padding in ordinary answers](#less-padding-in-ordinary-answers)
+  - [One ordinary word too many](#one-ordinary-word-too-many)
 
 ## Retrieval evaluation harness
 
@@ -828,13 +829,13 @@ Measured on a copy of the 9 third-party documents (Ollama `nomic-embed-text`, la
 
 **The rule** (`check_citations` sets `fix`, `correct_citations` applies it) replaces a miscited number only when the choice is unique:
 - **Under a heading:** exactly one retrieved passage from that heading's section contains every content word of the sentence (a score of 1.0). The heading's ordinal and link markup are ignored, so "### 5. Attendance" matches "Handbook > 5. Attendance".
-- **Without a heading:** exactly one retrieved passage supports the sentence at all, and it does so completely.
+- **Without a heading:** exactly one retrieved passage supports the sentence at all, and it does so completely (after 1.13.0, from a score of 0.75: see [below](#one-ordinary-word-too-many)).
 - **Otherwise the flag stays:** a fact under the wrong heading, two equally good passages, or a partial match.
 - **The new number replaces all of the sentence's citations,** since the sentence came from that one passage.
 
 It runs after the answer is written, in the CLI, the app and `RAGPipeline.generate`. The app shows "N citation numbers corrected", with each change on hover. The CLI lists them. Saved answers from before the fix aren't served again (`CACHE_VERSION` 2).
 
-**Replayed on the 30:** it corrects 20, and all 20 are right by hand: the 10 handbook sentences, both orjson swaps, 3 Typer steps, Tidelift, the Textual sentence and 3 pydantic sentences. It keeps the other 10, which is right for each: the off-by-one releases, the pydantic v2.11.7 copies, the partial matches, "CLI" written under Installation, and one sentence two passages support equally.
+**Replayed on the 30** (with the first rule): it corrects 20, and all 20 are right by hand: the 10 handbook sentences, both orjson swaps, 3 Typer steps, Tidelift, the Textual sentence and 3 pydantic sentences. It keeps the other 10, which is right for each: the off-by-one releases, the pydantic v2.11.7 copies, the partial matches, "CLI" written under Installation, and one sentence two passages support equally.
 
 **These 30 were looked at while writing the rule,** so a fresh test was run: **32 new answers** (17 PDF questions, 12 handbook questions, 3 new list questions; seed 42) that no part of the rule had seen.
 
@@ -1393,3 +1394,18 @@ The short wordings lost Docker as a way to install tqdm, nested bars as a reason
 - **List answers aren't affected:** they have their own instructions.
 
 Results: `eval/results/answer_facts.jsonl` and `answer_facts_confirm.jsonl`.
+
+### One ordinary word too many
+
+**Why:** 6 of the 17 fresh flags in [the word-form check](#citation-check-other-forms-of-a-word) were right sentences with the wrong passage number. The [correction rule](#correcting-wrong-passage-numbers) can leave such a sentence flagged over a single extra word, because the right passage had to contain all of them: "To **qualify** for the Dean's Honor List, a student must complete at least 15 credit hours..." cited [6], and the handbook passage that says it has no "qualify".
+
+**What the saved answers show:** on 123 development answers the rule leaves 90 miscited sentences alone, and in 82 of them the sentence is under a heading. Many of those are a change listed under the wrong release, mostly in answers saved by earlier versions. The flag is right there, and a new number would hide the error, so nothing changes under a heading.
+
+**The change:** with no heading and exactly one passage that supports the sentence, a score of 0.75 is enough instead of 1.0. A number or code missing from the passage still rules it out.
+
+| | Answers | Left without a heading | Newly corrected | Right by hand |
+|---|---|---|---|---|
+| Development | 123 | 8 | 1 | 1 |
+| Held out, run once | 132 | 10 | 4 | 4 |
+
+**The gain is small:** 5 sentences in 255 answers, two of them from the same question. The other 13 keep their flag because two or more passages support them, or because too much of the sentence is in none.

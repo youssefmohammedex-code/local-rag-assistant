@@ -36,6 +36,7 @@ from rag.bm25 import identifiers
 
 SUPPORTED = 0.5  # share of a sentence's content words a passage must contain to support it
 MISCITED_MARGIN = 0.2  # how much better another passage must be to call a citation wrong
+LONE_FIX = 0.75  # the only passage that supports a miscited sentence is its source from this score on
 MIN_WORDS = 3  # sentences with fewer content words ("Yes [2].") are too short to judge
 
 _CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
@@ -469,7 +470,7 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
             if under:
                 fix = _only([i for i in full if sections and _in_section(sections[i - 1], under)])
             elif supporting == 1:
-                fix = _only(full)
+                fix = best if best_score >= LONE_FIX else None
         results.append(CitationCheck(claim, cited, status, round(score, 2), best, round(best_score, 2),
                                      supporting, fix, index))
         if contradicts and status == "supported":
@@ -522,7 +523,8 @@ def correct_citations(answer: str, checks: list[CitationCheck]) -> tuple[str, in
     """Replace each miscited sentence's citation with the passage that is certainly right, and leave
     every other citation as written. "Certainly right" (check_citations' `fix`) means one passage
     contains every content word and code of the sentence, and it belongs to the section the sentence
-    is written under, or, with no heading, it is the only passage that supports the sentence.
+    is written under, or, with no heading, it is the only passage that supports the sentence and has
+    at least LONE_FIX of its words, with every number and code.
 
     The section rule matters: in a changelog answer a fix from 2.0.10, written under 2.0.11, matched
     2.0.10's passage fully. Switching the citation would have made a misplaced fact look checked,
