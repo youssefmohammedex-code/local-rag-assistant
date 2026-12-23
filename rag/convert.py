@@ -20,11 +20,26 @@ def _clean(text: str) -> str:
     return _SPACES.sub(" ", text).strip()
 
 
-_ANCHOR = re.compile(r"(?:\s+#|\s*[¶§🔗])+$")  # heading link marks ("Usage ¶", "Usage #"), not "C#"
+# A broken or hostile file must not take the memory or the time of a large one.
+_MAX_INDENT = 10  # list levels; Word has nine
+_MAX_PADDING = 100  # columns up to which short table rows are filled up
+
+
+def _indent(level: int) -> str:
+    return "  " * min(level, _MAX_INDENT)
 
 
 def _heading(text: str) -> str:
-    return _ANCHOR.sub("", text) or text
+    """A heading without the link marks after it ("Usage ¶", "Usage #"), but not the mark of "C#"."""
+    bare = text.rstrip()
+    while bare:
+        if bare[-1] in "¶§🔗":
+            bare = bare[:-1].rstrip()
+        elif bare.endswith(" #"):
+            bare = bare[:-2].rstrip()
+        else:
+            break
+    return bare or text
 
 
 # Body text that Markdown would read as markup: "# of students" (a heading), "```" (a code fence that
@@ -42,7 +57,7 @@ def _table(rows: list[list[str]]) -> list[str]:
     rows = [r for r in rows if any(c.strip() for c in r)]
     if not rows:
         return []
-    width = max(len(r) for r in rows)
+    width = min(max(len(r) for r in rows), _MAX_PADDING)
     lines = []
     for i, row in enumerate(rows):
         cells = [c.replace("|", "\\|") for c in row] + [""] * (width - len(row))
@@ -214,7 +229,7 @@ def docx_to_markdown(path: Path) -> str:
             num_id = _attr(num, "numId") or num_id
             ilvl = _int(_attr(num, "ilvl"), ilvl)
         if num_id and num_id != "0":
-            indent = "  " * ilvl
+            indent = _indent(ilvl)
             if numbering.bulleted(num_id, ilvl):
                 lines.append(f"{indent}- {text}")
             else:
@@ -369,7 +384,7 @@ class _HtmlToMarkdown(HTMLParser):
             self.lists.append([tag, 0])
         elif tag == "li":
             self.flush()
-            indent = "  " * max(len(self.lists) - 1, 0)
+            indent = _indent(max(len(self.lists) - 1, 0))
             if self.lists and self.lists[-1][0] == "ol":
                 self.lists[-1][1] += 1
                 self.prefix = f"{indent}{self.lists[-1][1]}. "
@@ -459,11 +474,18 @@ class _HtmlToMarkdown(HTMLParser):
         return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip() + "\n"
 
 
+# Hundreds of "<" with no ">" between them are no tags. Python's parser took 30 seconds over 36 KB of them.
+_UNCLOSED = re.compile(r"(?:<[^<>]*){200}")
+_NOT_A_TAG = re.compile(r"<(?=[^<>]*<)")
+
+
 def html_to_markdown(html: str) -> str:
     """The visible text of an HTML page as Markdown. When the page marks its own content (<main>,
     <article>, role="main"), only that is kept; otherwise scripts, styles, menus, search boxes,
     footers and hidden elements are left out. The <title> becomes the top heading when the kept
     text has no <h1>."""
+    if _UNCLOSED.search(html):
+        html = _NOT_A_TAG.sub("&lt;", html)
     parser = _HtmlToMarkdown()
     parser.feed(html)
     parser.close()

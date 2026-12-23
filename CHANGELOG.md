@@ -7,6 +7,9 @@
 - **Fixed: numbers in code shown as citations.** `argv[1]` inside a code sample was turned into a citation badge's HTML.
 - **One locked file no longer stops the rest:** when another program held a document open, indexing failed for all of them. Now the others are indexed, the locked one is named, and what was indexed of it before is kept. An upload that can't replace a file open in Word says so instead of crashing, and leaves the old file whole.
 - **Fixed: "1 file(s) not indexed yet" while a document is open in Word.** The app counted Word's hidden lock file.
+- **Broken files can't hang indexing:** a 4 KB Markdown file with a long run of spaces in a heading, HTML with thousands of unclosed tags, and tiny files with absurd tables or list levels took minutes or gigabytes. They now take under a second.
+- **UTF-16 text without its marker is read:** it was indexed with a zero byte between its letters, so no search found it.
+- **Headings:** "C#" keeps its "#" in Markdown headings, and a whole paragraph in a heading style (over 200 characters) is read as text instead of being repeated in every passage below it.
 - Needs Streamlit 1.44 or newer.
 
 ## 1.13.2 (2026-12-23)

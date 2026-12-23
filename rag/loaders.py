@@ -16,7 +16,8 @@ from rag.pdf import read_pdf
 SUPPORTED_SUFFIXES = {".pdf", ".md", ".txt", ".docx", ".html", ".htm"}
 SUPPORTED_LABEL = ".pdf, .docx, .md, .txt, .html"  # for messages
 
-_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+_HEADING = re.compile(r"(#{1,6})\s+(\S.*)")
+MAX_HEADING_CHARS = 200  # a longer "heading" is a paragraph in a heading style: it would be repeated in every passage
 _NOTION_ID = re.compile(r"\s+[0-9a-f]{32}$")
 _FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n.*?\r?\n---[ \t]*(\r?\n|\Z)", re.DOTALL)
 _SETEXT = re.compile(r" {0,3}(={2,}|-{3,})\s*")
@@ -43,9 +44,20 @@ def pretty_source(source: str) -> str:
     return _NOTION_ID.sub("", stem).strip() or stem
 
 
+def _unmarked_utf16(data: bytes) -> str | None:
+    """The codec of UTF-16 text saved without a byte-order mark: every other byte of Latin text is zero. As UTF-8
+    it would decode without an error, to words with a zero byte between their letters that no search finds."""
+    sample = data[:4096]
+    half = len(sample) // 2
+    even, odd = sample[0::2].count(0), sample[1::2].count(0)
+    if max(even, odd) < half * 0.5 or min(even, odd) > half * 0.1:
+        return None
+    return "utf-16-le" if odd > even else "utf-16-be"
+
+
 def read_text_file(path: Path, html: bool = False) -> str:
-    """UTF-16 or UTF-32 when the file starts with their byte-order mark (Notepad's "Unicode"),
-    otherwise UTF-8 (with or without BOM), falling back to the charset an HTML page declares and
+    """UTF-16 or UTF-32 when the file starts with their byte-order mark (Notepad's "Unicode") or looks
+    like UTF-16 without one, otherwise UTF-8 (with or without BOM), falling back to the charset an HTML page declares and
     then to Windows-1252 instead of silently dropping bytes: legacy Windows files would otherwise
     lose every accented letter and smart quote."""
     data = path.read_bytes()
@@ -54,6 +66,8 @@ def read_text_file(path: Path, html: bool = False) -> str:
         text = data.decode("utf-32", errors="replace")
     elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         text = data.decode("utf-16", errors="replace")
+    elif b"\0" in data and (codec := _unmarked_utf16(data)):
+        text = data.decode(codec, errors="replace")
     else:
         try:
             text = data.decode("utf-8-sig")
@@ -93,9 +107,22 @@ def setext_to_atx(lines: list[str]) -> list[str]:
     return out
 
 
+def _heading(line: str) -> tuple[int, str] | None:
+    """(level, text) of a "## Heading" line. Closing marks go ("## Setup ##"), but not the mark of "## C#"."""
+    match = _HEADING.match(line)
+    if not match:
+        return None
+    text = match.group(2).rstrip()
+    bare = text.rstrip("#")
+    if bare != text and bare[-1:].isspace():
+        text = bare.rstrip()
+    return len(match.group(1)), text
+
+
 def split_markdown(text: str) -> list[tuple[str, str]]:
     """Split Markdown into (heading_path, body) sections. The first H1 is treated as the document
-    title and prefixed to every path. Headings inside fenced code blocks are ignored."""
+    title and prefixed to every path. Headings inside fenced code blocks are ignored, and a heading
+    longer than MAX_HEADING_CHARS is read as a paragraph."""
     sections: list[tuple[str, str]] = []
     title: str | None = None
     stack: list[tuple[int, str]] = []
@@ -111,12 +138,12 @@ def split_markdown(text: str) -> list[tuple[str, str]]:
     for line in setext_to_atx(strip_front_matter(text.lstrip("﻿")).splitlines()):
         if line.lstrip().startswith("```"):
             in_code = not in_code
-        match = None if in_code else _HEADING.match(line)
-        if not match:
-            buffer.append(line)
+        found = None if in_code else _heading(line)
+        if found is None or len(found[1]) > MAX_HEADING_CHARS:
+            buffer.append(found[1] if found else line)
             continue
         flush()
-        level, heading = len(match.group(1)), match.group(2).strip()
+        level, heading = found
         if title is None and level == 1 and not sections:
             title, path = heading, heading
             continue
