@@ -1,0 +1,36 @@
+{"docs": "pick", "kind": "entry", "question": "With Arborist, how do I tell whether a package folder is only a symlink?", "expected": "node.isLink"}
+{"docs": "pick", "kind": "entry", "question": "How do I get the real place on disk of an Arborist node, not the path of the link?", "expected": "node.realpath"}
+{"docs": "pick", "kind": "entry", "question": "How do I see which packages depend on a given Arborist node?", "expected": "node.edgesIn"}
+{"docs": "pick", "kind": "entry", "question": "How do I find the packages that nothing needs any more in an Arborist tree?", "expected": "extraneous"}
+{"docs": "pick", "kind": "entry", "question": "How do I check in Arborist whether the installed version fits what a package asked for?", "expected": "edge.valid"}
+{"docs": "pick", "kind": "entry", "question": "Can Arborist tell me which copy of foo a package would get from require('foo')?", "expected": "node.resolve(name)"}
+{"docs": "pick", "kind": "entry", "question": "What does an Arborist edge report when a dependency isn't installed at all?", "expected": "edge.error is MISSING (not for optional ones)"}
+{"docs": "pick", "kind": "entry", "question": "Where does Arborist keep the problems it hit while reading a package.json?", "expected": "node.errors"}
+{"docs": "pick", "kind": "entry", "question": "Which field of an Arborist edge holds the range or git address the package asked for?", "expected": "edge.spec"}
+{"docs": "pick", "kind": "entry", "question": "How do I get from an Arborist Link to the package it points to?", "expected": "link.target"}
+{"docs": "pick", "kind": "entry", "question": "In @npmcli/config, where do I read the folder used for global installs?", "expected": "config.globalPrefix"}
+{"docs": "pick", "kind": "entry", "question": "In @npmcli/config, which field says whether the settings have been read yet?", "expected": "loaded"}
+{"docs": "pick", "kind": "entry", "question": "How do I see which file each level of @npmcli/config came from?", "expected": "config.sources"}
+{"docs": "pick", "kind": "entry", "question": "Which option of @npmcli/config defines short flags such as -g?", "expected": "shorthands"}
+{"docs": "pick", "kind": "entry", "question": "How do I give @npmcli/config my own environment variables instead of the real ones?", "expected": "env"}
+{"docs": "pick", "kind": "entry", "question": "One level of my @npmcli/config settings didn't load. Where do I find the reason?", "expected": "loadError of its ConfigData"}
+{"docs": "pick", "kind": "entry", "question": "With nopt, how do I let an option be given several times?", "expected": "Array as one of its types"}
+{"docs": "pick", "kind": "entry", "question": "With nopt, how do I forbid an option completely?", "expected": "NaN"}
+{"docs": "pick", "kind": "entry", "question": "How do I get the words left on the command line after nopt has read the options?", "expected": "argv.remain"}
+{"docs": "pick", "kind": "entry", "question": "With nopt, how do I get the arguments exactly as the user typed them?", "expected": "argv.original"}
+{"docs": "pick", "kind": "entry", "question": "In st.grid, how do I make all cards equally high?", "expected": "row_height in pixels"}
+{"docs": "pick", "kind": "entry", "question": "How do I keep the same number of st.grid columns on a phone?", "expected": "wrap=False"}
+{"docs": "pick", "kind": "entry", "question": "How do I stop st.grid tiles from getting narrower than 200 pixels?", "expected": "min_column_width=200"}
+{"docs": "pick", "kind": "entry", "question": "I want more space between the rows of an st.grid than between its columns.", "expected": "gap=(row_gap, column_gap)"}
+{"docs": "pick", "kind": "text", "question": "How do I make node-gyp compile on all processor cores?", "expected": "--jobs max (-j max)"}
+{"docs": "pick", "kind": "text", "question": "Which node-gyp command cleans, configures and builds in one go?", "expected": "rebuild"}
+{"docs": "pick", "kind": "text", "question": "Where does node-gyp put the compiled file?", "expected": "build/Release or build/Debug"}
+{"docs": "pick", "kind": "text", "question": "How long may the name of an npm package be?", "expected": "214 characters"}
+{"docs": "pick", "kind": "text", "question": "How do I make sure my npm package is never published by accident?", "expected": "\"private\": true"}
+{"docs": "pick", "kind": "text", "question": "How do I switch a true/false option off on the command line with nopt?", "expected": "--no-whatever (or --whatever false)"}
+{"docs": "pick", "kind": "text", "question": "What belongs in the sidebar of a Streamlit app?", "expected": "navigation, global filters, app info"}
+{"docs": "pick", "kind": "text", "question": "I ran config.repair() of @npmcli/config. Do I have to do anything to keep the changes?", "expected": "await config.save('user')"}
+{"docs": "pick", "kind": "none", "question": "How do I limit how many packages Arborist downloads at the same time?", "expected": "not in the guides"}
+{"docs": "pick", "kind": "none", "question": "Can nopt print a help text for my options?", "expected": "not in the guides"}
+{"docs": "pick", "kind": "none", "question": "Can users drag the tiles of an st.grid to reorder them?", "expected": "not in the guides"}
+{"docs": "pick", "kind": "none", "question": "How do I sign the file node-gyp builds?", "expected": "not in the guides"}

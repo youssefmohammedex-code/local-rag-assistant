@@ -49,6 +49,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [A second search](#a-second-search)
   - [False warnings on right answers](#false-warnings-on-right-answers)
   - [Settings lost inside long lists](#settings-lost-inside-long-lists)
+  - [Settings that are shown and still misread: a hint that didn't help enough](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough)
 
 ## Retrieval evaluation harness
 
@@ -1579,9 +1580,35 @@ So the gain in answers is real but smaller than the gain in search: 17 of 22 rig
 
 **Cost:** indexing takes longer, by half on the largest set (777 passages in 229 s, their 1,205 entries in 120 s more), and every index has to be rebuilt once.
 
-**Left:** a setting can be shown and still be misread ("how long a response body may take" was answered with the size limit).
+**Left:** a setting can be shown and still be misread ("how long a response body may take" was answered with the size limit). A fix was tried and [left out](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough).
 
 ```bash
 # docs: the five guides, copied from npm's folder in a Node.js installation
 python -m eval.paraphrase_search --questions eval/q_settings_heldout.jsonl --docs ../npm/docs --db ../npm/db --set node
 ```
+
+### Settings that are shown and still misread: a hint that didn't help enough
+
+**Why:** in most of the wrong answers left about settings, the right one was among the passages, and the model named one that sounds similar: undici's `maxResponseSize` for `bodyTimeout`, `MaxLen` for `Le`.
+
+**What was tried:** before answering, the model was shown only the closest list entries and asked which one the question means. It was asked twice, the second time with the list reversed, because the order sways it. On 39 development questions, a single pick was right 21 times out of 29, and a pick that stayed the same both ways 13 times out of 14. The picked entry, or both when the two picks differed, was then repeated next to the question as a hint. An extra instruction to compare similar settings was tried first and fixed none of the misread ones.
+
+**On the questions it was built with it looked good:** 16 of 19 answers right, from 11. The final version, which only used entries the model was already shown, wasn't run on them again; it gave a worse hint for at least one.
+
+**On new questions it didn't.** 36 were written with their answers before the run (`eval/q_pick_heldout.jsonl`), about six guides never used here: arborist, node-gyp, nopt, @npmcli/config, package.json and Streamlit's layouts. Each was answered once without the hint and, if there was one, once with it, cut at 220 tokens, and read by hand (`eval/results/pick_answers.jsonl`):
+
+| Right answers | Without | With |
+|---|---|---|
+| Questions a list entry answers | 20 of 24 | 21 of 24 |
+| Questions ordinary text answers | 7 of 8 | 7 of 8 |
+| Questions the guides can't answer | 4 of 4 | 4 of 4 |
+
+- **Fixed (2):** why a level of the configuration didn't load (`loadError`), and the arguments as the user typed them (`argv.original`). In the second, the hint named another guide's `argv`, so the gain is partly luck.
+- **Broken (1):** the real path of a linked package. The answer still names `node.realpath`, but says it gives the link's own place.
+- **Still wrong (1):** whether an installed version fits. The hint named the error `INVALID`, not `edge.valid`.
+- **No hint, wrong (1):** the file behind each configuration level.
+- **Close calls:** two answers counted as right are not perfect. One reads `parsed.remain` in its code sample instead of `parsed.argv.remain`, and one makes cards equally high with `height="stretch"`, which the guide also gives, instead of the expected `row_height`. Neither had a hint, so they don't affect the comparison.
+
+**Cost:** a median of 25 s more per question and up to 39 s, also when no hint came out of it.
+
+**Decision: not added.** One answer more in 24 is within the [run-to-run spread](#settings-lost-inside-long-lists), and every ordinary question about documents with such lists would wait longer. Most of the development questions had been picked because they went wrong, which leaves more room to improve than new questions do: without any hint, 20 of the 24 were already right.
