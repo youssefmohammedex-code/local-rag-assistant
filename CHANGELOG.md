@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Only your computer can open the app.** It has no password, and it used to answer every device on the same network: with the firewall open for Python, anyone on the Wi-Fi could read, add and replace your documents. To let others in on purpose: `streamlit run app.py --server.address 0.0.0.0`, or `DOCCHAT_BIND=0.0.0.0` with Docker.
+- **Answers can't load anything from the internet.** A document with hidden instructions could make the model end an answer with an image whose address held text from your other documents, and the browser sent it by loading the image. Images and raw HTML in answers are no longer shown; links still work when clicked.
+- **Fixed: numbers in code shown as citations.** `argv[1]` inside a code sample was turned into a citation badge's HTML.
+- Needs Streamlit 1.44 or newer.
+
 ## 1.13.2 (2026-12-23)
 
 - **"How do I ... all ...?" is no longer read as a list question:** "How do I make node-gyp compile on all processor cores?" got a whole list's passages and ended in "I don't know"; it now gets the right answer. The same goes for "Which flag silences all output?" and similar. On 20 unseen ordinary questions with "all", "every" or "each", 2 are still mistaken for lists, from 18, and none of 20 list questions is missed. Saved answers are written again once after this update.

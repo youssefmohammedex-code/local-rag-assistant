@@ -15,6 +15,7 @@ import streamlit as st
 
 from rag import citations
 from rag.config import Settings
+from rag.display import CITATION, shown, without_images
 from rag.errors import friendly_error
 from rag.filler import filler_headings
 from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, pretty_source
@@ -45,11 +46,6 @@ CSS = """
           background: linear-gradient(135deg, rgba(79,70,229,.07), rgba(14,165,233,.05)); margin-bottom: .8rem;}
 .welcome h3 {margin: 0 0 .3rem 0; font-size: 1.1rem;}
 .welcome p {margin: 0; opacity: .75; font-size: .92rem;}
-
-.cite {display: inline-block; font-size: .68rem; font-weight: 700; line-height: 1; padding: .18rem .38rem;
-       margin: 0 .1rem; border-radius: 6px; background: rgba(79,70,229,.14); color: #4f46e5;
-       vertical-align: .12rem;}
-@media (prefers-color-scheme: dark) {.cite {color: #a5b4fc; background: rgba(129,140,248,.2);}}
 
 .meta {font-size: .76rem; opacity: .6; margin-top: .4rem;}
 
@@ -91,14 +87,6 @@ def get_pipeline(model: str) -> RAGPipeline:
     return pipeline
 
 
-CITATION = re.compile(r"\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]")  # [3] or [1, 3]
-
-
-def with_citation_badges(text: str) -> str:
-    return CITATION.sub(lambda m: "".join(f'<span class="cite">{n}</span>' for n in re.findall(r"\d+", m.group(1))),
-                        text)
-
-
 def cited_ids(text: str) -> set[int]:
     return {int(n) for m in CITATION.finditer(text) for n in re.findall(r"\d+", m.group(1))}
 
@@ -132,7 +120,7 @@ def source_cards(hits: list[Hit], answer: str) -> str:
 
 
 def render_assistant(message: dict) -> None:
-    st.markdown(with_citation_badges(message["content"]), unsafe_allow_html=True)
+    st.markdown(shown(message["content"]))
     if message.get("meta"):
         st.markdown(f'<div class="meta">{message["meta"]}</div>', unsafe_allow_html=True)
     if message.get("question") and st.button("↻ Regenerate", key=f"regen-{message['id']}",
@@ -146,7 +134,7 @@ def render_assistant(message: dict) -> None:
     if problems:
         with st.expander(f"⚠️ Citation check · {citations.summary(checks)}"):
             st.caption("Checked by word overlap with each passage, so a flag means \"verify this\", not \"wrong\".")
-            st.markdown("\n".join(f"- {html.escape(line)}" for line in problems))
+            st.markdown("\n".join(f"- {html.escape(without_images(line))}" for line in problems))
     elif checks:
         st.markdown(f'<div class="meta">✓ Citation check · {citations.summary(checks)}</div>',
                     unsafe_allow_html=True)
@@ -364,11 +352,11 @@ if question:
                 for token in pipeline.stream(question, hits, mode=mode, conversation=conversation):
                     text += token
                     if time.perf_counter() - last_paint > 0.08:
-                        placeholder.markdown(with_citation_badges(text) + " ▍", unsafe_allow_html=True)
+                        placeholder.markdown(shown(text) + " ▍")
                         last_paint = time.perf_counter()
                 found_again = False
                 if is_refusal(text):
-                    placeholder.markdown(with_citation_badges(text), unsafe_allow_html=True)
+                    placeholder.markdown(shown(text))
                     with st.spinner("Not found. Searching again, in the words your documents may use… (about a minute)"):
                         if more := pipeline.search_again(question, hits, text, retrieval, rerank):
                             second = "".join(pipeline.stream(question, more, mode=mode, conversation=conversation))
@@ -376,7 +364,7 @@ if question:
                                 text, hits, found_again = second, more, True
                 n_filler, n_repaired = len(filler_headings(text)), 0
                 if n_filler:
-                    placeholder.markdown(with_citation_badges(text), unsafe_allow_html=True)
+                    placeholder.markdown(shown(text))
                     with st.spinner(f"Filling in {n_filler} section(s) the model left empty…"):
                         text, n_repaired = pipeline.repair_filler(question, hits, text)
                 text = citations.tidy_citations(text, len(hits), [h.text for h in hits])  # runnable code, real links
