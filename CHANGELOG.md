@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.13.1 (2026-12-23)
 
 - **Settings inside long lists are found:** each entry of a long list, such as a reference's options, is now also searched on its own, and the closest ones are shown to the model after the passages. On 24 unseen questions about settings, the text that answers them was found for 21, from 15. **Your documents need indexing once more after this update,** and indexing takes up to half as long again. `RAG_ENTRY_SEARCH=0` leaves the entries out of answers.
 - **Fewer and fairer warnings in the citation check:** in ordinary answers, 11 of 13 warnings that "the passage seems to say otherwise" were on true sentences. The warning now shows the passage's line and asks you to compare. `orjson.JSONDecodeError` is recognised where the documents write `JSONDecodeError`, and sentences like "Here is the relevant code snippet" are no longer judged.
