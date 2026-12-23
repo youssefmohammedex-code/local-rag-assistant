@@ -1,0 +1,140 @@
+{"docs": "gen", "kind": "plain", "question": "My script runs under cron and I only want the bar when a human is watching the terminal. What do I set?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "How do I make the bar green?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "My loop finishes but I want the bar to vanish afterwards.", "found": [true], "passages": 15}
+{"docs": "gen", "kind": "plain", "question": "How can I log a line of text without breaking the bar?", "found": [false], "passages": 16}
+{"docs": "gen", "kind": "plain", "question": "I resumed a download halfway. How do I start the counter from where I left off?", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "plain", "question": "Can I show the current loss next to the bar while training?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "Why is there no ETA when I loop over zip?", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "plain", "question": "Bars overlap each other on Windows when I use two loops. Which package helps?", "found": [true], "passages": 15}
+{"docs": "gen", "kind": "plain", "question": "Nothing shows up when my container is started by compose. What should I change?", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "plain", "question": "Can I get progress updates sent to a chat app?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "How do I show download size in MB rather than a raw count?", "found": [true], "passages": 12}
+{"docs": "gen", "kind": "plain", "question": "Is there something for async code?", "found": [false], "passages": 13}
+{"docs": "gen", "kind": "plain", "question": "How do I keep short loops from showing a bar at all?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "The speed estimate jumps around a lot. Can I make it steadier?", "found": [true], "passages": 14}
+{"docs": "gen", "kind": "plain", "question": "Which stream does the bar print to?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "Do I need to install anything else for tqdm to work?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "Weird boxes appear instead of a smooth bar in my Windows console.", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "plain", "question": "I'm uploading a file object. How do I track bytes read from it?", "found": [true], "passages": 12}
+{"docs": "gen", "kind": "lower", "question": "my script runs under cron and i only want the bar when a human is watching the terminal what do i set", "found": [false], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "how do i make the bar green", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "my loop finishes but i want the bar to vanish afterwards", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "how can i log a line of text without breaking the bar", "found": [false], "passages": 13}
+{"docs": "gen", "kind": "lower", "question": "i resumed a download halfway how do i start the counter from where i left off", "found": [true], "passages": 15}
+{"docs": "gen", "kind": "lower", "question": "can i show the current loss next to the bar while training", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "why is there no eta when i loop over zip", "found": [true], "passages": 15}
+{"docs": "gen", "kind": "lower", "question": "bars overlap each other on windows when i use two loops which package helps", "found": [true], "passages": 14}
+{"docs": "gen", "kind": "lower", "question": "nothing shows up when my container is started by compose what should i change", "found": [true], "passages": 15}
+{"docs": "gen", "kind": "lower", "question": "can i get progress updates sent to a chat app", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "how do i show download size in mb rather than a raw count", "found": [true], "passages": 12}
+{"docs": "gen", "kind": "lower", "question": "is there something for async code", "found": [false], "passages": 13}
+{"docs": "gen", "kind": "lower", "question": "how do i keep short loops from showing a bar at all", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "the speed estimate jumps around a lot can i make it steadier", "found": [true], "passages": 14}
+{"docs": "gen", "kind": "lower", "question": "which stream does the bar print to", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "do i need to install anything else for tqdm to work", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "weird boxes appear instead of a smooth bar in my windows console", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "lower", "question": "im uploading a file object how do i track bytes read from it", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "typos", "question": "My script runs unedr cron and I only want the bar when a human is watchnig the terminal. What do I set?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "typos", "question": "How do I make the bar greeen?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "typos", "question": "My loop finisehs but I want the bar to vanish afterwrds.", "found": [true], "passages": 13}
+{"docs": "gen", "kind": "typos", "question": "How can I log a line of text withot breakking the bar?", "found": [true], "passages": 15}
+{"docs": "gen", "kind": "typos", "question": "I resumed a dowload halffway. How do I start the counter from where I left off?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "typos", "question": "Can I show the curent loss next to the bar while trainiing?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "typos", "question": "Why is thre no ETA when I loop over zip?", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "typos", "question": "Bars overlap each other on Windows when I use two loops. Which pakcage hlps?", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "typos", "question": "Nothing shows up when my conttainer is stared by compose. What should I change?", "found": [true], "passages": 15}
+{"docs": "gen", "kind": "typos", "question": "Can I get prorgess updatse sent to a chat app?", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "typos", "question": "How do I show doownload size in MB rather than a raw cunt?", "found": [false], "passages": 15}
+{"docs": "gen", "kind": "typos", "question": "Is there somethng for assync code?", "found": [false], "passages": 15}
+{"docs": "gen", "kind": "typos", "question": "How do I keep short loosp from shoiwng a bar at all?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "typos", "question": "The speed estimate junps aroxnd a lot. Can I make it steadier?", "found": [true], "passages": 14}
+{"docs": "gen", "kind": "typos", "question": "Wihch steram does the bar print to?", "found": [true], "passages": 11}
+{"docs": "gen", "kind": "typos", "question": "Do I need to insttall anythong else for tqdm to work?", "found": [false], "passages": 11}
+{"docs": "gen", "kind": "typos", "question": "Weird bxoes appear instad of a smooth bar in my Windows console.", "found": [true], "passages": 12}
+{"docs": "gen", "kind": "typos", "question": "I'm uploading a file objject. How do I trakc bytes read from it?", "found": [true], "passages": 16}
+{"docs": "gen", "kind": "pair", "question": "My script runs under cron and I only want the bar when a human is watching the terminal. What do I set? Can I get progress updates sent to a chat app?", "found": [true, false], "passages": 11}
+{"docs": "gen", "kind": "pair", "question": "How do I make the bar green? How do I show download size in MB rather than a raw count?", "found": [true, false], "passages": 11}
+{"docs": "gen", "kind": "pair", "question": "My loop finishes but I want the bar to vanish afterwards. Is there something for async code?", "found": [false, false], "passages": 15}
+{"docs": "gen", "kind": "pair", "question": "How can I log a line of text without breaking the bar? How do I keep short loops from showing a bar at all?", "found": [true, true], "passages": 14}
+{"docs": "gen", "kind": "pair", "question": "I resumed a download halfway. How do I start the counter from where I left off? The speed estimate jumps around a lot. Can I make it steadier?", "found": [true, true], "passages": 15}
+{"docs": "gen", "kind": "pair", "question": "Can I show the current loss next to the bar while training? Which stream does the bar print to?", "found": [true, true], "passages": 11}
+{"docs": "gen", "kind": "pair", "question": "Why is there no ETA when I loop over zip? Do I need to install anything else for tqdm to work?", "found": [true, true], "passages": 11}
+{"docs": "gen", "kind": "pair", "question": "Bars overlap each other on Windows when I use two loops. Which package helps? Weird boxes appear instead of a smooth bar in my Windows console.", "found": [true, true], "passages": 15}
+{"docs": "gen", "kind": "pair", "question": "Nothing shows up when my container is started by compose. What should I change? I'm uploading a file object. How do I track bytes read from it?", "found": [true, true], "passages": 17}
+{"docs": "pdf", "kind": "plain", "question": "Will httpcore follow a 301 for me?", "found": [false], "passages": 14}
+{"docs": "pdf", "kind": "plain", "question": "Can I share one httpcore pool between threads?", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "plain", "question": "How should I pin httpcore in my requirements?", "found": [true], "passages": 11}
+{"docs": "pdf", "kind": "plain", "question": "Which httpcore release dropped Python 3.6?", "found": [true], "passages": 13}
+{"docs": "pdf", "kind": "plain", "question": "When did httpcore start working with HTTPS proxies?", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "plain", "question": "Which httpcore version fixed the crash on Python 3.14?", "found": [true], "passages": 11}
+{"docs": "pdf", "kind": "plain", "question": "How large can response headers be in httpcore?", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "plain", "question": "When did httpcore stop lowercasing header names?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "plain", "question": "Does httpcore work with websockets?", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "plain", "question": "Can httpcore log what happens inside a request?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "plain", "question": "Is curio still supported by httpcore?", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "plain", "question": "Which httpcore release fixed the security advisory in h11?", "found": [true], "passages": 13}
+{"docs": "pdf", "kind": "lower", "question": "will httpcore follow a 301 for me", "found": [false], "passages": 14}
+{"docs": "pdf", "kind": "lower", "question": "can i share one httpcore pool between threads", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "lower", "question": "how should i pin httpcore in my requirements", "found": [true], "passages": 12}
+{"docs": "pdf", "kind": "lower", "question": "which httpcore release dropped python 36", "found": [true], "passages": 12}
+{"docs": "pdf", "kind": "lower", "question": "when did httpcore start working with https proxies", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "lower", "question": "which httpcore version fixed the crash on python 314", "found": [true], "passages": 12}
+{"docs": "pdf", "kind": "lower", "question": "how large can response headers be in httpcore", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "lower", "question": "when did httpcore stop lowercasing header names", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "lower", "question": "does httpcore work with websockets", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "lower", "question": "can httpcore log what happens inside a request", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "lower", "question": "is curio still supported by httpcore", "found": [true], "passages": 15}
+{"docs": "pdf", "kind": "lower", "question": "which httpcore release fixed the security advisory in h11", "found": [true], "passages": 13}
+{"docs": "pdf", "kind": "typos", "question": "Will htttpcore fllow a 301 for me?", "found": [false], "passages": 14}
+{"docs": "pdf", "kind": "typos", "question": "Can I shaer one httpcore pool between thresds?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "typos", "question": "How shoud I pin httpcorre in my requirements?", "found": [true], "passages": 12}
+{"docs": "pdf", "kind": "typos", "question": "Which hxtpcore release dropped Pythno 3.6?", "found": [true], "passages": 13}
+{"docs": "pdf", "kind": "typos", "question": "When did httpcore sttart working with HxTPS proxies?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "typos", "question": "Which httpcore version fied the crash on Pythno 3.14?", "found": [true], "passages": 11}
+{"docs": "pdf", "kind": "typos", "question": "How large can resxonse headers be in httpcoore?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "typos", "question": "When did httpcore stop lowercassing header naems?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "typos", "question": "Does httpvore work with websockkets?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "typos", "question": "Can httpcoe log what haappens inside a request?", "found": [true], "passages": 13}
+{"docs": "pdf", "kind": "typos", "question": "Is curio stilll suppoeted by httpcore?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "typos", "question": "Whihc httpcoe release fixed the security advisory in h11?", "found": [true], "passages": 14}
+{"docs": "pdf", "kind": "pair", "question": "Will httpcore follow a 301 for me? How large can response headers be in httpcore?", "found": [false, true], "passages": 16}
+{"docs": "pdf", "kind": "pair", "question": "Can I share one httpcore pool between threads? When did httpcore stop lowercasing header names?", "found": [true, false], "passages": 16}
+{"docs": "pdf", "kind": "pair", "question": "How should I pin httpcore in my requirements? Does httpcore work with websockets?", "found": [true, true], "passages": 13}
+{"docs": "pdf", "kind": "pair", "question": "Which httpcore release dropped Python 3.6? Can httpcore log what happens inside a request?", "found": [true, true], "passages": 13}
+{"docs": "pdf", "kind": "pair", "question": "When did httpcore start working with HTTPS proxies? Is curio still supported by httpcore?", "found": [true, true], "passages": 15}
+{"docs": "pdf", "kind": "pair", "question": "Which httpcore version fixed the crash on Python 3.14? Which httpcore release fixed the security advisory in h11?", "found": [true, true], "passages": 12}
+{"docs": "sample", "kind": "plain", "question": "My average dropped to 1.8. How long do I have to fix it?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "I was sick on the day of the final. Can I take it later?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "How many classes can I skip before I fail?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "What happens if I bring back an oscilloscope late?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "Something smells burnt at my bench. Who do I tell?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "Can I retake a class to improve my grade?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "Where do I go if I cut my hand in the lab?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "Do I need an internship to finish my degree?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "Can I eat lunch in the lab?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "plain", "question": "How do I cut the power quickly at my workbench?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "my average dropped to 18 how long do i have to fix it", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "i was sick on the day of the final can i take it later", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "how many classes can i skip before i fail", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "what happens if i bring back an oscilloscope late", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "something smells burnt at my bench who do i tell", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "can i retake a class to improve my grade", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "where do i go if i cut my hand in the lab", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "do i need an internship to finish my degree", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "can i eat lunch in the lab", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "lower", "question": "how do i cut the power quickly at my workbench", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "My avrrage deopped to 1.8. How long do I have to fix it?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "I was sick on the day of the finaal. Can I take it latr?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "How many clssses can I skip befoer I fail?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "What happens if I brng back an oscilxoscope late?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "Sonething smells burtn at my bench. Who do I tell?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "Can I retake a class to imrpove my garde?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "Wheere do I go if I cut my hand in the lab?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "Do I need an internshpi to finosh my degree?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "Can I eat lucnh in the lab?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "typos", "question": "How do I cut the power quiickly at my workench?", "found": [true], "passages": 10}
+{"docs": "sample", "kind": "pair", "question": "My average dropped to 1.8. How long do I have to fix it? Can I retake a class to improve my grade?", "found": [true, true], "passages": 10}
+{"docs": "sample", "kind": "pair", "question": "I was sick on the day of the final. Can I take it later? Where do I go if I cut my hand in the lab?", "found": [true, true], "passages": 10}
+{"docs": "sample", "kind": "pair", "question": "How many classes can I skip before I fail? Do I need an internship to finish my degree?", "found": [true, true], "passages": 10}
+{"docs": "sample", "kind": "pair", "question": "What happens if I bring back an oscilloscope late? Can I eat lunch in the lab?", "found": [true, true], "passages": 10}
+{"docs": "sample", "kind": "pair", "question": "Something smells burnt at my bench. Who do I tell? How do I cut the power quickly at my workbench?", "found": [true, true], "passages": 10}

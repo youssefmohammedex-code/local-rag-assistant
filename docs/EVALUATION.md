@@ -51,6 +51,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Settings lost inside long lists](#settings-lost-inside-long-lists)
   - [Settings that are shown and still misread: a hint that didn't help enough](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough)
   - ["How do I ... all ...?" read as a list question](#how-do-i--all--read-as-a-list-question)
+  - [Typos, and two questions in one message](#typos-and-two-questions-in-one-message)
 
 ## Retrieval evaluation harness
 
@@ -1645,3 +1646,33 @@ These questions were written to contain "all", "every" or "each", so ordinary us
 One answer each. Times aren't given, because the runs weren't comparable.
 
 **Left:** 7 of the 44 ordinary wordings still count as list questions, such as "What is the default timeout for all operations?" and "Who signs every contract?". Their wording is too close to "What is the penalty for each offence?", which does ask for a list. `tests/test_lists.py` names all 7.
+
+### Typos, and two questions in one message
+
+**Why:** every question above is one clean sentence. People also type in lowercase, make slips and ask two things at once.
+
+**Search,** on the 40 development [questions in other words](#questions-in-other-words), whose answering text is known (`eval/results/typed_questions_search.jsonl`). The slips are swapped, missing, doubled or neighbouring letters in two words of 5 letters or more; the pairs join two questions about the same documents:
+
+| How it's asked | Text found |
+|---|---|
+| As written | 37 of 40 |
+| Lowercase, no punctuation | 36 of 40 |
+| Two typing slips | 36 of 40 |
+| Two questions in one message | 34 of 40 |
+
+So typos need no fix: "Do I need to insttall anythong else for tqdm to work?" is one of the few that lose their text.
+
+**Answers to two questions at once,** 8 pairs read by hand (`eval/results/two_in_one_answers.jsonl`): both halves were answered every time, and 4 of the 16 halves were wrong, all about tqdm's settings. The three pairs about httpcore and the handbook were right.
+
+**Tried and dropped: a search for each question.** The 5 tqdm pairs again, with 6 passages for each question and the entries closest to it, and each half on its own:
+
+| | Halves clearly right |
+|---|---|
+| One message, one search (as it is) | 5 of 10 |
+| One message, a search for each question | 6 of 10 |
+| Two messages | 6 of 10 |
+
+- **Pairing may cost a little:** the size in MB and the bar that vanishes were right alone and not in a pair. Searching separately mended the first only.
+- **Most of the wrong halves are wrong either way.** No version said how to keep short loops from showing a bar (`delay`), and none gave a properly right answer about a steadier speed (lower `smoothing`) or a bar only for people watching (`disable=None`; alone, the answer names it after recommending `True`). In most of these the text was among the passages and was [misread](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough).
+
+One answer of 10 from single runs is no clear gain. A separate answer to each question might do more, but takes about twice as long, and asking one at a time does the same. The held-out questions weren't used, because nothing was changed.
