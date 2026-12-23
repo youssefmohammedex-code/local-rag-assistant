@@ -33,7 +33,8 @@ services:
     environment:
       RAG_LLM_MODEL: ${RAG_LLM_MODEL:-qwen2.5:7b}
     ports:
-      - "8501:8501"
+      # Only this computer: the app has no password. DOCCHAT_BIND=0.0.0.0 lets others on your network in.
+      - "${DOCCHAT_BIND:-127.0.0.1}:8501:8501"
     volumes:
       - ./data:/app/data                         # your documents (data/docs) and the index
       - huggingface:/root/.cache/huggingface     # re-ranking and meaning-check models
