@@ -8,7 +8,6 @@ import re
 import threading
 import time
 import uuid
-from pathlib import Path
 from typing import Any
 
 import streamlit as st
@@ -16,9 +15,9 @@ import streamlit as st
 from rag import citations
 from rag.config import Settings
 from rag.display import CITATION, shown, without_images
-from rag.errors import friendly_error
+from rag.errors import LOCKED_HINT, friendly_error
 from rag.filler import filler_headings
-from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, pretty_source
+from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, document_files, pretty_source, save_document
 from rag.pdf import scanned_note
 from rag.pipeline import MODES, Conversation, RAGPipeline
 from rag.second_search import is_refusal
@@ -159,7 +158,7 @@ def index_summary(report, seconds: float) -> str:
     return text + (f" · {report.unchanged} file(s) unchanged." if report.unchanged else ".")
 
 
-def reindex(pipeline: RAGPipeline, label: str, notes: list[str] | None = None, full: bool = False) -> None:
+def reindex(pipeline: RAGPipeline, label: str, notes: list[tuple[str, str]] | None = None, full: bool = False) -> None:
     """Update the index (only new, changed and removed files; `full` rebuilds everything) and leave
     a message for the next run. On failure the old index is kept."""
     start = time.perf_counter()
@@ -168,12 +167,13 @@ def reindex(pipeline: RAGPipeline, label: str, notes: list[str] | None = None, f
             report = pipeline.ingest(reset=True) if full else pipeline.update()
     except Exception as exc:
         st.session_state.flash = [
-            ("error", f"Indexing failed: {friendly_error(exc)} Your previous index is unchanged.")]
+            ("error", f"Indexing failed: {friendly_error(exc)} Your previous index is unchanged."), *(notes or [])]
     else:
         flash = [("success", index_summary(report, time.perf_counter() - start))]
-        flash += [("info", note) for note in notes or []]
+        flash += notes or []
         flash += [("warning", f"Skipped **{s}**: no extractable text (empty, unreadable, or a scanned PDF "
                               "that needs OCR).") for s in report.skipped]
+        flash += [("warning", f"Couldn't open **{s}**, so its latest version isn't indexed. {LOCKED_HINT}") for s in report.locked]
         flash += [("warning", f"**{s}**: {scanned_note(pages)}.") for s, pages in report.scanned_pages.items()]
         if report.unsupported:
             flash.append(("warning", f"Ignored {len(report.unsupported)} unsupported file(s): "
@@ -186,8 +186,7 @@ def reindex(pipeline: RAGPipeline, label: str, notes: list[str] | None = None, f
 def docs_on_disk(settings: Settings) -> set[str]:
     if not settings.docs_dir.exists():
         return set()
-    return {p.relative_to(settings.docs_dir).as_posix() for p in settings.docs_dir.rglob("*")
-            if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES}
+    return set(document_files(settings.docs_dir))  # without hidden files and Word's lock files
 
 
 # ---------- sidebar ----------
@@ -228,11 +227,13 @@ with st.sidebar:
         pipeline.settings.docs_dir.mkdir(parents=True, exist_ok=True)
         notes = []
         for u in new_uploads:
-            target = pipeline.settings.docs_dir / Path(u.name).name  # basename only: no path tricks
-            if target.exists():
-                notes.append(f"Replaced the existing **{target.name}** with the uploaded version.")
-            target.write_bytes(u.getbuffer())
-            st.session_state.saved_uploads.add(u.file_id)
+            st.session_state.saved_uploads.add(u.file_id)  # also when saving fails: don't try again on every rerun
+            try:
+                if save_document(pipeline.settings.docs_dir, u.name, u.getbuffer()):
+                    notes.append(("info", f"Replaced the existing **{u.name}** with the uploaded version."))
+            except OSError as exc:
+                notes.append(("error", f"Couldn't save **{u.name}** ({exc.strerror or type(exc).__name__}). If the "
+                                       "document is open in another program, close it there and add it again."))
         reindex(pipeline, f"Indexing {len(new_uploads)} new file(s)…", notes)
 
     for kind, message in st.session_state.pop("flash", []):

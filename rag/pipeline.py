@@ -17,7 +17,7 @@ from rag.citations import CitationCheck, check_citations, correct_citations, tid
 from rag.config import Settings
 from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
 from rag.entries import ENTRIES_SHOWN, entry_chunks
-from rag.errors import NoDocumentsError
+from rag.errors import LOCKED_HINT, NoDocumentsError
 from rag.followup import clean_rewrite, rewrite_prompt
 from rag.lists import (
     LIST_ANSWERS,
@@ -58,7 +58,9 @@ class IngestReport:
     skipped: list[str]  # files that produced no text (e.g. scanned PDFs without a text layer)
     # PDFs indexed without some of their pages: those gave no text but hold an image (scanned pages)
     scanned_pages: dict[str, list[int]] = dataclasses.field(default_factory=dict)
-    unsupported: list[str] = dataclasses.field(default_factory=list)  # e.g. .docx, .html
+    unsupported: list[str] = dataclasses.field(default_factory=list)  # e.g. .pptx, .xlsx
+    # Files that couldn't be opened, e.g. held by another program; what was indexed of them before is kept by update()
+    locked: list[str] = dataclasses.field(default_factory=list)
     embedded: int = 0  # passages embedded by this run (the slow part)
     added: list[str] = dataclasses.field(default_factory=list)
     changed: list[str] = dataclasses.field(default_factory=list)
@@ -103,17 +105,18 @@ class RAGPipeline(ListAnswers, FillerRepair):
         """
         unsupported: list[str] = []
         files = document_files(self.settings.docs_dir, unsupported)
-        chunks, entries, skipped, scanned, hashes = self._chunk_files(files)
+        locked: list[str] = []
+        chunks, entries, skipped, scanned, hashes = self._chunk_files(files, self._fingerprints(files, locked), locked)
         if not chunks:
-            raise self._no_documents()
+            raise self._no_documents(locked)
         embeddings, entry_embeddings = self.store.embed_chunks(chunks), self.store.embed_entries(entries)
         if reset:
             self.store.reset()
         self.store.add(chunks, embeddings, hashes=hashes)
         self.store.add_entries(entries, entry_embeddings)
         return IngestReport(chunks=len(chunks), files=len({c.source for c in chunks}), skipped=skipped,
-                            scanned_pages=scanned, unsupported=unsupported, embedded=len(chunks), added=sorted({c.source for c in chunks}),
-                            full=True)
+                            scanned_pages=scanned, unsupported=unsupported, embedded=len(chunks),
+                            added=sorted({c.source for c in chunks}), full=True, locked=locked)
 
     def update(self) -> IngestReport:
         """Bring the index up to date with the docs folder, embedding only what changed: new files
@@ -121,19 +124,22 @@ class RAGPipeline(ListAnswers, FillerRepair):
         Chunking never looks across files, so the result is the same as a full rebuild.
 
         Safe like ingest(): every embedding is computed before the index is touched. An index built
-        with another embedding model, or before file fingerprints were stored, is rebuilt in full."""
+        with another embedding model, or before file fingerprints were stored, is rebuilt in full.
+        A file that can't be opened now is left as it was indexed and tried again next time."""
         if self.store.count() and not self.store.built_with_current_model():
             return self.ingest(reset=True)
         unsupported: list[str] = []
         files = document_files(self.settings.docs_dir, unsupported)
         stored = self.store.file_hashes()
-        current = {source: file_hash(path) for source, path in files.items()}
-        todo = {s: p for s, p in files.items() if not stored.get(s) or stored[s] != current[s]}
+        locked: list[str] = []
+        current = self._fingerprints(files, locked)
+        todo = {s: files[s] for s in current if not stored.get(s) or stored[s] != current[s]}
         removed = sorted(set(stored) - set(files))
-        chunks, entries, skipped, scanned, hashes = self._chunk_files(todo, current)
+        chunks, entries, skipped, scanned, hashes = self._chunk_files(todo, current, locked)
+        todo = {s: p for s, p in todo.items() if s not in locked}
         kept = [s for s in stored if s in files and s not in todo]
         if not chunks and not kept:
-            raise self._no_documents()
+            raise self._no_documents(locked)
         # The slow, failure-prone step: before any change.
         embeddings, entry_embeddings = self.store.embed_chunks(chunks), self.store.embed_entries(entries)
         self.store.delete_sources([s for s in stored if s in todo] + removed)
@@ -144,16 +150,33 @@ class RAGPipeline(ListAnswers, FillerRepair):
                             scanned_pages=scanned, unsupported=unsupported, embedded=len(chunks),
                             added=sorted(s for s in indexed if s not in stored),
                             changed=sorted(s for s in indexed if s in stored), removed=removed,
-                            unchanged=len(kept))
+                            unchanged=len(kept), locked=locked)
 
-    def _chunk_files(self, files: dict, hashes: dict[str, str] | None = None
+    @staticmethod
+    def _fingerprints(files: dict, locked: list[str]) -> dict[str, str]:
+        """{source: file fingerprint}, with the files that can't be opened added to `locked` instead."""
+        hashes = {}
+        for source, path in files.items():
+            try:
+                hashes[source] = file_hash(path)
+            except OSError:
+                locked.append(source)
+        return hashes
+
+    def _chunk_files(self, files: dict, hashes: dict[str, str], locked: list[str]
                      ) -> tuple[list, list, list[str], dict[str, list[int]], dict]:
         """Chunks and list entries of the given {source: path} files, the sources with no text, the scanned pages of
-        the PDFs that do have text (see rag.pdf.scanned_pages), and the files' fingerprints."""
+        the PDFs that do have text (see rag.pdf.scanned_pages), and the files' fingerprints. Files without one in
+        `hashes` are left out; one that can no longer be opened is added to `locked`."""
         chunks, entries, skipped, scanned = [], [], [], {}
-        hashes = dict(hashes or {})
         for source, path in files.items():
-            pages = load_file(path, source)
+            if source not in hashes:
+                continue
+            try:
+                pages = load_file(path, source)
+            except OSError:
+                locked.append(source)
+                continue
             if not pages:
                 skipped.append(source)
                 continue
@@ -163,12 +186,14 @@ class RAGPipeline(ListAnswers, FillerRepair):
                         scanned[source] = missing
                 except Exception:  # only a warning: never fail indexing over it
                     pass
-            hashes.setdefault(source, file_hash(path))
             chunks += chunk_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
             entries += entry_chunks(pages)
         return chunks, entries, skipped, scanned, hashes
 
-    def _no_documents(self) -> NoDocumentsError:
+    def _no_documents(self, locked: list[str]) -> NoDocumentsError:
+        if locked:
+            return NoDocumentsError(f"No document could be opened: {', '.join(locked)}. {LOCKED_HINT} "
+                                    "The existing index was left unchanged.")
         return NoDocumentsError(
             f"No readable documents found in {self.settings.docs_dir} (supported: {SUPPORTED_LABEL}). "
             "The existing index was left unchanged.")

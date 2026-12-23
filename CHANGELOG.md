@@ -5,6 +5,8 @@
 - **Only your computer can open the app.** It has no password, and it used to answer every device on the same network: with the firewall open for Python, anyone on the Wi-Fi could read, add and replace your documents. To let others in on purpose: `streamlit run app.py --server.address 0.0.0.0`, or `DOCCHAT_BIND=0.0.0.0` with Docker.
 - **Answers can't load anything from the internet.** A document with hidden instructions could make the model end an answer with an image whose address held text from your other documents, and the browser sent it by loading the image. Images and raw HTML in answers are no longer shown; links still work when clicked.
 - **Fixed: numbers in code shown as citations.** `argv[1]` inside a code sample was turned into a citation badge's HTML.
+- **One locked file no longer stops the rest:** when another program held a document open, indexing failed for all of them. Now the others are indexed, the locked one is named, and what was indexed of it before is kept. An upload that can't replace a file open in Word says so instead of crashing, and leaves the old file whole.
+- **Fixed: "1 file(s) not indexed yet" while a document is open in Word.** The app counted Word's hidden lock file.
 - Needs Streamlit 1.44 or newer.
 
 ## 1.13.2 (2026-12-23)

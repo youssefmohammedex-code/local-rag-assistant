@@ -6,6 +6,8 @@ import re
 
 import ollama
 
+LOCKED_HINT = "Close the programs that have it open, or check that you may read it, then update the index."
+
 
 class NoDocumentsError(ValueError):
     """Raised when indexing finds nothing readable; the existing index is left untouched."""

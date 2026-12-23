@@ -9,7 +9,7 @@ import time
 
 from rag import citations
 from rag.config import Settings
-from rag.errors import friendly_error
+from rag.errors import LOCKED_HINT, friendly_error
 from rag.loaders import SUPPORTED_LABEL, pretty_source
 from rag.pdf import scanned_note
 from rag.pipeline import LIST_ANSWERS, MODES, Conversation, RAGPipeline
@@ -38,6 +38,8 @@ def cmd_ingest(args: argparse.Namespace) -> None:
              if changes and not report.full else "full rebuild" if report.full else "already up to date"))
     for source in report.skipped:
         print(f"  Skipped {source}: no extractable text (empty, unreadable, or a scanned PDF that needs OCR)")
+    for source in report.locked:
+        print(f"  Couldn't open {source}, so its latest version isn't indexed. {LOCKED_HINT}")
     for source, pages in report.scanned_pages.items():
         print(f"  {source}: {scanned_note(pages)}")
     if report.unsupported:

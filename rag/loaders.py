@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import codecs
 import hashlib
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -158,14 +159,30 @@ def document_files(docs_dir: Path, unsupported: list[str] | None = None) -> dict
     return files
 
 
+def save_document(docs_dir: Path, name: str, data: bytes | memoryview) -> bool:
+    """Save an uploaded file in the docs folder under its own name, without any folder in it. True if it replaced a
+    file. Written next to it first, so a failure (a full disk, a target open in Word) leaves the old file whole."""
+    target = docs_dir / Path(name).name
+    replaced = target.exists()
+    partial = docs_dir / f".{target.name}.part"  # hidden: never indexed
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)
+    return replaced
+
+
 def load_file(path: Path, source: str) -> list[Page]:
-    """The pages of one file; empty if it has no extractable text."""
+    """The pages of one file; empty if it has no extractable text. OSError if it can't be opened."""
     suffix = path.suffix.lower()
     pages: list[Page] = []
     if suffix == ".pdf":
         try:
             for part, (number, section, body) in enumerate(read_pdf(path), start=1):
                 pages.append(Page(source, number, body, section=section, part=part))
+        except PermissionError:
+            raise
         except Exception:  # corrupt or encrypted PDF: skip it, report it
             return []
     elif suffix in (".md", ".docx", ".html", ".htm"):
@@ -176,6 +193,8 @@ def load_file(path: Path, source: str) -> list[Page]:
                 text = read_text_file(path)
             else:
                 text = html_to_markdown(read_text_file(path, html=True))
+        except PermissionError:
+            raise
         except Exception:  # corrupt or password-protected .docx: skip it, report it
             return []
         for part, (section, body) in enumerate(split_markdown(text), start=1):
