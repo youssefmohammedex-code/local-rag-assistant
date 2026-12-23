@@ -74,3 +74,91 @@
 {"question": "Would it retry each failed connection?", "list": false, "batch": 2}
 {"question": "May I borrow all the equipment at once?", "list": false, "batch": 2}
 {"question": "Have all known bugs been fixed?", "list": false, "batch": 2}
+{"question": "How do I download all the attachments of a page?", "list": false, "batch": 3}
+{"question": "How can I mute all warnings while the tests run?", "list": false, "batch": 3}
+{"question": "How do we give all users the same theme?", "list": false, "batch": 3}
+{"question": "How should I handle all the errors in one place?", "list": false, "batch": 3}
+{"question": "What's the easiest way to stop all running jobs?", "list": false, "batch": 3}
+{"question": "How to apply one colour to every column?", "list": false, "batch": 3}
+{"question": "Why do all my requests time out after five seconds?", "list": false, "batch": 3}
+{"question": "Why does every build start from scratch?", "list": false, "batch": 3}
+{"question": "What happens if all the connections are busy?", "list": false, "batch": 3}
+{"question": "What should I do when every seat in a course is taken?", "list": false, "batch": 3}
+{"question": "Where do I set a timeout that counts for all requests?", "list": false, "batch": 3}
+{"question": "Which setting turns off all colours?", "list": false, "batch": 3}
+{"question": "Which command removes all cached files?", "list": false, "batch": 3}
+{"question": "When do all the lights in the library go off?", "list": false, "batch": 3}
+{"question": "How long does it take until all the results are published?", "list": false, "batch": 3}
+{"question": "How many workers are started when all cores are used?", "list": false, "batch": 3}
+{"question": "I want all my bars in the same place.", "list": false, "batch": 3}
+{"question": "My text is in all caps, how do I change that?", "list": false, "batch": 3}
+{"question": "What is the default timeout for all operations?", "list": false, "batch": 3}
+{"question": "Who approves the budget for all departments?", "list": false, "batch": 3}
+{"question": "How do I make every heading bold?", "list": false, "batch": 3}
+{"question": "How can one hook run before all the others?", "list": false, "batch": 3}
+{"question": "What limit applies once every retry has failed?", "list": false, "batch": 3}
+{"question": "How do I check that all files were copied?", "list": false, "batch": 3}
+{"question": "What are all the supported file types?", "list": true, "batch": 3}
+{"question": "Which options does every command accept?", "list": true, "batch": 3}
+{"question": "How do all the themes differ from one another?", "list": true, "batch": 3}
+{"question": "How much does each parking permit cost?", "list": true, "batch": 3}
+{"question": "When does each library branch open?", "list": true, "batch": 3}
+{"question": "Where is every config file stored?", "list": true, "batch": 3}
+{"question": "How many credits is each course worth?", "list": true, "batch": 3}
+{"question": "What happens in each phase of the build?", "list": true, "batch": 3}
+{"question": "Show all the environment variables it reads.", "list": true, "batch": 3}
+{"question": "Which errors can each function raise?", "list": true, "batch": 3}
+{"question": "Explain all the hooks and when they run.", "list": true, "batch": 3}
+{"question": "Who teaches each course?", "list": true, "batch": 3}
+{"question": "What do all the exit codes mean?", "list": true, "batch": 3}
+{"question": "I need to know every fee and its due date.", "list": true, "batch": 3}
+{"question": "What changed in every release since 2.0?", "list": true, "batch": 3}
+{"question": "Which settings can I change? Tell me all of them.", "list": true, "batch": 3}
+{"question": "How is each grade calculated?", "list": true, "batch": 3}
+{"question": "Name all the plugins that ship with it.", "list": true, "batch": 3}
+{"question": "What are the limits of each plan?", "list": true, "batch": 3}
+{"question": "Please go over all the steps for a refund.", "list": true, "batch": 3}
+{"question": "What is the penalty for each offence?", "list": true, "batch": 3}
+{"question": "Which file formats are supported? I want all of them.", "list": true, "batch": 3}
+{"question": "How are all the scores weighted?", "list": true, "batch": 3}
+{"question": "Give me every shortcut key.", "list": true, "batch": 3}
+{"question": "What's the quickest way to rename all my files?", "list": false, "batch": 4}
+{"question": "Which flag silences all output?", "list": false, "batch": 4}
+{"question": "What command updates every package at once?", "list": false, "batch": 4}
+{"question": "Where can I change the font of all labels?", "list": false, "batch": 4}
+{"question": "How do I get rid of all the empty lines?", "list": false, "batch": 4}
+{"question": "How to keep all rows the same height?", "list": false, "batch": 4}
+{"question": "How can we send every student a reminder?", "list": false, "batch": 4}
+{"question": "Which function closes all open handles?", "list": false, "batch": 4}
+{"question": "What option hides every bar once it is done?", "list": false, "batch": 4}
+{"question": "Why is each response cut off after 1 MB?", "list": false, "batch": 4}
+{"question": "What do I do if all printers are offline?", "list": false, "batch": 4}
+{"question": "Where should I put code that runs before each test?", "list": false, "batch": 4}
+{"question": "Is there a way to undo all my changes?", "list": false, "batch": 4}
+{"question": "How do I see how much memory each worker uses?", "list": false, "batch": 4}
+{"question": "What setting makes all dates use UTC?", "list": false, "batch": 4}
+{"question": "I need a way to log every request.", "list": false, "batch": 4}
+{"question": "How should I name all these files?", "list": false, "batch": 4}
+{"question": "Which method returns all rows as one string?", "list": false, "batch": 4}
+{"question": "What is the maximum size for all uploads together?", "list": false, "batch": 4}
+{"question": "Who signs every contract?", "list": false, "batch": 4}
+{"question": "Which commands does each role have?", "list": true, "batch": 4}
+{"question": "What option does each tool use for quiet mode?", "list": true, "batch": 4}
+{"question": "How do I find all the shortcuts?", "list": true, "batch": 4}
+{"question": "Where can I park? Name every place.", "list": true, "batch": 4}
+{"question": "What are all the ways to pay the fee?", "list": true, "batch": 4}
+{"question": "Which setting belongs to each feature?", "list": true, "batch": 4}
+{"question": "How can I see every available theme?", "list": true, "batch": 4}
+{"question": "What does every flag stand for?", "list": true, "batch": 4}
+{"question": "Show me each command with an example.", "list": true, "batch": 4}
+{"question": "Tell me if each feature is stable or experimental.", "list": true, "batch": 4}
+{"question": "What function does each module export?", "list": true, "batch": 4}
+{"question": "Which file does every setting live in?", "list": true, "batch": 4}
+{"question": "Describe all the ways to log in.", "list": true, "batch": 4}
+{"question": "How long does each phase take?", "list": true, "batch": 4}
+{"question": "Who is responsible for each lab?", "list": true, "batch": 4}
+{"question": "Summarize why each release was yanked.", "list": true, "batch": 4}
+{"question": "I'd like to know all the limits.", "list": true, "batch": 4}
+{"question": "What are the opening hours of every branch?", "list": true, "batch": 4}
+{"question": "What went into each of the 2.x releases?", "list": true, "batch": 4}
+{"question": "Which parameters do all the functions share?", "list": true, "batch": 4}

@@ -25,10 +25,21 @@ _LIST_QUESTION = re.compile(
     r"|(^|[.?!:;,]\s*|\b(please|you|to|and|then|just)\s+)list\b(?!\s+(is|was|has|of)\b)"
     r"|\b(give|show|tell|write|make)\b.*\blist of\b|\b(get|need|want|like) a (full |complete |short )?list of\b"
     r"|\b(do|does|did)\s+(?!(i|we|you)\b).*(?<!\ba )(?<!\bthe )\blist\s*\??\s*$", re.IGNORECASE)
-# Not a list: "bars overlap each other", or how to do one thing for each ("a line break at the end of each record").
+# Not a list: "bars overlap each other", how to do one thing to all of something ("How do I make all cards equally
+# high?", but "How do I see all the options?" asks for them), the one setting or place for it ("Which flag silences
+# all output?"), why it happens, a condition ("... if every request fails?") or being the same everywhere.
+_ALL = r"(?:[^.?!]|\.(?=\w))*?\b(?:all|each|every)\b"  # later in the same sentence; "st.grid" doesn't end one
+_SHOWN = r"(?:see|view|list|show|display|find)\s+(?:all|each|every)\b"
+_ONE = r"(?:setting|command|option|flag|parameter|argument|function|method|key)"
 _NOT_A_LIST = re.compile(
-    r"\b(each other|(each|every) time|(at|after|above) all|all the time|all right)\b"
-    r"|((?<=\bhow do i )|(?<=\bhow can i ))((?!\b(all|list)\b)[^.?!])*\b(each|every)\b", re.IGNORECASE)
+    r"\b(each other|(each|every) time|(at|after|above) all|all the time|all right|all caps)\b"
+    rf"|\bhow\s+(?:(?:do|can|could|should)\s+(?:i|we|you)|to)\s+(?!{_SHOWN})(?:{_ALL})+"
+    rf"|\bwhere\s+(?:do|can|could|should)\s+(?:i|we|you)\s+(?!{_SHOWN})(?:{_ALL})+"
+    rf"|\b(?:which|what)\s+{_ONE}\s+(?!(?:do|does|did|is|are|was|were|belongs?|goes|has)\b)(?:{_ALL})+"
+    rf"|\b(?:way|{_ONE})\s+to\s+(?:{_ALL})+"
+    rf"|(?:^|[.?!,]\s*)why\s+(?:do|does|did|is|are|was|were)\b(?:{_ALL})+"
+    rf"|(?<!\bme )(?<!\bknow )\b(?:if|unless|until|once|while|when(?!\s+(?:do|does|did|is|are|was|were)\b))\b(?:{_ALL})+"
+    r"|\bsame\b[^.?!]*\b(?:on|in|for|at|across)\s+(?:all|each|every)\b", re.IGNORECASE)
 # Nor is a yes/no question ("Does it work on all platforms?"), unless it asks to be shown the list ("Can you describe
 # every module?", "Can I see all the options?", "Is there a list of the flags?").
 _YES_NO = re.compile(
