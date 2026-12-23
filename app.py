@@ -71,7 +71,7 @@ section[data-testid="stSidebar"] .doc {font-size: .84rem; padding: .3rem .1rem;
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
-VIA_LABEL = {"keyword": "keyword match · ", "both": "keyword + meaning · ", "meaning": "",
+VIA_LABEL = {"keyword": "keyword match · ", "both": "keyword + meaning · ", "meaning": "", "entry": "list entry · ",
              "section": "list item · "}
 
 EXAMPLES = [

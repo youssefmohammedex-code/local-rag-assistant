@@ -15,6 +15,7 @@ import ollama
 from rag.bm25 import BM25, identifiers, reciprocal_rank_fusion
 from rag.chunking import Chunk
 from rag.config import Settings
+from rag.entries import embedded_text
 from rag.rerank import CrossEncoder, RerankUnavailable
 
 SEARCH_MODES = ("hybrid", "vector")
@@ -29,7 +30,8 @@ class Hit:
     page: int
     score: float  # cosine similarity, higher is better
     section: str = ""
-    via: str = "meaning"  # "meaning" (vector), "keyword" (BM25), "both", or "section" (list expansion)
+    # "meaning" (vector), "keyword" (BM25), "both", "section" (list expansion) or "entry" (rag.entries)
+    via: str = "meaning"
     id: str = ""
 
     def truncated(self, max_chars: int) -> Hit:
@@ -46,6 +48,7 @@ class VectorStore:
         self._client = chromadb.PersistentClient(path=str(settings.db_dir))
         self._ollama = ollama.Client(host=settings.ollama_host)
         self._collection = self._get_collection()
+        self._entries = self._get_collection("_entries")
         self._bm25: tuple[list[str], BM25] | None = None
         self._heading_ids: dict[str, set[str]] = {}
         self._bm25_key: tuple | None = None
@@ -54,10 +57,10 @@ class VectorStore:
         # (query, texts) -> relevance scores, or None to keep the fused ranking. Replaceable in tests.
         self.reranker = CrossEncoder(settings.rerank) if settings.rerank not in ("", "off") else None
 
-    def _get_collection(self):
+    def _get_collection(self, suffix: str = ""):
         # The embedding model is recorded so an index built with another model is rebuilt, not mixed.
         return self._client.get_or_create_collection(
-            self.name, metadata={"hnsw:space": "cosine", "embed_model": self.settings.embed_model})
+            self.name + suffix, metadata={"hnsw:space": "cosine", "embed_model": self.settings.embed_model})
 
     def built_with_current_model(self) -> bool:
         return (self._collection.metadata or {}).get("embed_model") == self.settings.embed_model
@@ -83,6 +86,7 @@ class VectorStore:
     def delete_sources(self, sources: list[str]) -> None:
         for source in sources:
             self._collection.delete(where={"source": source})
+            self._entries.delete(where={"source": source})
         self._bm25_key = self._fingerprint_key = None
 
     # nomic-embed-text is trained with task prefixes; using them noticeably improves retrieval.
@@ -108,15 +112,23 @@ class VectorStore:
         return sorted({m["source"] for m in metadatas})
 
     def reset(self) -> None:
-        with contextlib.suppress(Exception):  # collection did not exist
-            self._client.delete_collection(self.name)
+        for name in (self.name, f"{self.name}_entries"):
+            with contextlib.suppress(Exception):  # collection did not exist
+                self._client.delete_collection(name)
         self._collection = self._get_collection()
+        self._entries = self._get_collection("_entries")
         self._bm25_key = self._fingerprint_key = None
 
     def embed_chunks(self, chunks: list[Chunk], batch_size: int = 32) -> list[list[float]]:
+        return self._embed_texts([c.text for c in chunks], batch_size)
+
+    def embed_entries(self, entries: list[Chunk], batch_size: int = 32) -> list[list[float]]:
+        return self._embed_texts([embedded_text(e) for e in entries], batch_size)
+
+    def _embed_texts(self, texts: list[str], batch_size: int) -> list[list[float]]:
         vectors: list[list[float]] = []
-        for i in range(0, len(chunks), batch_size):
-            vectors.extend(self.embed([c.text for c in chunks[i : i + batch_size]], kind="document"))
+        for i in range(0, len(texts), batch_size):
+            vectors.extend(self.embed(texts[i : i + batch_size], kind="document"))
         return vectors
 
     def add(self, chunks: list[Chunk], embeddings: list[list[float]] | None = None, batch_size: int = 256,
@@ -139,6 +151,38 @@ class VectorStore:
                             "file_hash": hashes.get(c.source, "")} for c in batch],
             )
         self._bm25_key = self._fingerprint_key = None
+
+    def add_entries(self, entries: list[Chunk], embeddings: list[list[float]], batch_size: int = 256) -> None:
+        """Store list entries (rag.entries), apart from the passages: they are never ranked against each other."""
+        for i in range(0, len(entries), batch_size):
+            batch = entries[i : i + batch_size]
+            self._entries.add(ids=[e.id for e in batch], documents=[e.text for e in batch],
+                              embeddings=embeddings[i : i + batch_size],
+                              metadatas=[{"source": e.source, "page": e.page, "section": e.section} for e in batch])
+
+    def closest_entries(self, query: str, k: int, shown: list[Hit]) -> list[Hit]:
+        """The k entries closest to the query in the documents of `shown`, without those whose text a hit of `shown`
+        already holds: entries of other documents were mostly changelog lines about something else. Entries of one
+        section come as one hit. Ranked by similarity alone: the re-ranker put the right entry lower."""
+        n = min(k, self._entries.count())
+        if n == 0 or not shown:
+            return []
+        got = self._entries.query(query_embeddings=[self.embed([query], kind="query")[0]], n_results=n,
+                                  where={"source": {"$in": sorted({h.source for h in shown})}},
+                                  include=["documents", "metadatas", "distances"])
+        have = [" ".join(h.text.split()) for h in shown]
+        hits: dict[tuple, Hit] = {}
+        for cid, text, meta, distance in zip(got["ids"][0], got["documents"][0], got["metadatas"][0],
+                                             got["distances"][0], strict=True):
+            if any(" ".join(text.split()) in t for t in have):
+                continue
+            key = (meta["source"], meta["page"], meta["section"])
+            if key in hits:
+                hits[key] = replace(hits[key], text=f"{hits[key].text}\n{text}")
+            else:
+                full = f"{meta['section']}\n\n{text}" if meta["section"] else text
+                hits[key] = Hit(full, meta["source"], int(meta["page"]), 1 - distance, meta["section"], "entry", cid)
+        return list(hits.values())
 
     def _db_stamp(self) -> tuple[int, ...]:
         """Changes whenever any process writes the index (Chroma keeps it in SQLite)."""

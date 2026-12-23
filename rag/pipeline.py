@@ -16,6 +16,7 @@ from rag.chunking import chunk_pages
 from rag.citations import CitationCheck, check_citations, correct_citations, tidy_citations
 from rag.config import Settings
 from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
+from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import NoDocumentsError
 from rag.followup import clean_rewrite, rewrite_prompt
 from rag.lists import (
@@ -102,13 +103,14 @@ class RAGPipeline(ListAnswers, FillerRepair):
         """
         unsupported: list[str] = []
         files = document_files(self.settings.docs_dir, unsupported)
-        chunks, skipped, scanned, hashes = self._chunk_files(files)
+        chunks, entries, skipped, scanned, hashes = self._chunk_files(files)
         if not chunks:
             raise self._no_documents()
-        embeddings = self.store.embed_chunks(chunks)
+        embeddings, entry_embeddings = self.store.embed_chunks(chunks), self.store.embed_entries(entries)
         if reset:
             self.store.reset()
         self.store.add(chunks, embeddings, hashes=hashes)
+        self.store.add_entries(entries, entry_embeddings)
         return IngestReport(chunks=len(chunks), files=len({c.source for c in chunks}), skipped=skipped,
                             scanned_pages=scanned, unsupported=unsupported, embedded=len(chunks), added=sorted({c.source for c in chunks}),
                             full=True)
@@ -128,13 +130,15 @@ class RAGPipeline(ListAnswers, FillerRepair):
         current = {source: file_hash(path) for source, path in files.items()}
         todo = {s: p for s, p in files.items() if not stored.get(s) or stored[s] != current[s]}
         removed = sorted(set(stored) - set(files))
-        chunks, skipped, scanned, hashes = self._chunk_files(todo, current)
+        chunks, entries, skipped, scanned, hashes = self._chunk_files(todo, current)
         kept = [s for s in stored if s in files and s not in todo]
         if not chunks and not kept:
             raise self._no_documents()
-        embeddings = self.store.embed_chunks(chunks)  # the slow, failure-prone step: before any change
+        # The slow, failure-prone step: before any change.
+        embeddings, entry_embeddings = self.store.embed_chunks(chunks), self.store.embed_entries(entries)
         self.store.delete_sources([s for s in stored if s in todo] + removed)
         self.store.add(chunks, embeddings, hashes=hashes)
+        self.store.add_entries(entries, entry_embeddings)
         indexed = {c.source for c in chunks}
         return IngestReport(chunks=self.store.count(), files=len(indexed) + len(kept), skipped=skipped,
                             scanned_pages=scanned, unsupported=unsupported, embedded=len(chunks),
@@ -143,10 +147,10 @@ class RAGPipeline(ListAnswers, FillerRepair):
                             unchanged=len(kept))
 
     def _chunk_files(self, files: dict, hashes: dict[str, str] | None = None
-                     ) -> tuple[list, list[str], dict[str, list[int]], dict]:
-        """Chunks of the given {source: path} files, the sources with no text, the scanned pages of
+                     ) -> tuple[list, list, list[str], dict[str, list[int]], dict]:
+        """Chunks and list entries of the given {source: path} files, the sources with no text, the scanned pages of
         the PDFs that do have text (see rag.pdf.scanned_pages), and the files' fingerprints."""
-        chunks, skipped, scanned = [], [], {}
+        chunks, entries, skipped, scanned = [], [], [], {}
         hashes = dict(hashes or {})
         for source, path in files.items():
             pages = load_file(path, source)
@@ -161,7 +165,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
                     pass
             hashes.setdefault(source, file_hash(path))
             chunks += chunk_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap)
-        return chunks, skipped, scanned, hashes
+            entries += entry_chunks(pages)
+        return chunks, entries, skipped, scanned, hashes
 
     def _no_documents(self) -> NoDocumentsError:
         return NoDocumentsError(
@@ -183,7 +188,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
                          temperature=s.temperature, seed=s.seed, list_answers=s.list_answers,
                          expand_lists=s.expand_lists, list_char_budget=s.list_char_budget, num_ctx=s.num_ctx,
                          max_answer_tokens=s.max_answer_tokens, compact_prompt=s.compact_prompt,
-                         second_search=s.second_search,
+                         second_search=s.second_search, entry_search=s.entry_search,
                          index=self.store.fingerprint())
 
     def default_k(self, mode: str | None = None) -> int:
@@ -193,7 +198,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
                  rerank: bool = True) -> list[Hit]:
         k, mode = k or self.default_k(), mode or self.settings.retrieval
         if not (self.settings.expand_lists and is_list_question(question)):
-            return self.store.search(question, k, mode, rerank)
+            hits = self.store.search(question, k, mode, rerank)
+            return hits + self.store.closest_entries(question, ENTRIES_SHOWN, hits) if self.settings.entry_search else hits
         return self._retrieve_list(question, k, mode, rerank)
 
 

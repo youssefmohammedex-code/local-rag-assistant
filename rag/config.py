@@ -10,7 +10,7 @@ from typing import overload
 ROOT = Path(__file__).resolve().parent.parent
 
 # Bump when chunking/loading changes so old indexes are not silently reused.
-INDEX_VERSION = 3  # v3: PDF headings/sections, context for tiny sections, stemmed keywords
+INDEX_VERSION = 4  # v4: list entries are indexed on their own too (rag/entries.py)
 
 
 @overload
@@ -41,6 +41,8 @@ class Settings:
     # (~91 MB) is downloaded on first use; if that fails, search keeps its own ranking.
     rerank: str = field(default_factory=lambda: os.getenv("RAG_RERANK", "minilm"))
     rerank_pool: int = field(default_factory=lambda: _env_int("RAG_RERANK_POOL", 20))
+    # Also show the list entries closest to a question, each found on its own (rag/entries.py): "1" on, "0" off.
+    entry_search: bool = field(default_factory=lambda: os.getenv("RAG_ENTRY_SEARCH", "1") != "0")
     # After an "I don't know", search once more in the documents' likely words (rag/second_search.py): "1" on, "0" off.
     second_search: bool = field(default_factory=lambda: os.getenv("RAG_SECOND_SEARCH", "1") != "0")
     # Meaning check of the citation check shown with an answer (rag/entailment.py): "1" on, "0" off.
