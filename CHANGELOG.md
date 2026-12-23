@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **"How do I ... all ...?" is no longer read as a list question:** "How do I make node-gyp compile on all processor cores?" got a whole list's passages and ended in "I don't know"; it now gets the right answer. The same goes for "Which flag silences all output?" and similar. On 20 unseen ordinary questions with "all", "every" or "each", 2 are still mistaken for lists, from 18, and none of 20 list questions is missed. Saved answers are written again once after this update.
+
 ## 1.13.1 (2026-12-23)
 
 - **Settings inside long lists are found:** each entry of a long list, such as a reference's options, is now also searched on its own, and the closest ones are shown to the model after the passages. On 24 unseen questions about settings, the text that answers them was found for 21, from 15. **Your documents need indexing once more after this update,** and indexing takes up to half as long again. `RAG_ENTRY_SEARCH=0` leaves the entries out of answers.

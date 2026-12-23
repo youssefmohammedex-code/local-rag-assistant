@@ -50,6 +50,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [False warnings on right answers](#false-warnings-on-right-answers)
   - [Settings lost inside long lists](#settings-lost-inside-long-lists)
   - [Settings that are shown and still misread: a hint that didn't help enough](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough)
+  - ["How do I ... all ...?" read as a list question](#how-do-i--all--read-as-a-list-question)
 
 ## Retrieval evaluation harness
 
@@ -1612,3 +1613,35 @@ python -m eval.paraphrase_search --questions eval/q_settings_heldout.jsonl --doc
 **Cost:** a median of 25 s more per question and up to 39 s, also when no hint came out of it.
 
 **Decision: not added.** One answer more in 24 is within the [run-to-run spread](#settings-lost-inside-long-lists), and every ordinary question about documents with such lists would wait longer. Most of the development questions had been picked because they went wrong, which leaves more room to improve than new questions do: without any hint, 20 of the 24 were already right.
+
+### "How do I ... all ...?" read as a list question
+
+**Why:** in the [check of the hint](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough), "How do I make node-gyp compile on all processor cores?" was refused, although the guide says `--jobs max`. "How do I ... each ...?" was already an ordinary question, but "How do I ... **all** ...?" still counted as a request for a whole list, with a list's passages and instructions. So did "Which flag silences all output?".
+
+**The change** (`_NOT_A_LIST` in `rag/lists.py`): "all", "every" and "each" no longer ask for a list in a question about how or where to do something, about the one setting or command for it, about why something happens, after a condition ("... if every request fails?") or after "the same". "How do I see all the options?" and "Which option does each command accept?" still do.
+
+**Fresh wordings,** labelled before the rule was run on them (batches 3 and 4 in `eval/q_list_wordings.jsonl`). The rule was extended after batch 3, so batch 4 is the fair test:
+
+| | Ordinary questions taken for lists | List questions missed |
+|---|---|---|
+| Batch 3, before | 23 of 24 | 0 of 24 |
+| Batch 3, first version | 10 of 24 | 0 of 24 |
+| Batch 3, final | 5 of 24 | 0 of 24 |
+| Batch 4, before | 18 of 20 | 1 of 20 |
+| **Batch 4, final, run once** | **2 of 20** | **0 of 20** |
+
+These questions were written to contain "all", "every" or "each", so ordinary use meets the problem far less often: 22 of the 318 other questions in `eval/*.jsonl` counted as list questions, and 4 of the 22 were ordinary ones. All 4 are fixed, and no list question is lost.
+
+**Answered for real** with the old and the new rule, those 4 and one more (`eval/results/all_questions_answers.jsonl`):
+
+| Question | Before | Now |
+|---|---|---|
+| node-gyp on all processor cores | Refused | Right (`-j max`) |
+| orjson output the same on every run | Refused | Right (`OPT_SORT_KEYS`) |
+| All `st.grid` cards equally high | Right, but copied from the guide in pieces | Right, with an example |
+| All naive datetimes into UTC | Right | Right |
+| Which option fixes each tqdm bar's line | Wrong (`lock_args`) | Wrong (`lock_args`) |
+
+One answer each. Times aren't given, because the runs weren't comparable.
+
+**Left:** 7 of the 44 ordinary wordings still count as list questions, such as "What is the default timeout for all operations?" and "Who signs every contract?". Their wording is too close to "What is the penalty for each offence?", which does ask for a list. `tests/test_lists.py` names all 7.
