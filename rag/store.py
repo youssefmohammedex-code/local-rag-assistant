@@ -20,6 +20,10 @@ from rag.rerank import CrossEncoder, RerankUnavailable
 
 SEARCH_MODES = ("hybrid", "vector")
 CANDIDATE_POOL = 50  # candidates taken from each ranking before fusion
+# Vector indexes Chroma may keep in memory. DocChat opens two, but Chroma's own limit (a fifth of the open files allowed,
+# 102 on Windows) is split over 64 slots of one index each: two collections in the same slot, 1 index in 64, push each
+# other out, and a small one can't be read again before a restart (chroma-core/chroma issue 7946).
+INDEX_CACHE = 20480
 _ORDER = re.compile(r"::s(\d+)::c(\d+)$")  # section index and chunk index inside a chunk id
 
 
@@ -40,12 +44,30 @@ class Hit:
         return replace(self, text=self.text[:max_chars].rsplit(" ", 1)[0] + " …")
 
 
+def open_client(path: str):
+    """A Chroma client in this process with room for INDEX_CACHE indexes; Chroma has no setting for it."""
+    try:
+        from chromadb.api.rust import RustBindingsAPI
+    except ImportError:  # Chroma before 1.0 doesn't have this cache
+        return chromadb.PersistentClient(path=path)
+    if not hasattr(RustBindingsAPI, "_docchat_start"):
+        start = RustBindingsAPI.start
+
+        def start_with_room(self) -> None:
+            self.hnsw_cache_size = max(INDEX_CACHE, getattr(self, "hnsw_cache_size", 0))
+            start(self)
+
+        setattr(RustBindingsAPI, "_docchat_start", start)
+        setattr(RustBindingsAPI, "start", start_with_room)
+    return chromadb.PersistentClient(path=path)
+
+
 class VectorStore:
     def __init__(self, settings: Settings, collection_name: str | None = None):
         self.settings = settings
         self.name = collection_name or settings.collection_name
         settings.db_dir.mkdir(parents=True, exist_ok=True)
-        self._client = chromadb.PersistentClient(path=str(settings.db_dir))
+        self._client = open_client(str(settings.db_dir))
         self._ollama = ollama.Client(host=settings.ollama_host)
         self._collection = self._get_collection()
         self._entries = self._get_collection("_entries")

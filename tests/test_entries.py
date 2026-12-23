@@ -1,6 +1,9 @@
 """List entries searched on their own, next to the passages (rag.entries)."""
 
 import dataclasses
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -91,3 +94,23 @@ def test_entries_follow_their_file(manual):
     path.unlink()
     manual.update()
     assert store._entries.count() == 0
+
+
+MANY_COLLECTIONS = """
+import sys
+from rag.store import open_client
+client = open_client(sys.argv[1])
+collections = [client.create_collection(f"part-{i}") for i in range(100)]
+for c in collections:
+    c.add(ids=["a"], embeddings=[[0.5] * 8])
+    c.query(query_embeddings=[[0.5] * 8], n_results=1)
+assert all(c.query(query_embeddings=[[0.5] * 8], n_results=1)["ids"] == [["a"]] for c in collections)
+"""
+
+
+def test_collections_do_not_push_each_other_out_of_memory(tmp_path):
+    """With Chroma's own cache size some of these fail with "Nothing found on disk" until a restart.
+    In a process of its own: 100 indexes keep 400 files open, and Windows allows 512."""
+    root = Path(__file__).parent.parent
+    done = subprocess.run([sys.executable, "-c", MANY_COLLECTIONS, str(tmp_path)], cwd=root, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-500:]
