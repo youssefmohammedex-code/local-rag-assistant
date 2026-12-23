@@ -78,6 +78,11 @@ def cmd_ask(args: argparse.Namespace) -> None:
         else:
             answer, hits = second, more
             print(f"\n{answer}", end="")
+    stats = pipeline.last_stats
+    if stats.left_out or stats.shortened:
+        what = f"the last {stats.left_out} passage(s) were left out" if stats.left_out else \
+            f"{stats.shortened} passage(s) were shortened"
+        print(f"\n\n(No room for everything found: {what}.)", end="")
     fixed, repaired = pipeline.repair_filler(question, hits, answer)
     if repaired:
         # The streamed answer had sections with nothing but filler; print the regenerated version.

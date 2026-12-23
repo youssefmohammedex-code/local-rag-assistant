@@ -13,6 +13,10 @@ class NoDocumentsError(ValueError):
     """Raised when indexing finds nothing readable; the existing index is left untouched."""
 
 
+class QuestionTooLongError(ValueError):
+    """Raised for a question that leaves no room for passages in the model's context window."""
+
+
 class IndexDamagedError(ValueError):
     """Raised when the index files can't be read; the documents are not affected."""
 

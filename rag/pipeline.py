@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import ollama
 
-from rag import lists
+from rag import budget, lists
 from rag.cache import AnswerCache, cache_key, normalize_question
 from rag.chunking import chunk_pages
 from rag.citations import CitationCheck, check_citations, correct_citations, tidy_citations
@@ -39,10 +39,12 @@ from rag.repair import FillerRepair
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.store import Hit, VectorStore
 
-__all__ = ["LIST_ANSWERS", "LOOP_NOTE", "MODES", "Answer", "Conversation", "GenerationStats", "IngestReport",
+__all__ = ["LIST_ANSWERS", "CUT_NOTE", "LOOP_NOTE", "MODES", "Answer", "Conversation", "GenerationStats", "IngestReport",
            "RAGPipeline", "build_prompt"]
 
 LOOP_NOTE = "\n\n*(Answer stopped early: the model started repeating itself.)*"
+MIN_SHOWN_CHARS = 200  # a passage is never cut shorter than this to make a prompt fit
+CUT_NOTE = "\n\n*(Answer stopped early: it reached the length limit, so the end is missing.)*"
 
 
 @dataclass
@@ -73,6 +75,9 @@ class IngestReport:
 class GenerationStats:
     tokens: int = 0
     seconds: float = 0.0
+    left_out: int = 0  # passages found but not shown to the model: the prompt had no room for them
+    shortened: int = 0  # passages of a list answer that were cut to make them all fit
+    cut: bool = False  # the last call stopped at the length limit
 
     @property
     def tokens_per_second(self) -> float:
@@ -221,6 +226,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def retrieve(self, question: str, k: int | None = None, mode: str | None = None,
                  rerank: bool = True) -> list[Hit]:
+        budget.check_question(question, self.settings.num_ctx)
         k, mode = k or self.default_k(), mode or self.settings.retrieval
         if not (self.settings.expand_lists and is_list_question(question)):
             hits = self.store.search(question, k, mode, rerank)
@@ -240,7 +246,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
         """The question rewritten so it can be searched without the conversation (see rag.followup): from the
         earlier questions and, when given, the last answer and the answers to the questions before it.
         Unchanged when there is no history or follow-ups are turned off."""
-        if not self.settings.followups or not any(h.strip() for h in history):
+        if not self.settings.followups or not any(h.strip() for h in history) \
+                or budget.question_too_long(question, self.settings.num_ctx):
             return question
         request = {"model": self.settings.rewrite_model or self.settings.llm_model,
                    "messages": [{"role": "user", "content": rewrite_prompt(question, history, last_answer,
@@ -267,16 +274,33 @@ class RAGPipeline(ListAnswers, FillerRepair):
                  instructions: str | None = None, conversation: Conversation | None = None,
                  list_paths: set[str] | None = None,
                  outside: Callable[[Hit, list[str | None]], list[bool]] | None = None) -> dict:
-        # Repairs (instructions, no list_paths) get passages already cut to their own section.
-        prompt = build_prompt(question, hits, mode or self.settings.answer_mode, ids=ids, instructions=instructions,
-                              conversation=conversation,
-                              compact=self.settings.compact_prompt and (instructions is None or list_paths is not None),
-                              list_paths=list_paths, outside=outside)
+        """One answer call that fits the context window (see rag.budget). When the passages don't fit, an ordinary
+        answer leaves out the last ones, the weakest matches; a list answer or a repair (`instructions`) needs a
+        passage for every item, so all of them are shortened instead."""
+        ids = ids or list(range(1, len(hits) + 1))
+        room = budget.prompt_room(self.settings.num_ctx)
+        shown, longest = len(hits), max((len(h.text) for h in hits), default=0)
+        while True:
+            # Repairs (instructions, no list_paths) get passages already cut to their own section.
+            prompt = build_prompt(question, [h.truncated(longest) for h in hits[:shown]], mode or self.settings.answer_mode,
+                                  ids=ids[:shown], instructions=instructions, conversation=conversation,
+                                  compact=self.settings.compact_prompt and (instructions is None or list_paths is not None),
+                                  list_paths=list_paths, outside=outside)
+            size = budget.estimate_tokens(SYSTEM_PROMPT + prompt)
+            if size <= room or longest <= MIN_SHOWN_CHARS:
+                break
+            if instructions is None and shown > 1:
+                shown -= 1
+            else:
+                longest = max(MIN_SHOWN_CHARS, int(longest * 0.95))
+        self.last_stats.left_out = len(hits) - shown
+        self.last_stats.shortened = sum(len(h.text) > longest for h in hits[:shown])
         return {
             "model": self.settings.llm_model,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
             "options": self._options(temperature=self.settings.temperature,
-                                     num_predict=self.settings.max_answer_tokens),
+                                     num_predict=budget.answer_limit(self.settings.num_ctx, size,
+                                                                     self.settings.max_answer_tokens)),
         }
 
 
@@ -297,10 +321,10 @@ class RAGPipeline(ListAnswers, FillerRepair):
         try:
             for part in stream:
                 if part.get("done"):
-                    self.last_stats = GenerationStats(
-                        tokens=self.last_stats.tokens + (part.get("eval_count") or 0),
-                        seconds=self.last_stats.seconds + (part.get("eval_duration") or 0) / 1e9,
-                    )
+                    stats = self.last_stats
+                    stats.tokens += part.get("eval_count") or 0
+                    stats.seconds += (part.get("eval_duration") or 0) / 1e9
+                    stats.cut = part.get("done_reason") == "length"
                 text = part["message"]["content"]
                 yield text
                 if detector.feed(text):
@@ -310,6 +334,16 @@ class RAGPipeline(ListAnswers, FillerRepair):
             close = getattr(stream, "close", None)
             if close:
                 close()
+
+    def _answer_call(self, request: dict) -> Iterator[str]:
+        """_stream_call for an answer: one that stopped at the length limit says so, outside any code block."""
+        self.last_stats.cut = False
+        text = ""
+        for token in self._stream_call(request):
+            text += token
+            yield token
+        if self.last_stats.cut:
+            yield ("\n```" if text.count("```") % 2 else "") + CUT_NOTE
 
     def stream(self, question: str, hits: list[Hit], mode: str | None = None,
                conversation: Conversation | None = None) -> Iterator[str]:
@@ -322,7 +356,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         strategy = self.settings.list_answers
         items = self.list_items(question, hits) if mode == "detailed" and strategy != "single" else []
         if not items:
-            yield from self._stream_call(self._request(question, hits, mode, conversation=conversation))
+            yield from self._answer_call(self._request(question, hits, mode, conversation=conversation))
             return
         if strategy == "checklist":
             choice = self.choose_list(question)
@@ -330,7 +364,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
             request = self._request(question, [hits[i - 1] for i in ids], mode, ids=ids,
                                     instructions=checklist_instructions(items), conversation=conversation,
                                     list_paths=self.section_paths(hits), outside=outside)
-            yield from self._stream_call(request)
+            yield from self._answer_call(request)
             plan = self._list_plans.get(question, [])
             # Only a known list is completed. When the chooser is undecided between two nested lists, the
             # question's wording decides (nested_pick): completing the outer list blindly was tried and
@@ -347,7 +381,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
             ids = sorted({i for item in batch for i in item.passages})
             request = self._request(question, [hits[i - 1] for i in ids], mode, ids=ids,
                                     instructions=per_item_instructions(batch), conversation=conversation)
-            yield from self._stream_call(request)
+            yield from self._answer_call(request)
             yield "\n\n"
 
 

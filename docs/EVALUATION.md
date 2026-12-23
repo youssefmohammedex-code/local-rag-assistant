@@ -52,6 +52,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Settings that are shown and still misread: a hint that didn't help enough](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough)
   - ["How do I ... all ...?" read as a list question](#how-do-i--all--read-as-a-list-question)
   - [Typos, and two questions in one message](#typos-and-two-questions-in-one-message)
+  - [Prompts that don't fit the context window](#prompts-that-dont-fit-the-context-window)
 
 ## Retrieval evaluation harness
 
@@ -1676,3 +1677,36 @@ So typos need no fix: "Do I need to insttall anythong else for tqdm to work?" is
 - **Most of the wrong halves are wrong either way.** No version said how to keep short loops from showing a bar (`delay`), and none gave a properly right answer about a steadier speed (lower `smoothing`) or a bar only for people watching (`disable=None`; alone, the answer names it after recommending `True`). In most of these the text was among the passages and was [misread](#settings-that-are-shown-and-still-misread-a-hint-that-didnt-help-enough).
 
 One answer of 10 from single runs is no clear gain. A separate answer to each question might do more, but takes about twice as long, and asking one at a time does the same. The held-out questions weren't used, because nothing was changed.
+
+### Prompts that don't fit the context window
+
+Ollama reports no error for a prompt larger than `num_ctx`. A 1,904-token prompt in a 1,024-token window was read as 514 tokens: the start is
+dropped, with the system prompt and the best passages, and the model said it had no information about a fact in passage 1.
+
+Ordinary documents are far from the limit. On 60 questions over five sets of public documents, the prompts for 10 passages have at most 3,543 of
+8,192 tokens, and 5,905 for 20 passages. Text full of numbers is different, because qwen2.5 reads every digit as one token:
+
+| Text | Characters per token |
+|---|---|
+| English prose | 4.5 |
+| Code | 2.9 |
+| Chinese | 1.7 |
+| A table of numbers | 1.1 |
+
+**The fix.** `rag/budget.py` estimates a prompt's tokens and keeps 1,536 free for the answer. An ordinary answer leaves out the last passages, the weakest
+matches; a list answer needs a passage for every item, so all of them are shortened. The estimate was set against qwen2.5's own
+tokenizer on 1,306 passages: for ten passages together it is 5% to 32% high. For tables of numbers it is 8% low, and for German 24% low,
+which the room kept for the answer absorbs.
+
+**On real questions nothing changes:** all 120 prompts for ordinary questions (10 and 20 passages) keep every passage. Of 15 broad list prompts, 2 are
+shortened slightly.
+
+**One end-to-end check,** 16 made-up water stations with a table of readings each and "Who operates water station 5?", the right passage found first:
+
+| | Tokens read | Answer |
+|---|---|---|
+| Before | 4,098 | "Water station 5 is operated by Millbrook [7]." (wrong) |
+| After, 2 passages left out | 6,938 | "Water station 5 is operated by Kelso [1]." (right) |
+
+**Still open:** the 7B model miscopies digits from dense tables. Asked for a meter reading of 9128, with the right passage first and everything fitting, it
+answered 9228 and 9224 in two runs. The citation check flags such an answer, because the number isn't in the passage.

@@ -367,6 +367,7 @@ if question:
                             second = "".join(pipeline.stream(question, more, mode=mode, conversation=conversation))
                             if not is_refusal(second):
                                 text, hits, found_again = second, more, True
+                left_out, shortened = pipeline.last_stats.left_out, pipeline.last_stats.shortened  # before any repair
                 n_filler, n_repaired = len(filler_headings(text)), 0
                 if n_filler:
                     placeholder.markdown(shown(text))
@@ -380,6 +381,10 @@ if question:
                         f"{stats.tokens_per_second:.1f} tok/s · {time.perf_counter() - start:.0f}s")
                 if found_again:
                     meta += " · found on a second search"
+                if left_out:
+                    meta += f" · no room for the last {left_out} passage(s)"
+                if shortened:
+                    meta += f" · {shortened} passage(s) shortened to fit"
                 if n_repaired:
                     meta += f" · {n_repaired} empty section(s) filled in"
                 if corrected:

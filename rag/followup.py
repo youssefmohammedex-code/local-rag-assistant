@@ -57,6 +57,7 @@ POINTING_RULE = """- Replace a reference to an item of an answer, such as "the s
 name. It means the last answer, unless the question points at an earlier one.
 - Leave out words that only point back, such as "you mentioned earlier"."""
 
+QUESTION_CHARS = 600  # of an earlier question shown in a prompt
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")  # the prompt lists earlier questions as "- ..."
 _PREFIX = re.compile(r"^\s*(?:rewritten question|standalone question|question|rewrite|answer)\s*:\s*", re.I)
 
@@ -67,6 +68,7 @@ def rewrite_prompt(question: str, history: list[str], last_answer: str | None = 
     a question without an answer). They are shown, and list answers outlined, only when the question points back
     at an answer ("the third one", "you mentioned"): on other follow-ups the longer prompt made one rewrite worse."""
     question = question.strip()
+    history = [shorten_question(h) for h in history]
     if not _POINTERS.search(question):
         earlier = "\n".join(f"- {h}" for h in [h.strip() for h in history if h.strip()][-HISTORY_TURNS:])
         if answer := shorten_answer(last_answer or ""):
@@ -163,6 +165,11 @@ def _plain(text: str) -> str:
 
 def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …"
+
+
+def shorten_question(question: str) -> str:
+    """An earlier question as a later prompt shows it: a pasted page of text would push out the passages."""
+    return _cut(question.strip(), QUESTION_CHARS)
 
 
 def clean_rewrite(reply: str, question: str) -> str:

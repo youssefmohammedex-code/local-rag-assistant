@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from rag.citations import segments
-from rag.followup import HISTORY_TURNS
+from rag.followup import HISTORY_TURNS, shorten_question
 from rag.loaders import pretty_source
 from rag.store import Hit
 
@@ -65,7 +65,7 @@ FOLLOWUP_HINT = True  # show the searched question to the answer model too
 def question_block(question: str, conversation: Conversation | None) -> str:
     if not conversation or not conversation.earlier:
         return f"Question: {question}"
-    earlier = "\n".join(f"- {q}" for q in conversation.earlier[-HISTORY_TURNS:])
+    earlier = "\n".join(f"- {shorten_question(q)}" for q in conversation.earlier[-HISTORY_TURNS:])
     block = (f"Earlier questions in this conversation, for context:\n{earlier}\n\n"
              f"Question (answer this one): {conversation.asked}")
     if FOLLOWUP_HINT and conversation.asked.strip() != question.strip():

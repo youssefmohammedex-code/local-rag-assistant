@@ -11,6 +11,8 @@
 - **UTF-16 text without its marker is read:** it was indexed with a zero byte between its letters, so no search found it.
 - **Headings:** "C#" keeps its "#" in Markdown headings, and a whole paragraph in a heading style (over 200 characters) is read as text instead of being repeated in every passage below it.
 - **A damaged index or answer cache no longer stops the app on every start:** the cache, which only holds copies, starts again; for the index the app names the file to delete. A full disk or a locked cache file no longer costs a finished answer, and a setting that should be a number is named.
+- **Tables of numbers no longer push the best passage out:** numbers take about four times as many tokens as prose, so ten passages of a price list or a statistics file could overflow the model's context window. Ollama then silently dropped the instructions and the best passages, and the model answered wrongly or said "I don't know". The weakest passages are now left out instead, list answers shorten theirs, and the app says so. Questions as long as a document are refused with advice.
+- **An answer cut at the length limit says so** instead of just ending.
 - Needs Streamlit 1.44 or newer.
 
 ## 1.13.2 (2026-12-23)

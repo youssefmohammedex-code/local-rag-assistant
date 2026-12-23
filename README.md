@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 417 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 430 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -123,7 +123,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 | Markdown structure | Heading-aware sections + contextual headers | Each chunk is prefixed with its heading path (e.g. `Guide > 7. Modules > Module C`), so a passage keeps its meaning after it is cut out |
 | List questions | Additive section expansion: *"describe every module"* keeps the normal top-k and adds one passage per sub-section, within a ~20k-character budget | Top-k similarity returns the k most similar passages, which cluster on a few items, so it can't answer "every X" |
 | Answer modes | **Detailed** (k=10, structured Markdown) / **Concise** (k=4, 1–3 sentences) | Broad questions ("describe every module…") need more context and room to answer |
-| Context window | `num_ctx=8192` | Ollama's default is too small for 10 passages plus a long answer |
+| Context window | `num_ctx=8192` | Ollama's default is too small for 10 passages plus a long answer. Prompts are kept inside it: Ollama silently cuts one that doesn't fit |
 | UI | Streamlit "DocChat": streaming answers, citation badges, source cards with match scores, document upload, model picker | |
 
 **Example of the impact:** for *"Describe every module, who owns it, and what it is responsible for"* over a 110 KB set of architecture docs, the first version gave a 79-word answer covering 3 of 9 modules. With heading-aware chunks, Detailed mode and the larger context window, it gave 559 words covering all 9 modules and their owners.
@@ -237,6 +237,7 @@ rag/
   entries.py     single entries of long lists, searched next to the passages
   rerank.py      cross-encoder re-ranking (ONNX, CPU)
   cache.py       saved answers, keyed on question, settings and indexed files
+  budget.py      token estimate that keeps a prompt inside the context window
   pipeline.py    index → retrieve → generate → check, the core flow
   prompts.py     the system prompt, answer modes and the prompt for one answer
   lists.py       "list every X": find the list, expand retrieval, choose between lists, outline
@@ -260,7 +261,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Reliability
 
 - **Re-indexing is safe and incremental:** each file is fingerprinted, and only new, edited and removed files are processed. All embeddings are computed before the index is touched. If Ollama is down mid-way, or the docs folder is empty or misconfigured, the existing index is kept. This was a real bug found by testing failure cases: a failed re-index used to wipe the index.
-- **Nothing fails silently:** files with no extractable text (empty files, corrupt PDFs, scanned PDFs that need OCR) and unsupported files (.pptx, .xlsx, …) are reported, and replacing an uploaded file is announced. A document another program holds open is named and keeps what was indexed of it; the others are indexed.
+- **Nothing fails silently:** files with no extractable text (empty files, corrupt PDFs, scanned PDFs that need OCR) and unsupported files (.pptx, .xlsx, …) are reported, and replacing an uploaded file is announced. A document another program holds open is named and keeps what was indexed of it; the others are indexed. Passages the model had no room for and answers cut at the length limit are marked.
 - **Real-world file quirks:** an edge-case audit of 23 crafted files found and fixed:
   - Windows-1252 text that was silently losing every accented letter and smart quote
   - setext headings (`Title` + `===`) that weren't recognized
@@ -284,7 +285,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 417 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 430 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
