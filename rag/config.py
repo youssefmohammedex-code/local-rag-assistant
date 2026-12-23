@@ -19,7 +19,10 @@ def _env_int(name: str, default: int) -> int: ...
 def _env_int(name: str, default: None) -> int | None: ...
 def _env_int(name: str, default: int | None) -> int | None:
     value = os.getenv(name)
-    return int(value) if value else default
+    try:
+        return int(value) if value else default
+    except ValueError:
+        raise ValueError(f"The setting {name} must be a whole number, not '{value}'.") from None
 
 
 @dataclass(frozen=True)

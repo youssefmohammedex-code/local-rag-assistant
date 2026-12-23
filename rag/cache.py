@@ -9,6 +9,7 @@ SQLite next to the index.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -25,6 +26,8 @@ CACHE_VERSION = 7  # 2: citation numbers corrected; 3: broken links restored; 4:
 # list only and releases by name or place (1.13.0, which missed this bump), less padding;
 # 7: fewer ordinary questions read as list questions
 MAX_ENTRIES = 500
+_TABLE = ("CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, answer TEXT, hits TEXT, "
+          "seconds REAL, created REAL)")
 
 
 @dataclass
@@ -49,8 +52,14 @@ class AnswerCache:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._run("CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, answer TEXT, hits TEXT, "
-                  "seconds REAL, created REAL)")
+        try:
+            self._run(_TABLE)
+        except sqlite3.OperationalError:  # locked or read-only: get and put cope with it
+            pass
+        except sqlite3.DatabaseError:  # damaged: it only holds copies, so start again
+            with contextlib.suppress(OSError, sqlite3.Error):
+                self.path.unlink()
+                self._run(_TABLE)
 
     def _run(self, *statements: tuple | str) -> list:
         """Run statements in one transaction and close the file again (Windows keeps open files
@@ -67,19 +76,25 @@ class AnswerCache:
             db.close()
 
     def get(self, key: str) -> CachedAnswer | None:
-        rows = self._run(("SELECT answer, hits, seconds, created FROM answers WHERE key = ?", (key,)))
+        """The saved answer, or None. None too when the file can't be read: the question is then answered anew."""
+        try:
+            rows = self._run(("SELECT answer, hits, seconds, created FROM answers WHERE key = ?", (key,)))
+        except sqlite3.Error:
+            return None
         if not rows:
             return None
         answer, hits, seconds, created = rows[0]
         return CachedAnswer(answer, [Hit(**h) for h in json.loads(hits)], seconds, created)
 
     def put(self, key: str, answer: str, hits: list[Hit], seconds: float) -> None:
+        """Save an answer. A full disk or a locked file costs the copy, never the answer itself."""
         hits_json = json.dumps([dataclasses.asdict(h) for h in hits], ensure_ascii=False)
-        self._run(("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?)",
-                   (key, answer, hits_json, seconds, time.time())),
-                  ("DELETE FROM answers WHERE key NOT IN (SELECT key FROM answers ORDER BY created DESC, rowid DESC "
-                   "LIMIT ?)",  # rowid: answers saved within one clock tick keep their order
-                   (MAX_ENTRIES,)))
+        with contextlib.suppress(sqlite3.Error):
+            self._run(("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?)",
+                       (key, answer, hits_json, seconds, time.time())),
+                      ("DELETE FROM answers WHERE key NOT IN (SELECT key FROM answers ORDER BY created DESC, rowid DESC "
+                       "LIMIT ?)",  # rowid: answers saved within one clock tick keep their order
+                       (MAX_ENTRIES,)))
 
     def clear(self) -> None:
         self._run("DELETE FROM answers")

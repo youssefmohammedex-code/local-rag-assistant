@@ -191,8 +191,12 @@ def docs_on_disk(settings: Settings) -> set[str]:
 
 # ---------- sidebar ----------
 
-defaults = Settings()
-bootstrap = get_pipeline(defaults.llm_model)
+try:
+    defaults = Settings()
+    bootstrap = get_pipeline(defaults.llm_model)
+except Exception as exc:  # a damaged index or a wrong setting: say what to do, not a traceback
+    st.error(f"DocChat can't start. {friendly_error(exc)}")
+    st.stop()
 models = bootstrap.installed_models() or [defaults.llm_model]
 
 with st.sidebar:

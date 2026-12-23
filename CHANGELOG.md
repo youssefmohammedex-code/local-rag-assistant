@@ -10,6 +10,7 @@
 - **Broken files can't hang indexing:** a 4 KB Markdown file with a long run of spaces in a heading, HTML with thousands of unclosed tags, and tiny files with absurd tables or list levels took minutes or gigabytes. They now take under a second.
 - **UTF-16 text without its marker is read:** it was indexed with a zero byte between its letters, so no search found it.
 - **Headings:** "C#" keeps its "#" in Markdown headings, and a whole paragraph in a heading style (over 200 characters) is read as text instead of being repeated in every passage below it.
+- **A damaged index or answer cache no longer stops the app on every start:** the cache, which only holds copies, starts again; for the index the app names the file to delete. A full disk or a locked cache file no longer costs a finished answer, and a setting that should be a number is named.
 - Needs Streamlit 1.44 or newer.
 
 ## 1.13.2 (2026-12-23)

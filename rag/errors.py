@@ -13,6 +13,10 @@ class NoDocumentsError(ValueError):
     """Raised when indexing finds nothing readable; the existing index is left untouched."""
 
 
+class IndexDamagedError(ValueError):
+    """Raised when the index files can't be read; the documents are not affected."""
+
+
 def friendly_error(exc: BaseException) -> str:
     """Turn common failures into a short, actionable message instead of a traceback."""
     text = str(exc)

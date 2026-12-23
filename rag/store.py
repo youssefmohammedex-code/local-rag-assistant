@@ -16,6 +16,7 @@ from rag.bm25 import BM25, identifiers, reciprocal_rank_fusion
 from rag.chunking import Chunk
 from rag.config import Settings
 from rag.entries import embedded_text
+from rag.errors import IndexDamagedError
 from rag.rerank import CrossEncoder, RerankUnavailable
 
 SEARCH_MODES = ("hybrid", "vector")
@@ -67,10 +68,17 @@ class VectorStore:
         self.settings = settings
         self.name = collection_name or settings.collection_name
         settings.db_dir.mkdir(parents=True, exist_ok=True)
-        self._client = open_client(str(settings.db_dir))
+        try:
+            self._client = open_client(str(settings.db_dir))
+            self._collection = self._get_collection()
+            self._entries = self._get_collection("_entries")
+        except Exception as exc:
+            if any(sign in str(exc) for sign in ("malformed", "not a database")):  # SQLite's codes 11 and 26
+                raise IndexDamagedError(
+                    f"The search index is damaged and can't be read. Your documents are not affected. Close DocChat, delete "
+                    f"the file {settings.db_dir / 'chroma.sqlite3'}, start it again and update the index.") from exc
+            raise
         self._ollama = ollama.Client(host=settings.ollama_host)
-        self._collection = self._get_collection()
-        self._entries = self._get_collection("_entries")
         self._bm25: tuple[list[str], BM25] | None = None
         self._heading_ids: dict[str, set[str]] = {}
         self._bm25_key: tuple | None = None
