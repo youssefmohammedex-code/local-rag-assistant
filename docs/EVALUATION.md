@@ -53,6 +53,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - ["How do I ... all ...?" read as a list question](#how-do-i--all--read-as-a-list-question)
   - [Typos, and two questions in one message](#typos-and-two-questions-in-one-message)
   - [Prompts that don't fit the context window](#prompts-that-dont-fit-the-context-window)
+  - [Reading the right row of a table](#reading-the-right-row-of-a-table)
 
 ## Retrieval evaluation harness
 
@@ -1709,4 +1710,33 @@ shortened slightly.
 | After, 2 passages left out | 6,938 | "Water station 5 is operated by Kelso [1]." (right) |
 
 **Still open:** the 7B model miscopies digits from dense tables. Asked for a meter reading of 9128, with the right passage first and everything fitting, it
-answered 9228 and 9224 in two runs. The citation check flags such an answer, because the number isn't in the passage.
+answered 9228 and 9224 in two runs. The citation check flags such an answer, because the number isn't in the passage. The next section shows the row again.
+
+### Reading the right row of a table
+
+Asked for one number out of tables of numbers, the model sometimes gives another row's: "What was the pressure at the Ridge mast on 2024-11-26?"
+got 9716, a number that is in that table under another date. The citation check compares words and numbers with the whole passage, so it
+accepts such an answer. Of the 8 wrong answers below, 7 were numbers the passages do hold.
+
+**What was built.** `rag/rows.py` finds the rows that share the rarest words with the question, counting the words of their section ("Ridge mast"), and
+the prompt repeats them under the passages, next to the question, with their column names. Only when at most 4 rows stand out, and never instead
+of the passages. It takes no model call.
+
+**Results** (`eval/table_rows.py`; made-up tables, 5 per kind; answers in `eval/results/table_rows_answers.jsonl`). The design was made on the
+first two kinds and not changed after:
+
+| Tables | Questions | Right without | Right with |
+|---|---|---|---|
+| Development: readings by date, price list | 24 | 20 | 24 |
+| Unseen: city statistics, invoices (every row has its own name) | 24 | 24 | 24 |
+| Unseen: branches by month, bus stops by line | 30 | 29 | 30 |
+| Unseen: weather masts by date | 24 | 21 | 24 |
+
+No right answer became wrong. Tables where every row has its own name were read correctly anyway; the mistakes come from dense tables that repeat the
+same dates or codes. An answer takes about a second longer.
+
+**Ordinary questions are hardly touched:** of 125 questions on public documents, 3 get a row shown, one of them the row that answers it.
+
+**Not covered:** questions about a whole table ("the highest reading") get no rows, because none stands out, and the model still has to compare
+the numbers itself. When a long table is split over passages, only the first one holds the column names. In "sales of the Airport branch in March" the row itself shares
+only one ordinary word with the question, so no row is shown (15 of 15 were right without).
