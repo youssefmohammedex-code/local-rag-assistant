@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.13.2 (2026-12-23)
 
 - **"How do I ... all ...?" is no longer read as a list question:** "How do I make node-gyp compile on all processor cores?" got a whole list's passages and ended in "I don't know"; it now gets the right answer. The same goes for "Which flag silences all output?" and similar. On 20 unseen ordinary questions with "all", "every" or "each", 2 are still mistaken for lists, from 18, and none of 20 list questions is missed. Saved answers are written again once after this update.
 
