@@ -48,6 +48,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Yes/no questions read as list questions](#yesno-questions-read-as-list-questions)
   - [A second search](#a-second-search)
   - [False warnings on right answers](#false-warnings-on-right-answers)
+  - [Settings lost inside long lists](#settings-lost-inside-long-lists)
 
 ## Retrieval evaluation harness
 
@@ -1535,3 +1536,52 @@ All 5 refusals had the same cause: the passage wasn't among the 10. The question
 **Result of the word rules:** 7 distinct sentences changed on the development answers, all 7 rightly (2 now supported, 5 no longer judged). On the held-out answers nothing changed, so they do no harm there, but the gain is shown on the development answers only.
 
 **Left:** true sentences in the answer's own words still get "no passage clearly supports it", such as "Since 220 volts is significantly higher than 50 volts, you would need a teaching assistant". The word check can't tell a sound conclusion from an invented one.
+
+### Settings lost inside long lists
+
+**Why:** several answers about a setting named the wrong one, or none. For 5 of 7 development questions about tqdm, the setting's description never reached the model: a reference packs many settings into one passage, so the passage's embedding is about none of them in particular.
+
+**The change** (`rag/entries.py`): in sections with at least 3 list entries, each entry is also embedded alone, under its section's or file's name. After the usual 10 passages, the model gets the entries among the 8 closest that those passages don't already hold, from the documents they come from. `RAG_ENTRY_SEARCH=0` turns it off. List questions work as before.
+
+**The first version failed its check.** It added the 5 closest entries of any document. On the questions it was built with, 9 of 10 answers were right, from 5. On unseen ones:
+
+| | Off | On |
+|---|---|---|
+| Expected text found, 32 [questions in other words](#questions-in-other-words) | 27 | 27 |
+| Settings questions answered right, of 12 | 6 | 7, one lost |
+
+- **The lost answer**, about date formats in orjson, had been given four changelog lines from other packages.
+- **Run-to-run spread:** for 4 questions no entry was added, and 3 of those answers still changed. Differences of one or two answers from single runs mean little, so the next check rested on search, which repeats exactly.
+
+**The second version** was chosen on all questions seen so far, 84 with the text that answers them:
+
+| Entries added | Expected text found | Characters added |
+|---|---|---|
+| None | 61 | 0 |
+| 5 closest of any document | 70 | 536 |
+| 5 closest, only the found documents | 70 | 327 |
+| **8 closest, only the found documents** | **73** | 512 |
+| 8 closest, only the found documents, no changelogs | 72 | 537 |
+
+**Held-out check.** All the gains above came from one document, tqdm's manual. So 32 new questions were written about five guides that ship with npm 11.20 and were never used here (semver, pacote, undici's Client and Dispatcher, npm install), with the design fixed and before any search on them (`eval/q_settings_heldout.jsonl`):
+
+| Expected text found | Off | On |
+|---|---|---|
+| Questions a list entry answers | 15 of 24 | **21 of 24** |
+| Questions ordinary text answers | 6 of 8 | 6 of 8 |
+
+**Answers,** read by hand (`eval/results/settings_answers.jsonl`): the 6 gained questions twice with different seeds, 16 others and 4 unanswerable ones once.
+- **The 6 gained:** 2 went from wrong to right in both runs (HTTP/2 in undici, errors on 404 and 500). The other 4 were already right or nearly so, because another passage had named the setting.
+- **The 16 others:** 13 right either way, 3 wrong either way.
+- **The 4 unanswerable:** nothing invented.
+
+So the gain in answers is real but smaller than the gain in search: 17 of 22 right without, 19 with.
+
+**Cost:** indexing takes longer, by half on the largest set (777 passages in 229 s, their 1,205 entries in 120 s more), and every index has to be rebuilt once.
+
+**Left:** a setting can be shown and still be misread ("how long a response body may take" was answered with the size limit).
+
+```bash
+# docs: the five guides, copied from npm's folder in a Node.js installation
+python -m eval.paraphrase_search --questions eval/q_settings_heldout.jsonl --docs ../npm/docs --db ../npm/db --set node
+```

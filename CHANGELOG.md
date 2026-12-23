@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Settings inside long lists are found:** each entry of a long list, such as a reference's options, is now also searched on its own, and the closest ones are shown to the model after the passages. On 24 unseen questions about settings, the text that answers them was found for 21, from 15. **Your documents need indexing once more after this update,** and indexing takes up to half as long again. `RAG_ENTRY_SEARCH=0` leaves the entries out of answers.
 - **Fewer and fairer warnings in the citation check:** in ordinary answers, 11 of 13 warnings that "the passage seems to say otherwise" were on true sentences. The warning now shows the passage's line and asks you to compare. `orjson.JSONDecodeError` is recognised where the documents write `JSONDecodeError`, and sentences like "Here is the relevant code snippet" are no longer judged.
 - **A second search after "I don't know":** people often ask in other words than the documents use. When nothing is found, DocChat now searches once more with the words a manual would use, and answers from what that finds. Of 5 questions it wrongly refused, 3 are now answered; on 10 questions the documents can't answer, it invented nothing. It takes about a minute more, only after a refusal; `RAG_SECOND_SEARCH=0` turns it off.
 - **Less padding in ordinary answers:** the model is told to leave out what wasn't asked: remarks about the passages, reasons they don't give, closing summaries. On 12 unseen questions the answers are 27% shorter and hold as many of the expected facts (38 of 40, from 35).

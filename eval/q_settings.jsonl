@@ -1,0 +1,12 @@
+{"docs": "gen", "question": "The speed estimate jumps around a lot. Can I make it steadier?", "expected": "lower smoothing towards 0 (average speed); default 0.3; 1 is the instantaneous speed"}
+{"docs": "gen", "question": "Some of my steps take a second and others a minute, and the bar seems stuck. What should I set?", "expected": "miniters=1"}
+{"docs": "gen", "question": "I want to leave the password out when orjson writes my dataclass. How?", "expected": "OPT_PASSTHROUGH_DATACLASS together with a default function returning only the wanted fields"}
+{"docs": "gen", "question": "My job restarted halfway. How do I make the tqdm bar start from where it left off?", "expected": "initial=<count already done>"}
+{"docs": "gen", "question": "I don't want a tqdm bar to appear at all for jobs that finish within two seconds.", "expected": "delay=2"}
+{"docs": "gen", "question": "How do I stop tqdm bars from printing when the output goes to a file instead of a terminal?", "expected": "disable=None (disables on non-TTY)"}
+{"docs": "gen", "question": "I want tqdm to show megabytes in steps of 1024 rather than 1000.", "expected": "unit_divisor=1024 with unit_scale=True (unit='B')"}
+{"docs": "gen", "question": "orjson writes +00:00 at the end of my UTC times. I want a Z.", "expected": "OPT_UTC_Z"}
+{"docs": "gen", "question": "With annotated-types, how do I say a number must be above 0, with 0 itself not allowed?", "expected": "Gt(0)"}
+{"docs": "gen", "question": "With annotated-types, does MaxLen(10) accept a list of exactly 10 items?", "expected": "Yes, the upper bound is inclusive"}
+{"docs": "sample", "question": "I want to leave a course in week 6. Will it show on my transcript?", "expected": "Yes, as a W (weeks 4 to 10), which does not affect the GPA"}
+{"docs": "sample", "question": "My GPA is 3.6. How many credit hours can I take at most?", "expected": "Up to 21, with the advisor's approval (normally 18)"}

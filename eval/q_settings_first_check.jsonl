@@ -1,0 +1,14 @@
+{"docs": "gen", "question": "I run several tqdm loops. How do I put a name in front of each bar?", "expected": "desc='...'"}
+{"docs": "gen", "question": "I want tqdm's speed to show only how fast it is right now, not an average.", "expected": "smoothing=1"}
+{"docs": "gen", "question": "Two tqdm bars from different threads write on the same line. Which option fixes the line each one uses?", "expected": "position (line offset, from 0)"}
+{"docs": "gen", "question": "I want tqdm to print only the numbers, with no bar.", "expected": "ncols=0"}
+{"docs": "gen", "question": "I pipe running totals, not increments, into tqdm on the command line. Which option do I need?", "expected": "--update_to (not --update)"}
+{"docs": "gen", "question": "tqdm says it/s but I am counting rows. How do I change the word?", "expected": "unit='rows'"}
+{"docs": "gen", "question": "I want my own format for dates in orjson.", "expected": "OPT_PASSTHROUGH_DATETIME with a default function"}
+{"docs": "gen", "question": "orjson says my numpy array is not serializable.", "expected": "option=orjson.OPT_SERIALIZE_NUMPY"}
+{"docs": "gen", "question": "JavaScript breaks on my very large integers. Can orjson refuse them?", "expected": "OPT_STRICT_INTEGER (53-bit limit)"}
+{"docs": "gen", "question": "I don't want fractions of a second in the times orjson writes.", "expected": "OPT_OMIT_MICROSECONDS"}
+{"docs": "gen", "question": "With annotated-types, how do I say a value may be 100 but not more?", "expected": "Le(100)"}
+{"docs": "gen", "question": "With annotated-types, how do I require a datetime that has no time zone?", "expected": "Timezone(None)"}
+{"docs": "sample", "question": "I want to drop a course in week 3. Will it show on my transcript?", "expected": "No: dropped before the end of the fourth week"}
+{"docs": "sample", "question": "I failed to return a multimeter for 3 days after the deadline. What do I pay?", "expected": "150 EGP (50 per day); cannot borrow until returned"}
