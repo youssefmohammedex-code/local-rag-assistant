@@ -14,7 +14,7 @@ import ollama
 
 from rag import tables
 from rag.bm25 import BM25, identifiers, reciprocal_rank_fusion
-from rag.chunking import Chunk
+from rag.chunking import Chunk, without_lookahead
 from rag.config import Settings
 from rag.entries import embedded_text
 from rag.errors import IndexDamagedError
@@ -38,9 +38,10 @@ class Hit:
     page: int
     score: float  # cosine similarity, higher is better
     section: str = ""
-    # "meaning" (vector), "keyword" (BM25), "both", "section" (list expansion) or "entry" (rag.entries)
+    # "meaning" (vector), "keyword" (BM25), "both", "section" (list expansion), "entry" (rag.entries) or "table" (rag.extremes)
     via: str = "meaning"
     id: str = ""
+    note: str = ""  # what the prompt says about it, for a row found by comparing a table (rag.extremes)
 
     def truncated(self, max_chars: int) -> Hit:
         if len(self.text) <= max_chars:
@@ -340,6 +341,34 @@ class VectorStore:
             if not tables.starts_inside_table(earlier, section):
                 break  # the table can't have begun before this passage
         return text
+
+    def section_texts(self, source: str, section: str) -> list[tuple[int, str]]:
+        """(page, text) of a section, put together again from its passages, without the text a tiny section borrows from the
+        next one. A PDF's section has one text per page."""
+        got = self._collection.get(where={"source": source}, include=["documents", "metadatas"])
+        pieces: dict[int, list[tuple[int, str]]] = {}
+        about: dict[int, tuple[int, str]] = {}
+        for chunk_id, text, meta in zip(got["ids"], got["documents"], got["metadatas"], strict=True):
+            if match := _ORDER.search(chunk_id):
+                own, part = meta.get("section", ""), int(match.group(1))
+                body = text[len(own):].lstrip("\n") if own and text.startswith(own) else text
+                pieces.setdefault(part, []).append((int(match.group(2)), body))
+                about[part] = (int(meta["page"]), own)
+        out = []
+        order = sorted(pieces)
+        for part, after in zip(order, [*order[1:], None], strict=True):
+            page, own = about[part]
+            if own != section:
+                continue
+            whole = ""
+            for _, body in sorted(pieces[part]):
+                shared = next((n for n in range(min(len(whole), len(body), self.settings.chunk_overlap), 0, -1)
+                               if whole.endswith(body[:n])), 0)
+                whole += body[shared:] if shared or not whole else f"\n{body}"
+            if after is not None and len(pieces[part]) == 1:
+                whole = without_lookahead(whole, about[after][1], min(pieces[after])[1])
+            out.append((page, whole))
+        return out
 
     def outline(self, source: str) -> list[tuple[str, str]]:
         """(chunk_id, section path) for every chunk of `source`, in document order."""

@@ -57,6 +57,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Column names in every part of a long table](#column-names-in-every-part-of-a-long-table)
   - [Exact codes and the re-ranker](#exact-codes-and-the-re-ranker)
   - [Tables in PDFs](#tables-in-pdfs)
+  - [Highest and lowest values](#highest-and-lowest-values)
 
 ## Retrieval evaluation harness
 
@@ -1824,3 +1825,33 @@ names a player who is in the table twice; the new answer gives both values.
 
 **Not covered:** tables of two columns (left as lines), cells that span columns, PDFs whose text is drawn in another order, and other programs than the two tried.
 PDFs indexed before are read again at the next **Update index**.
+
+### Highest and lowest values
+
+"Which part has the lowest stock?" is about every row of a table. The model sees a few passages of a long table, and even with the right row among
+them it named another one, in a sentence that looks like any right answer: 6 of 30 were right over the three sets below. The citation check can't see it.
+
+**What was built.** `rag/extremes.py` puts the whole table together again from the index, compares the column in code and gives the model the row as a passage to cite.
+A wrong comparison would look just as certain, so it only happens when every word of the question is accounted for: by the column, the section or the file name, or the
+cells of the rows meant ("the highest price of a valve"). It stays out when two columns or two tables fit, when units are mixed, when a row
+may be a total, and for questions that need more ("the second highest", "except", "over 100"). The passages with the other rows are then left out.
+
+**Results** (`eval/table_extremes.py`; made-up tables of 7 to 180 rows, 4 passages; every answer read, in `eval/results/table_extremes_answers.jsonl`):
+
+| Questions | Right before | Now |
+|---|---|---|
+| First set, to design it | 3 of 9 | 9 of 9 |
+| Second set, new when first run | 1 of 11 | 7 of 11 at first, 11 of 11 after the changes below |
+| Third set, run once on the finished design | 2 of 10 | **9 of 10** |
+
+The second set showed two faults. The passage of a tiny section also holds the text after it, so one shop's table counted as another's too; now only a section's own text
+is compared. And the model passed over the given row for one in the raw table once, and named a trip by its city; now the row is spelled out with its column names and
+the raw rows are left out. That also made answers faster: 41 s to 29 s on average in the third set.
+
+The miss in the third set: "under the flag of Malta" was taken for a comparison like "under 100", so the model was on its own and gave the right tonnage to the wrong ship. "Under the" no longer
+counts as one, and the question is answered rightly now; the score stays as it was measured. One answer of the second set called a distance "miles", which the table does not say.
+
+**Ordinary questions:** of 507 public test questions, 4 ask for an extreme by their words ("the minimum passing grade"), and none of them gets a comparison.
+
+**Not covered:** totals, averages, counts and "which rows are above X"; numbers written as "1.234,56"; dates ("the latest delivery"); tables that are not Markdown once read;
+and a table the search did not find.

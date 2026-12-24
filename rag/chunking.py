@@ -102,6 +102,9 @@ def pack_small_sections(pages: list[Page], min_chars: int, max_chars: int) -> li
 SMALL_SECTIONS = "lookahead"  # "lookahead" | "pack" | "off" (kept switchable for benchmarking)
 
 
+LOOKAHEAD_SAME = 80  # characters that tell borrowed text from a section's own
+
+
 def with_lookahead(pages: list[Page], i: int, min_chars: int, max_chars: int) -> str:
     """A tiny section's text followed by the sections after it (with their headings), until it
     reaches `min_chars`. The section keeps its own heading and metadata, unlike merging."""
@@ -115,6 +118,19 @@ def with_lookahead(pages: list[Page], i: int, min_chars: int, max_chars: int) ->
         j += 1
     if len(text) > max_chars:
         text = text[:max_chars].rsplit(" ", 1)[0] + " …"
+    return text
+
+
+def without_lookahead(text: str, next_section: str, next_text: str) -> str:
+    """A tiny section's own text, without what `with_lookahead` added from the section after it (its text is `next_text`)."""
+    heading = next_section.split(" > ")[-1] if next_section else ""
+    added = f"{heading}\n{next_text}" if heading else next_text
+    at = text.find("\n\n")
+    while at != -1 and added:
+        rest = text[at + 2:].removesuffix(" …")
+        if rest and (added.startswith(rest[:LOOKAHEAD_SAME]) or rest.startswith(added)):
+            return text[:at]
+        at = text.find("\n\n", at + 1)
     return text
 
 

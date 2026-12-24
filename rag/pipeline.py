@@ -18,6 +18,7 @@ from rag.config import Settings
 from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
 from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import LOCKED_HINT, NoDocumentsError
+from rag.extremes import add_extremes
 from rag.followup import clean_rewrite, rewrite_prompt
 from rag.lists import (
     LIST_ANSWERS,
@@ -230,7 +231,9 @@ class RAGPipeline(ListAnswers, FillerRepair):
         k, mode = k or self.default_k(), mode or self.settings.retrieval
         if not (self.settings.expand_lists and is_list_question(question)):
             hits = self.store.search(question, k, mode, rerank)
-            return hits + self.store.closest_entries(question, ENTRIES_SHOWN, hits) if self.settings.entry_search else hits
+            if self.settings.entry_search:
+                hits = hits + self.store.closest_entries(question, ENTRIES_SHOWN, hits)
+            return add_extremes(question, hits, self.store)
         return self._retrieve_list(question, k, mode, rerank)
 
 

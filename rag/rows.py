@@ -95,6 +95,12 @@ def matching_rows(question: str, hits: list[Hit]) -> list[Row]:
     return list(unique.values())
 
 
+def notes_block(hits: list[Hit], ids: list[int]) -> str:
+    """What the prompt says about the rows that were compared, or ""."""
+    return "\n\n".join(f"A program compared the whole table for this question; the result is passage {i}. {h.note}"
+                       for h, i in zip(hits, ids, strict=True) if h.note)
+
+
 def rows_block(question: str, hits: list[Hit], ids: list[int]) -> str:
     """What the prompt says about the matching rows, or ""."""
     lines = []

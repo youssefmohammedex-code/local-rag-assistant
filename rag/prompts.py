@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from rag.citations import segments
 from rag.followup import HISTORY_TURNS, shorten_question
 from rag.loaders import pretty_source
-from rag.rows import rows_block
+from rag.rows import notes_block, rows_block
 from rag.store import Hit
 from rag.tables import is_separator
 
@@ -182,7 +182,7 @@ def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: li
         blocks.append(f"<passage {attrs}>\n{text}\n</passage>")
     context = "\n\n".join(blocks) if blocks else "(no context found)"
     # Only for ordinary answers: list answers and repairs (`instructions`) go through every item anyway.
-    rows = rows_block(question, hits, ids) if TABLE_ROWS and instructions is None else ""
+    rows = (notes_block(hits, ids) or rows_block(question, hits, ids)) if TABLE_ROWS and instructions is None else ""
     if rows:
         context += f"\n\n{rows}"
     return (f"{context}\n\n{question_block(question, conversation)}\n\n"
