@@ -1,6 +1,6 @@
 chromadb>=0.5,<2
 ollama>=0.4
-pypdf>=4.0
+pypdf>=7.4.2
 snowballstemmer>=2.2
 streamlit>=1.44  # citation badges
 # Re-ranking (rag/rerank.py). Chroma already installs these; listed because the code uses them.
