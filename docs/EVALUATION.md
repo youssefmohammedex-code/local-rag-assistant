@@ -54,6 +54,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Typos, and two questions in one message](#typos-and-two-questions-in-one-message)
   - [Prompts that don't fit the context window](#prompts-that-dont-fit-the-context-window)
   - [Reading the right row of a table](#reading-the-right-row-of-a-table)
+  - [Column names in every part of a long table](#column-names-in-every-part-of-a-long-table)
 
 ## Retrieval evaluation harness
 
@@ -1738,5 +1739,30 @@ same dates or codes. An answer takes about a second longer.
 **Ordinary questions are hardly touched:** of 125 questions on public documents, 3 get a row shown, one of them the row that answers it.
 
 **Not covered:** questions about a whole table ("the highest reading") get no rows, because none stands out, and the model still has to compare
-the numbers itself. When a long table is split over passages, only the first one holds the column names. In "sales of the Airport branch in March" the row itself shares
+the numbers itself. Long tables that are split over passages are the next section's subject. In "sales of the Airport branch in March" the row itself shares
 only one ordinary word with the question, so no row is shown (15 of 15 were right without).
+
+### Column names in every part of a long table
+
+A table longer than 1,000 characters is split over passages, and only the first one held the line that names the columns. The row a later passage
+starts with was usually cut as well. Asked for the rent of locker L-312, the model was shown bare numbers and gave another column's.
+
+**What was built.** When a passage from the middle of a Markdown table is read from the index, `rag/tables.py` puts the table's column names above
+its rows and makes a cut first row whole from the passage before it. The index and the search ranking are unchanged, so nothing has to be indexed again.
+
+**Results** (`eval/long_tables.py`; made-up tables of 400 rows, two per split, questions like "What is the rent of locker L-312?"; answers in
+`eval/results/long_tables_answers.jsonl`). Only questions whose row the search found are compared, because the change can't affect the others:
+
+| Tables | Passages shown | Questions | Right before | Right now |
+|---|---|---|---|---|
+| Development | 4 | 9 | 7 | 9 |
+| Unseen | 2 | 12 | 9 | 12 |
+
+Of the 5 wrong answers, 4 were a number from another column and 1 was "I don't know". The unseen questions got 2 passages to keep the run short.
+These are small samples of made-up tables.
+
+**Real documents:** 7 of 1,329 passages of the public test documents change. A first version dropped the cut row instead of completing it, which
+lost text in tables with sentences in their cells.
+
+**Not covered:** tables that are not Markdown (or Word and HTML, which are converted to it), such as those in PDFs; heads longer than 500 characters; and rows the search
+doesn't find. With 4 passages, 4 of 20 development questions with an exact code missed their row; with 10 passages, none did.

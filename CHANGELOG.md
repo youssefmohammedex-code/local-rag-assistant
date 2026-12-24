@@ -13,6 +13,7 @@
 - **A damaged index or answer cache no longer stops the app on every start:** the cache, which only holds copies, starts again; for the index the app names the file to delete. A full disk or a locked cache file no longer costs a finished answer, and a setting that should be a number is named.
 - **Tables of numbers no longer push the best passage out:** numbers take about four times as many tokens as prose, so ten passages of a price list or a statistics file could overflow the model's context window. Ollama then silently dropped the instructions and the best passages, and the model answered wrongly or said "I don't know". The weakest passages are now left out instead, list answers shorten theirs, and the app says so. Questions as long as a document are refused with advice.
 - **The right row of a table:** asked for one number out of a dense table, the model sometimes gave another row's, which the citation check can't see. The rows that match the question are now shown to it again next to the question. On 78 questions about unseen tables, 78 are right, from 74.
+- **Long tables keep their column names:** a table over 1,000 characters is split over passages, and only the first one named the columns, so the model could give a number from the wrong column. Every part now shows the names, and rows cut in half are whole. On 12 questions about unseen tables, 12 are right, from 9. No need to index again.
 - **An answer cut at the length limit says so** instead of just ending.
 - Needs Streamlit 1.44 or newer.
 

@@ -1,0 +1,33 @@
+{"split": "dev", "column_names_repeated": true, "q": "What is the inlet of pump P-396?", "want": "4226", "answer": "The inlet of pump P-396 is 4226 [2].", "ok": true, "s": 114.6}
+{"split": "dev", "column_names_repeated": true, "q": "What is the outlet of pump P-343?", "want": "8340", "answer": "The outlet of pump P-343 is 8340 [2].", "ok": true, "s": 165.8}
+{"split": "dev", "column_names_repeated": true, "q": "What is the speed of pump P-598?", "want": "1174", "answer": "The speed of pump P-598 is 1174 [3].", "ok": true, "s": 102.3}
+{"split": "dev", "column_names_repeated": true, "q": "What is the power of pump P-379?", "want": "8233", "answer": "The power of pump P-379 is 8233 [1].", "ok": true, "s": 97.1}
+{"split": "dev", "column_names_repeated": true, "q": "What is the runtime of pump P-617?", "want": "5129", "answer": "The runtime of pump P-617 is 5129 [2].", "ok": true, "s": 72.7}
+{"split": "dev", "column_names_repeated": true, "q": "What is the area of field F-737?", "want": "5220", "answer": "The area of field F-737 is 5220 [2].", "ok": true, "s": 74.0}
+{"split": "dev", "column_names_repeated": true, "q": "What is the water of field F-1044?", "want": "3595", "answer": "The water used for field F-1044 is 3595 [1].", "ok": true, "s": 101.4}
+{"split": "dev", "column_names_repeated": true, "q": "What is the yield of field F-755?", "want": "5450", "answer": "The yield of field F-755 is 5450 [3].", "ok": true, "s": 86.0}
+{"split": "dev", "column_names_repeated": true, "q": "What is the workers of field F-882?", "want": "2808", "answer": "The workers for field F-882 is 2808 [3].", "ok": true, "s": 70.7}
+{"split": "held", "column_names_repeated": false, "q": "What is the deposit of locker L-281?", "want": "2188", "answer": "I don't know based on the provided documents. The passage only lists rental fees, days, and visits for locker L-281 [1], but does not provide the deposit information.", "ok": false, "s": 56.2}
+{"split": "held", "column_names_repeated": false, "q": "What is the load of truck T-617?", "want": "6044", "answer": "The load of truck T-617 is 6044 [2].", "ok": true, "s": 29.2}
+{"split": "held", "column_names_repeated": false, "q": "What is the rent of locker L-312?", "want": "7487", "answer": "The rent of locker L-312 is 8214 [1].", "ok": false, "s": 47.6}
+{"split": "held", "column_names_repeated": false, "q": "What is the fuel of truck T-776?", "want": "3527", "answer": "The fuel of truck T-776 is 3527 [2].", "ok": true, "s": 29.1}
+{"split": "held", "column_names_repeated": false, "q": "What is the fee of locker L-484?", "want": "6618", "answer": "The fee for locker L-484 is 1089 [1].", "ok": false, "s": 48.6}
+{"split": "held", "column_names_repeated": false, "q": "What is the distance of truck T-574?", "want": "2689", "answer": "The distance of truck T-574 is 2689 [2].", "ok": true, "s": 29.5}
+{"split": "held", "column_names_repeated": false, "q": "What is the days of locker L-426?", "want": "6179", "answer": "The days of locker L-426 are 6179 [1].", "ok": true, "s": 46.5}
+{"split": "held", "column_names_repeated": false, "q": "What is the stops of truck T-719?", "want": "3253", "answer": "The stops of truck T-719 are 3253 [2].", "ok": true, "s": 28.9}
+{"split": "held", "column_names_repeated": false, "q": "What is the visits of locker L-338?", "want": "3441", "answer": "The visits of locker L-338 is 3441 [2].", "ok": true, "s": 29.8}
+{"split": "held", "column_names_repeated": false, "q": "What is the tolls of truck T-567?", "want": "5646", "answer": "The tolls for truck T-567 is 5646 [2].", "ok": true, "s": 29.2}
+{"split": "held", "column_names_repeated": false, "q": "What is the deposit of locker L-446?", "want": "8000", "answer": "The deposit of locker L-446 is 8000 [2].", "ok": true, "s": 29.2}
+{"split": "held", "column_names_repeated": false, "q": "What is the load of truck T-794?", "want": "7990", "answer": "The load of truck T-794 is 7990 [1].", "ok": true, "s": 49.1}
+{"split": "held", "column_names_repeated": true, "q": "What is the deposit of locker L-281?", "want": "2188", "answer": "The deposit of locker L-281 is 2188 [1].", "ok": true, "s": 52.3}
+{"split": "held", "column_names_repeated": true, "q": "What is the load of truck T-617?", "want": "6044", "answer": "The load of truck T-617 is 6044 [2].", "ok": true, "s": 51.0}
+{"split": "held", "column_names_repeated": true, "q": "What is the rent of locker L-312?", "want": "7487", "answer": "The rent of locker L-312 is 7487 [1].", "ok": true, "s": 48.9}
+{"split": "held", "column_names_repeated": true, "q": "What is the fuel of truck T-776?", "want": "3527", "answer": "The fuel used by truck T-776 is 3527 [2].", "ok": true, "s": 30.9}
+{"split": "held", "column_names_repeated": true, "q": "What is the fee of locker L-484?", "want": "6618", "answer": "The fee for locker L-484 is 6618 [1].", "ok": true, "s": 50.3}
+{"split": "held", "column_names_repeated": true, "q": "What is the distance of truck T-574?", "want": "2689", "answer": "The distance of truck T-574 is 2689 [2].", "ok": true, "s": 30.1}
+{"split": "held", "column_names_repeated": true, "q": "What is the days of locker L-426?", "want": "6179", "answer": "The days of locker L-426 is 6179 [1].", "ok": true, "s": 48.7}
+{"split": "held", "column_names_repeated": true, "q": "What is the stops of truck T-719?", "want": "3253", "answer": "The stops of truck T-719 is 3253 [2].", "ok": true, "s": 30.2}
+{"split": "held", "column_names_repeated": true, "q": "What is the visits of locker L-338?", "want": "3441", "answer": "The visits of locker L-338 is 3441 [2].", "ok": true, "s": 57.5}
+{"split": "held", "column_names_repeated": true, "q": "What is the tolls of truck T-567?", "want": "5646", "answer": "The tolls of truck T-567 is 5646 [2].", "ok": true, "s": 33.9}
+{"split": "held", "column_names_repeated": true, "q": "What is the deposit of locker L-446?", "want": "8000", "answer": "The deposit of locker L-446 is 8000 [2].", "ok": true, "s": 30.7}
+{"split": "held", "column_names_repeated": true, "q": "What is the load of truck T-794?", "want": "7990", "answer": "The load of truck T-794 is 7990 [1].", "ok": true, "s": 52.3}

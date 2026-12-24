@@ -11,6 +11,7 @@ from rag.followup import HISTORY_TURNS, shorten_question
 from rag.loaders import pretty_source
 from rag.rows import rows_block
 from rag.store import Hit
+from rag.tables import is_separator
 
 SYSTEM_PROMPT = (
     "You are a precise assistant that answers questions about the user's documents. "
@@ -94,10 +95,12 @@ def compact_texts(hits: list[Hit], ids: list[int]) -> list[str]:
             lines = lines[1:]
             while lines and not lines[0].strip():
                 lines = lines[1:]
+        # A table's column names are needed next to its rows, also when an earlier passage of the table showed them.
+        heads = {n for i, x in enumerate(lines) if is_separator(x) for n in (i - 1, i)}
         kept, i = [], 0
         while i < len(lines):
             line = lines[i].strip()
-            if line in seen:
+            if line in seen and i not in heads:
                 end = last = i  # the run: repeated lines and the blank lines between them
                 while end < len(lines) and (not lines[end].strip() or lines[end].strip() in seen):
                     last = end if lines[end].strip() else last

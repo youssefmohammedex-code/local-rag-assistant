@@ -12,6 +12,7 @@ import chromadb
 import numpy as np
 import ollama
 
+from rag import tables
 from rag.bm25 import BM25, identifiers, reciprocal_rank_fusion
 from rag.chunking import Chunk
 from rag.config import Settings
@@ -307,9 +308,25 @@ class VectorStore:
             doc, meta, emb = by_id[chunk_id]
             e = np.asarray(emb, dtype=float)
             cosine = float(e @ q / ((np.linalg.norm(e) * np.linalg.norm(q)) or 1.0))
-            hits.append(Hit(text=doc, source=meta["source"], page=int(meta["page"]), score=cosine,
-                            section=meta.get("section", ""), via=via[chunk_id], id=chunk_id))
+            section = meta.get("section", "")
+            hits.append(Hit(text=self._with_table_head(chunk_id, doc, section), source=meta["source"], page=int(meta["page"]),
+                            score=cosine, section=section, via=via[chunk_id], id=chunk_id))
         return hits
+
+    def _with_table_head(self, chunk_id: str, text: str, section: str) -> str:
+        """The passage with the column names of a table that began in an earlier passage of its section (rag.tables)."""
+        match = _ORDER.search(chunk_id)
+        if not match or match.group(2) == "0" or not tables.starts_inside_table(text, section):
+            return text
+        before = [f"{chunk_id[:match.start(2)]}{i}" for i in range(int(match.group(2)))]
+        texts = dict(zip(*self._documents(before), strict=True))
+        for cid in reversed(before):
+            earlier = texts.get(cid, "")
+            if head := tables.last_head(earlier):
+                return tables.with_head(text, section, head, texts.get(before[-1], ""))
+            if not tables.starts_inside_table(earlier, section):
+                break  # the table can't have begun before this passage
+        return text
 
     def outline(self, source: str) -> list[tuple[str, str]]:
         """(chunk_id, section path) for every chunk of `source`, in document order."""

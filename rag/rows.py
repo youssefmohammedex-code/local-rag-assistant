@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from rag.bm25 import identifiers
 from rag.citations import all_forms, content_words, word_forms
 from rag.store import Hit
+from rag.tables import is_separator
 
 MAX_ROWS = 4  # more rows that match equally well: the question isn't about one of them
 NEAR_BEST = 0.9  # of the best score: a comparison names two rows, one in slightly rarer words
@@ -21,7 +22,6 @@ MIN_TABLE_ROWS = 4  # a shorter table is easy to read
 MIN_NUMBERS = 2  # numbers in a line without "|" that make it a row of a plain-text table
 
 _NUMBER = re.compile(r"(?<![\w.])[^\W\d]{0,4}[-/]?\d[\w.,/:-]*")
-_SEPARATOR = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*")
 
 
 @dataclass(frozen=True)
@@ -52,10 +52,10 @@ def _rows(text: str) -> list[tuple[str, str]]:
 
     for i, line in enumerate(lines):
         piped = line.strip().startswith("|")
-        if piped and i + 1 < len(lines) and _SEPARATOR.fullmatch(lines[i + 1]) and "-" in lines[i + 1]:
+        if piped and i + 1 < len(lines) and is_separator(lines[i + 1]):
             end_run()
             header = line.strip()
-        elif piped and _SEPARATOR.fullmatch(line):
+        elif piped and is_separator(line):
             continue
         elif piped or len(_NUMBER.findall(line)) >= MIN_NUMBERS:
             if not run and not piped:
