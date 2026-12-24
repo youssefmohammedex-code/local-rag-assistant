@@ -19,6 +19,7 @@
 - **Tables in PDFs are read as tables:** empty cells stay in their column, wrapped text stays in its cell, and every page's part of a table names its columns. Before, "KX-102 A1" didn't say which column A1 was in.
 - **"office" is found in PDFs that join its letters** ("oﬃce").
 - **"Which part has the lowest stock?" is worked out, not guessed:** for the highest or lowest value of a table, the whole table is now compared by code and the row found is given to the model, which used to pick a wrong one with confidence. On 10 questions about unseen tables, 9 are right, from 2, and the answers come faster. It only steps in when every word of the question fits the table.
+- **Totals, averages, counts and "which parts have a stock below 50?"** are worked out by code over the whole table too. The model can't add up a column: on 11 questions about unseen tables, 11 are right, from 1. Counting how many of a thing you have is left alone when the table has a stock or quantity column.
 - **An answer cut at the length limit says so** instead of just ending.
 - Needs Streamlit 1.44 or newer.
 

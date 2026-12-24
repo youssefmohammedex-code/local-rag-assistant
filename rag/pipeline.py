@@ -18,7 +18,6 @@ from rag.config import Settings
 from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
 from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import LOCKED_HINT, NoDocumentsError
-from rag.extremes import add_extremes
 from rag.followup import clean_rewrite, rewrite_prompt
 from rag.lists import (
     LIST_ANSWERS,
@@ -39,6 +38,7 @@ from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
 from rag.repair import FillerRepair
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.store import Hit, VectorStore
+from rag.worked_out import add_worked_out, may_work_out
 
 __all__ = ["LIST_ANSWERS", "CUT_NOTE", "LOOP_NOTE", "MODES", "Answer", "Conversation", "GenerationStats", "IngestReport",
            "RAGPipeline", "build_prompt"]
@@ -229,11 +229,15 @@ class RAGPipeline(ListAnswers, FillerRepair):
                  rerank: bool = True) -> list[Hit]:
         budget.check_question(question, self.settings.num_ctx)
         k, mode = k or self.default_k(), mode or self.settings.retrieval
-        if not (self.settings.expand_lists and is_list_question(question)):
+        ordinary = not (self.settings.expand_lists and is_list_question(question))
+        if ordinary or may_work_out(question):  # "the total stock of all parts" lists nothing
             hits = self.store.search(question, k, mode, rerank)
             if self.settings.entry_search:
                 hits = hits + self.store.closest_entries(question, ENTRIES_SHOWN, hits)
-            return add_extremes(question, hits, self.store)
+            answered = add_worked_out(question, hits, self.store)
+            if ordinary or answered is not hits:
+                self._list_plans.pop(question, None)
+                return answered
         return self._retrieve_list(question, k, mode, rerank)
 
 

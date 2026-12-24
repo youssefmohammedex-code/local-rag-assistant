@@ -9,11 +9,10 @@ that are meant ("the highest price of a valve")."""
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass, replace
 
 from rag.citations import all_forms, content_words, word_forms
-from rag.store import Hit, VectorStore
 from rag.tables import is_separator
 
 MAX_TIES = 3  # rows with the same highest value; more say little
@@ -28,13 +27,14 @@ _OTHER = re.compile(r"\b(?:at (?:least|most)|most (?:of|common|recent|likely|imp
                     r"how many|not|no|without|except|excluding|besides|other than|than|before|after|since|until|between|above|below|(?:over|under)(?! the)|"
                     r"every|each|per|or|vs|versus|difference|compared?|why|how)\b", re.I)
 # Words that say nothing about which rows are meant.
-_FILLER = set("value values number numbers amount figure row rows table list listed entry record recorded measured reached reach "
+FILLER = set("value values number numbers amount figure row rows table list listed entry record recorded measured reached reach "
               "lie lies lay stand show shows shown give gives given get got single whole all overall any one ever time "
               "document documents file data tell please find name called".split())
-_NUMBER = re.compile(r"([$€£¥]?)\s?([-−+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-−+]?\d+(?:\.\d+)?)\s?([%°€$£]?[A-Za-z²³/]{0,6})")
+NUMBER = re.compile(r"([$€£¥]?)\s?([-−+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-−+]?\d+(?:\.\d+)?)\s?([%°€$£]?[A-Za-z²³/]{0,6})")
 # A row that sums up the others is not one of them. Only a cell that is nothing but such a word is certain.
 _SUMMARY = re.compile(r"\W*(?:(?:grand |sub-?)?totals?|sum|overall|average|avg|mean|median|max|maximum|min|minimum)\W*", re.I)
 _MAYBE_SUMMARY = re.compile(r"\W*(?:grand|sub-?totals?|totals?|sum|overall|all|average|avg|mean|median|max|maximum|min|minimum)\b", re.I)
+_MONTHS = frozenset("jan feb mar apr may jun jul aug sep oct nov dec".split())
 _EMPTY = frozenset(["", "-", "–", "—", "n/a", "na", "?", "none"])
 
 
@@ -86,7 +86,7 @@ def whole_tables(texts: list[tuple[int, str]]) -> list[tuple[int, list[str], lis
     return out
 
 
-def _numbers(cells: list[str]) -> list[float | None] | None:
+def numbers(cells: list[str]) -> list[float | None] | None:
     """The cells as numbers (None for an empty one), or None when they aren't all numbers in one unit."""
     out: list[float | None] = []
     units = set()
@@ -95,8 +95,8 @@ def _numbers(cells: list[str]) -> list[float | None] | None:
         if plain.lower() in _EMPTY:
             out.append(None)
             continue
-        match = _NUMBER.fullmatch(plain)
-        if not match:
+        match = NUMBER.fullmatch(plain)
+        if not match or match.group(3).lower()[:3] in _MONTHS:  # "12 May"
             return None
         units.add((match.group(1), match.group(3).lower()))
         out.append(float(match.group(2).replace(",", "").replace("−", "-")))
@@ -115,91 +115,108 @@ def asked_extremes(question: str) -> list[tuple[Callable, str, tuple[str, ...]]]
     return list(found.values())
 
 
-def _match(words: set[str], text: str) -> set[str]:
+def called(table: FullTable, column: int) -> str:
+    """The name of a column, and "cost" for "Price" or the other way round when only one of them is there."""
+    held = all_forms(content_words(" ".join(table.names)))
+    money = [w for w in _MONEY if word_forms(w) & held]
+    return f"{table.names[column]} {' '.join(_MONEY)}" if len(money) == 1 and match_words(set(money), table.names[column]) else table.names[column]
+
+
+def match_words(words: set[str], text: str) -> set[str]:
     """Those of the words that a text holds, in any form."""
     forms = all_forms(content_words(text))
     return {w for w in words if word_forms(w) & forms}
 
 
+def without_summaries(table: FullTable) -> FullTable | None:
+    """The table without its total row, or None when a row may be one."""
+    table = replace(table, rows=[r for r in table.rows if not any(_SUMMARY.fullmatch(c) for c in r)])
+    return None if any(_MAYBE_SUMMARY.match(c) for r in table.rows for c in r) else table
+
+
+def rows_meant(words: set[str], table: FullTable, numeric: Container[int], named: set[str]) -> tuple[list[int], set[str]] | None:
+    """(the rows a question is about, the words that chose them). None when a word is not accounted for; `named` are those that
+    name the column of numbers."""
+    file_name = re.sub(r"[\W_]+", " ", table.source.rpartition(".")[0])
+    text_columns = [i for i in range(len(table.names)) if i not in numeric]
+    about_all = match_words(words, " ".join([table.section, file_name, *(table.names[i] for i in text_columns)])) - named
+    left = words - named - about_all
+    meant = list(range(len(table.rows)))
+    for w in words - named:
+        having = [r for r in range(len(table.rows)) if any(match_words({w}, table.rows[r][i]) for i in text_columns)]
+        if w in about_all:
+            if 0 < len(having) < len(table.rows):  # "Valve and seal prices": all rows, or only the valves?
+                return None
+        elif w.isdigit() and len(w) < 4:
+            return None
+        else:
+            meant = [r for r in meant if r in having]
+    return meant, left
+
+
+def about(rows: list[int], left: set[str], table: FullTable) -> str:
+    """The rows meant, in words: "all 85 rows", "the 26 rows where City is Lima"."""
+    if not left:
+        return f"all {len(table.rows)} rows"
+    values = []
+    for i, name in enumerate(table.names):
+        cells = {table.rows[r][i] for r in rows}
+        if len(cells) == 1 and match_words(left, cell := cells.pop()):
+            values.append(f"{name} is {cell}")
+    said = " and ".join(values)
+    where = f"where {said}" if match_words(left, said) == left else f"with {', '.join(sorted(left))}"
+    return f"the {len(rows)} rows {where}" if len(rows) > 1 else f"the 1 row {where}"
+
+
+def place(table: FullTable) -> str:
+    return f' "{table.section}"' if table.section else ""
+
+
 def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]]:
     """[(what was compared, the rows found)] for a table that answers the question; [] when it may not."""
     asked = asked_extremes(question)
-    table = replace(table, rows=[r for r in table.rows if not any(_SUMMARY.fullmatch(c) for c in r)])
-    if any(_MAYBE_SUMMARY.match(c) for r in table.rows for c in r):
+    whole = without_summaries(table) if asked else None
+    if whole is None or len(whole.rows) < MIN_ROWS:
         return []
-    if not asked or len(table.rows) < MIN_ROWS:
-        return []
-    words = {w for w in content_words(_EXTREME.sub(" ", question)) if not word_forms(w) & all_forms(_FILLER)}
+    table = whole
+    words = {w for w in content_words(_EXTREME.sub(" ", question)) if not word_forms(w) & all_forms(FILLER)}
     implied = {name for _, _, names in asked for name in names}
     columns = {}
-    numeric = {i: n for i in range(len(table.names)) if (n := _numbers([r[i] for r in table.rows])) is not None}
+    numeric = {i: n for i in range(len(table.names)) if (n := numbers([r[i] for r in table.rows])) is not None}
     for i in numeric:
-        if named := _match(words | implied, table.names[i]):
+        if named := match_words(words | implied, called(table, i)):
             columns[i] = named
     if not columns:
         return []
     column, named = max(columns.items(), key=lambda c: len(c[1]))  # "net price" before "gross price"
     if any(i != column and not other < named for i, other in columns.items()):
         return []
-    file_name = re.sub(r"[\W_]+", " ", table.source.rpartition(".")[0])
-    text_columns = [i for i in range(len(table.names)) if i not in numeric]
-    about_all = _match(words, " ".join([table.section, file_name, *(table.names[i] for i in text_columns)])) - named
-    left = words - named - about_all
-    meant = list(range(len(table.rows)))
-    for w in words - named:
-        having = [r for r in range(len(table.rows)) if any(_match({w}, table.rows[r][i]) for i in text_columns)]
-        if w in about_all:
-            if 0 < len(having) < len(table.rows):  # "Valve and seal prices": all rows, or only the valves?
-                return []
-        elif w.isdigit() and len(w) < 4:
-            return []
-        else:
-            meant = [r for r in meant if r in having]
+    if (chosen := rows_meant(words, table, numeric, named)) is None:
+        return []
+    meant, left = chosen
     values = {r: v for r in meant if (v := numeric[column][r]) is not None}
     if not values:
         return []
     out = []
-    which = f"the {len(meant)} rows with {', '.join(sorted(left))}" if left else f"all {len(table.rows)} rows"
-    place = f' "{table.section}"' if table.section else ""
     for best, _, _ in asked:
         found = [table.rows[r] for r, v in values.items() if v == best(values.values())]
         if len(found) > MAX_TIES:
             return []
         name = "highest" if best is max else "lowest"
-        out.append((f"Of {which} of the table{place}, {'this one has' if len(found) == 1 else 'these have'} the {name} "
+        out.append((f"Of {about(meant, left, table)} of the table{place(table)}, {'this one has' if len(found) == 1 else 'these have'} the {name} "
                     f"{table.names[column]}", found))
     return out
 
 
-def add_extremes(question: str, hits: list[Hit], store: VectorStore) -> list[Hit]:
-    """The hits, with the row that holds the highest or lowest value asked for in front of them. Unchanged when the question
-    asks for something else, or when not exactly one of the tables found answers it."""
-    if not asked_extremes(question):
-        return hits
-    answers = []
-    seen = set()
-    for h in hits:
-        if "|" not in h.text or (h.source, h.section) in seen:
-            continue
-        seen.add((h.source, h.section))
-        for page, names, rows in whole_tables(store.section_texts(h.source, h.section)):
-            table = FullTable(h.source, page, h.section, names, rows)
-            if found := compare(question, table):
-                answers.append((h, table, found))
-    if len(answers) != 1:
-        return hits
-    [(hit, table, found)] = answers
+def extremes_shown(table: FullTable, question: str) -> list[tuple[str, str]]:
+    """[(what the prompt says, the passage)] for a table that answers the question."""
     out = []
-    for what, rows in found:
+    for what, rows in compare(question, table):
         lines = ["| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |" for cells in (table.names, *rows)]
         text = "\n".join([lines[0], "|" + "---|" * len(table.names), *lines[1:]])
-        note = "\n".join([f"{what}:", *("; ".join(f"{n}: {c}" for n, c in zip(table.names, r, strict=True) if c) for r in rows)])
-        out.append(replace(hit, text=f"{table.section}\n\n{text}" if table.section else text, via="table", note=note, page=table.page,
-                           id=f"{hit.id}::{what}"))
-    # The other rows have been compared: shown again, they only slow the model down, and it may prefer one of them.
-    return out + [h for h in hits if (h.source, h.section) != (hit.source, hit.section) or not _mostly_rows(h.text)]
+        out.append(("\n".join([f"{what}:", *(spelled_out(table, r) for r in rows)]), text))
+    return out
 
 
-def _mostly_rows(text: str) -> bool:
-    lines = [x for x in text.split("\n")[1:] if x.strip()]
-    return 2 * sum(x.lstrip().startswith("|") for x in lines) > len(lines)
+def spelled_out(table: FullTable, row: list[str]) -> str:
+    return "; ".join(f"{n}: {c}" for n, c in zip(table.names, row, strict=True) if c)

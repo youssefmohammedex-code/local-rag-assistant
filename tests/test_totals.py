@@ -1,0 +1,131 @@
+"""Totals, averages, counts and rows above a limit are worked out by code (rag/totals.py)."""
+
+import pytest
+
+from rag.extremes import FullTable, compare
+from rag.prompts import build_prompt
+from rag.totals import MAX_LISTED, work_out
+
+TRIPS = FullTable("trips.md", 1, "Business trips", ["Trip", "City", "Cost", "Days", "Rating"], [
+    ["T1", "Oslo", "$1,200.10", "3", "80%"],
+    ["T2", "Lima", "$900.20", "12", "95%"],
+    ["T3", "Oslo", "$0.10", "5", "60%"],
+    ["T4", "Cairo", "$2,000.00", "", "70%"],
+    ["**Total**", "", "$4,100.40", "20", ""],
+])
+PARTS = FullTable("parts.md", 1, "Spare parts", ["Code", "Kind", "Stock"],
+                  [["K1", "Valve", "5"], ["K2", "Seal", "7"], ["K3", "Valve", "0"], ["K4", "Pump", "50"]])
+
+
+def result(question, table=TRIPS):
+    found = work_out(question, table)
+    return found and found[0]
+
+
+@pytest.mark.parametrize("question,ending", [
+    ("What is the total cost of all business trips?", "is $4,100.40."),  # exact, and without the total row
+    ("How much did the trips to Oslo cost in total?", "The total Cost of the 2 rows where City is Oslo"),
+    ("What was the average cost of a trip?", "is $1,025.10."),
+    ("What is the average number of days of a trip?", "(1 without a value left out) is 6.67 (rounded)."),
+    ("What is the average rating of the trips to Oslo?", "is 70%."),
+    ("How many days did the trips take in total?", "is 20."),
+    ("How many trips are there in total?", "The answer is: 4. That is the number of different entries under Trip"),
+    ("How many cities are in the table of business trips?", "The answer is: 3. That is the number of different entries under City"),
+    ("How many trips went to Oslo?", "The answer is: 2. That is the number of different entries under Trip in the 2 rows where City is Oslo"),
+    ("How many trips cost more than $1,000?", "The answer is: 2. That is the number of different entries under Trip"),
+    ("What is the total number of trips that cost at least 900.20?", "The answer is: 3. That is the number of different entries under Trip"),
+    ("How many trips cost over $5,000?", "The answer is: 0. That is the number of different entries under Trip"),
+])
+def test_what_is_worked_out(question, ending):
+    assert ending in result(question)
+
+
+@pytest.mark.parametrize("question", [
+    "How many trips went to Berlin?",  # not in the table: that is not a 0
+    "How many days did T1 take?",  # a lookup
+    "How many trips did not go to Oslo?",
+    "How many trips cost between $100 and $900?",
+    "How many trips cost more than $100 and less than $900?",
+    "How many trips cost more than \u20ac100?",  # another currency
+    "How many trips cost more than $1.200,50?",
+    "How many trips cost more than $5k?",
+    "How many trips cost more than 5 million?",
+    "Which trips have a cost over 50%?",
+    "What is the total rating?",  # percentages don't add up
+    "What is the average cost per city?",
+    "What is the average cost by city?",
+    "What is the median cost?",
+    "Is the total cost above $5,000?",  # not the total of those above
+    "Is the average cost of a trip more than $1,000?",
+    "What is the total cost of the most expensive trips?",
+    "What is the total cost and the average number of days?",
+    "What is the total cost in 2024?",
+    "How many employees are there?",
+    "How many trips are there every year?",
+    "What share of the trips cost more than $1,000?",
+    "Which trip cost $900.20?",
+    "How do I sum up the cost?",
+    "Why is the total cost so high?",
+    "",
+])
+def test_nothing_is_worked_out_when_the_question_may_mean_something_else(question):
+    assert result(question) is None
+
+
+def test_things_in_stock_are_not_rows():
+    assert result("How many valves do we have?", PARTS) is None
+    assert result("How many valves are listed?", PARTS) == (
+        'The answer is: 2. The table "Spare parts" has 4 rows, and this counts the 2 rows where Kind is Valve.')
+    assert result("How many parts have a stock below 6?", PARTS) == (
+        'The answer is: 2. That is how many of all 4 rows of the table "Spare parts" are with Stock below 6.')
+
+
+def test_rows_that_repeat_a_name_are_not_counted_as_things():
+    table = FullTable("a.md", 1, "Pumps", ["Station", "Speed"], [["A", "1"], ["A", "2"], ["B", "3"]])
+    assert result("How many pumps are there?", table) is None
+    assert "The answer is: 2. That is the number of different entries under Station" in result("How many stations are there?", table)
+
+
+def test_a_column_that_is_a_total_itself_is_left_to_the_model():
+    table = FullTable("a.md", 1, "Orders", ["Order", "Total cost"], [["A", "1"], ["B", "2"], ["C", "3"]])
+    assert result("What is the total cost of order B?", table) is None
+
+
+def test_the_rows_above_a_limit():
+    text, rows = work_out("Which trips cost more than $1,000?", TRIPS)
+    assert text == 'The answer is: these 2. Of all 4 rows of the table "Business trips", they are the ones with Cost above $1,000:'
+    assert rows == ["T1 (Cost: $1,200.10)", "T4 (Cost: $2,000.00)"]
+    assert work_out("Which trips cost less than $0.10?", TRIPS) == (
+        'The answer is: none. Not one of all 4 rows of the table "Business trips" is with Cost below $0.10.', [])
+    many = FullTable("a.md", 1, "Pumps", ["Pump", "Speed"], [[f"P{i}", str(i)] for i in range(40)])
+    text, rows = work_out("Which pumps have a speed of at least 10?", many)
+    assert "these 30. Of all 40 rows of the table \"Pumps\", they are the ones with Speed of at least 10; the first 15 are:" in text and rows[0] == "P10 (Speed: 10)" and len(rows) == MAX_LISTED
+
+
+def test_cost_and_price_stand_for_each_other_unless_both_are_there():
+    rows = [["A", "5", "1"], ["B", "7", "2"], ["C", "9", "3"]]
+    one = FullTable("a.md", 1, "Parts", ["Part", "Price", "Stock"], rows)
+    both = FullTable("a.md", 1, "Parts", ["Part", "Price", "Cost"], rows)
+    question = "Which parts cost more than 6?"
+    assert work_out(question, one)[1] == ["B (Price: 7)", "C (Price: 9)"]
+    assert work_out(question, both)[1] == []  # their cost is 1 to 3
+    assert compare("Which part has the lowest cost?", one)[0][1] == [rows[0]]
+
+
+def test_dates_are_not_numbers():
+    table = FullTable("a.md", 1, "Levels", ["Day", "Level"], [[f"{d} May", str(d * 7)] for d in range(1, 9)])
+    assert work_out("On which days was the level above 50?", table)[1] == ["8 May (Level: 56)"]
+    assert compare("What is the highest day?", table) == []
+
+
+def test_the_whole_table_is_used_also_for_a_question_that_says_all(pipeline):
+    stock = [(n * 37) % 500 for n in range(200)]
+    rows = "\n".join(f"| KX-{n} | {s} |" for n, s in enumerate(stock, 100))
+    (pipeline.settings.docs_dir / "parts.md").write_text(f"# Spare parts\n\n| Code | Stock |\n|---|---|\n{rows}\n", encoding="utf-8")
+    pipeline.ingest()
+    question = "What is the total stock of all spare parts?"  # "all" makes it a list question otherwise
+    hits = pipeline.retrieve(question, 3)
+    said = f'The total Stock of all 200 rows of the table "Spare parts" is {sum(stock):,}.'
+    assert hits[0].via == "table" and hits[0].text == f"Spare parts\n\n{said}" and not any("| KX-" in h.text for h in hits[1:])
+    assert f"the result is passage 1. {said}" in build_prompt(question, hits)
+    assert not any(h.note for h in pipeline.retrieve("List all the spare parts.", 3))

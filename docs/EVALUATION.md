@@ -58,6 +58,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Exact codes and the re-ranker](#exact-codes-and-the-re-ranker)
   - [Tables in PDFs](#tables-in-pdfs)
   - [Highest and lowest values](#highest-and-lowest-values)
+  - [Totals, averages and counts](#totals-averages-and-counts)
 
 ## Retrieval evaluation harness
 
@@ -1853,5 +1854,35 @@ counts as one, and the question is answered rightly now; the score stays as it w
 
 **Ordinary questions:** of 507 public test questions, 4 ask for an extreme by their words ("the minimum passing grade"), and none of them gets a comparison.
 
-**Not covered:** totals, averages, counts and "which rows are above X"; numbers written as "1.234,56"; dates ("the latest delivery"); tables that are not Markdown once read;
+**Not covered:** totals, averages and counts (see [below](#totals-averages-and-counts)); numbers written as "1.234,56"; dates ("the latest delivery"); tables that are not Markdown once read;
 and a table the search did not find.
+
+### Totals, averages and counts
+
+"What is the average price of a seal?", "How many trips went to Lima?", "Which parts have a stock above 850?": the model got 1 of 11 such questions right on the third
+set below, and none on the first two. It added up the rows it could see, with mistakes, and named rows that don't fit, also in a table of 12 rows it saw whole.
+
+**What was built.** `rag/totals.py` works these out over the whole table, with exact decimals, by the rules of [the section above](#highest-and-lowest-values): only when every word of the
+question is accounted for. Some traps it has tests for: a total row is not added in; "how many cities" counts different cities, not rows; "how many trips went to Berlin" is
+not 0 when the table has no Berlin; "how many valves do we have" may mean the stock, so it is left alone; "is the total above 5,000" is not the total of the rows above
+5,000; percentages are not added up; "12 May" is not 12 of a unit called May (which the highest and lowest values had wrong too).
+
+**Results** (`eval/table_totals.py`; made-up tables of 12 to 95 rows, 4 passages; answers in `eval/results/table_totals_answers.jsonl`; counted by reading every answer, because the script
+passes some wrong ones):
+
+| Questions | Right before | Now |
+|---|---|---|
+| First set, to design it | 0 of 8 | 7 of 8 at first, 9 of 9 after the changes below (one question added) |
+| Second set, new when first run | 0 of 10 | 8 of 10 at first, 10 of 10 after the changes below |
+| Third set, run once on the finished design | 1 of 11 | **11 of 11** |
+
+What the first two sets changed: told that no reading of one station was over 700, the model named a day of another station. So no raw table rows are shown next to a result any more. It
+also doubted results that were worded awkwardly ("26 different entries in the 26 rows with lima. However, it is not specified how many went to Lima"), and argued two right months out of a list
+of six. The result now starts with "The answer is", and the rows are named as "where City is Lima". "Cost" and "Price" stand for each other when a table has only one of them.
+
+An answer of the third set took 23 s on average, from 80 s, because the raw rows are not read. The ten highest and lowest questions of the third set above were asked again after these changes: all right.
+
+**Ordinary questions:** none of the 507 public test questions gets a calculation.
+
+**Not covered:** groups ("per city"), two limits, medians, shares, dates, two tables together, and a table the search did not find. More than 15 rows above a limit are counted, and the first
+15 named.
