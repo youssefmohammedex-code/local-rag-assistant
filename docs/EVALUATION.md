@@ -56,6 +56,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Reading the right row of a table](#reading-the-right-row-of-a-table)
   - [Column names in every part of a long table](#column-names-in-every-part-of-a-long-table)
   - [Exact codes and the re-ranker](#exact-codes-and-the-re-ranker)
+  - [Tables in PDFs](#tables-in-pdfs)
 
 ## Retrieval evaluation harness
 
@@ -1765,7 +1766,7 @@ These are small samples of made-up tables.
 **Real documents:** 7 of 1,329 passages of the public test documents change. A first version dropped the cut row instead of completing it, which
 lost text in tables with sentences in their cells.
 
-**Not covered:** tables that are not Markdown (or Word and HTML, which are converted to it), such as those in PDFs; heads longer than 500 characters; and rows the search
+**Not covered:** tables that are not Markdown (or Word and HTML, which are converted to it), such as those in PDFs (see [Tables in PDFs](#tables-in-pdfs)); heads longer than 500 characters; and rows the search
 doesn't find. With 4 passages, 4 of 20 development questions with an exact code missed their row; with 10 passages, none did. The next section fixes that.
 
 ### Exact codes and the re-ranker
@@ -1790,3 +1791,36 @@ place the search gave it. Questions without a code are ranked exactly as before.
 The 30 real questions (`eval/code_search.py`) were written for this check, some with a code that is only mentioned in passing ("I have col1 and col2 in Streamlit. How
 do I add a border ...?"). Two moved down, by one place each; none left the first 4. Two expected texts were corrected after the first run because they
 were not in the documents; the change itself was not touched after it. These are rankings only, no answers were generated.
+
+### Tables in PDFs
+
+A PDF holds text at positions, no tables. Read line by line, a table lost its empty cells ("Bearing ring, steel KX-102 A1": is A1 the stock or the
+shelf?) and its column names. Looking into that showed something worse: the rows of a table of numbers that runs over 3 pages or more **were deleted**.
+Running headers were found by treating all digits as equal, so "P-300 1234 5678" and "P-337 8765 4321" looked like "Page 1" and "Page 2". A table of
+120 rows lost all of them, without a message.
+
+**What was built.** `rag/pdf_tables.py` turns lines of three or more cells that stand under each other into a Markdown table. Cells keep their
+column when others are empty, text that wraps inside a cell stays together, and the rest of a table on the next page gets the column names. What does not line
+up is left as the text it was. A repeated line is a header or footer only when its text is the same, or its number counts along with the pages.
+Joined letters ("oﬃce") are written apart, so that a search for "office" finds them.
+
+**Results: rows that come back exactly** (`eval/pdf_tables/`; made-up pages printed by Edge and by Word, 2 files per page):
+
+| Pages | Rows exact before | Now |
+|---|---|---|
+| Set 1, to design it: numbers, empty cells, wrapped text | 0 of 382 | 382 of 382 |
+| Sets 2 to 4: money, dates, 3 tables on a page, centred, no names, ... | 0 of 1,178 | 1,178 of 1,178 |
+| Pages that only look like tables: 2 and 3 columns of text, code, contents, a form, notes, a letter (11 files) | no false table | no false table |
+
+Sets 2 to 4 were each new when first run, and each showed something to fix: a table skipped before a wider one and long names (set 2), tables where only
+the first line fills every column (set 3), codes cut at a hyphen (set 4). So the numbers above are after the fixes, not a test on unseen pages. On its first run, set 4 had
+every cell in the right column, with a space inside the codes of one table ("T- 40").
+
+**Answers** (12 questions about single cells of tables from sets 2 to 4, 3 passages, `eval/results/pdf_tables_answers.jsonl`): 6 right before, 11 now. Checked by hand: one old
+answer that held the right number called it a payment and then said "I don't know", so it counts as wrong. The one miss now is an "I don't know". One question
+names a player who is in the table twice; the new answer gives both values.
+
+**Real documents:** the text of the 5 public test PDFs did not change; none holds such a table.
+
+**Not covered:** tables of two columns (left as lines), cells that span columns, PDFs whose text is drawn in another order, and other programs than the two tried.
+PDFs indexed before are read again at the next **Update index**.

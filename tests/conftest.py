@@ -29,8 +29,13 @@ def make_pdf(path: Path, lines: list[str]) -> None:
     path.write_bytes(out.encode("latin-1"))
 
 
+def make_pieces_pdf(path: Path, pages: list[list[tuple[float, float, str, int, str]]]) -> None:
+    """PDF of text pieces at given places: (x, y, font, size, text), as programs write the cells of a table."""
+    make_styled_pdf(path, [[]] * len(pages), pieces=pages)
+
+
 def make_styled_pdf(path: Path, pages: list[list[tuple[str, int, str]]], header: str | None = None,
-                    image_pages: frozenset[int] = frozenset()) -> None:
+                    image_pages: frozenset[int] = frozenset(), pieces: list | None = None) -> None:
     """Multi-page PDF where each line is (font, size, text); font is "regular", "bold" or "mono".
     `header` adds a running header and a "Page N" footer to every page, like real documents.
     Pages in `image_pages` (1-based) also draw a small image, like a scanned page."""
@@ -57,6 +62,8 @@ def make_styled_pdf(path: Path, pages: list[list[tuple[str, int, str]]], header:
         for font, size, text in lines:
             y -= size + 6
             ops.append(f"BT /{fonts[font][0]} {size} Tf 40 {y} Td ({esc(text)}) Tj ET")
+        for x, y, font, size, text in pieces[number - 1] if pieces else ():
+            ops.append(f"BT /{fonts[font][0]} {size} Tf {x} {y} Td ({esc(text)}) Tj ET")
         image = number in image_pages
         if image:
             ops.append("q 500 0 0 700 50 50 cm /Im1 Do Q")

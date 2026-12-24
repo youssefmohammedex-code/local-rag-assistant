@@ -4,7 +4,7 @@ PDF text extraction returns a flat stream of lines per page, so PDF passages had
 none of the context that makes Markdown retrieval work. Real PDFs do carry structure, just not as
 markup: headings are set in a larger or bold font. This module reads the font of every line,
 learns the body size of each document, turns larger/bold short lines into headings, drops running
-headers and footers, and returns sections that continue across page breaks (with page numbers
+headers and footers, turns tables into Markdown (rag.pdf_tables), and returns sections that continue across page breaks (with page numbers
 kept for citations).
 """
 
@@ -12,14 +12,18 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from pypdf import PdfReader
+
+from rag.pdf_tables import Cell, Table, cells_of, find_tables
 
 HEADING_SIZE_RATIO = 1.15  # a line this much larger than body text is a heading candidate
 MAX_HEADING_CHARS = 120
 MAX_HEADING_SHARE = 0.4  # if more lines than this look like headings, the "body" guess is wrong
 MAX_RUNNING_HEADER_CHARS = 60
+# Letters a PDF joins into one sign ("o\ufb03ce"): a search for "office" wouldn't find it.
+_LIGATURES = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\ufb05": "st", "\ufb06": "st"})
 _NUMBERED = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+[A-Z]")
 
 
@@ -30,11 +34,14 @@ class Line:
     size: float
     bold: bool
     level: int = 0  # 0 = body text, 1..6 = heading level
+    y: float = 0.0
+    cells: list[Cell] = field(default_factory=list)
+    table: Table | None = None  # set on the lines of a table
 
 
 def _page_lines(page, number: int) -> list[Line]:
     """Group text runs into lines (same baseline), keeping the dominant font size and weight."""
-    runs: list[tuple[float, str, float, bool]] = []
+    runs: list[tuple[float, float, str, float, bool]] = []
 
     def visit(text, cm, tm, font_dict, font_size):
         if not text:
@@ -43,11 +50,12 @@ def _page_lines(page, number: int) -> list[Line]:
         y = tm[5] * (cm[3] or 1) + cm[5]
         font = str(font_dict.get("/BaseFont", "")) if font_dict else ""
         bold = any(w in font.lower() for w in ("bold", "black", "heavy", "semibold"))
-        runs.append((y, text, (font_size or 0) * scale, bold))
+        runs.append((tm[4] * (cm[0] or 1) + cm[4], y, text.translate(_LIGATURES), (font_size or 0) * scale, bold))
 
     page.extract_text(visitor_text=visit)
     lines: list[Line] = []
     current: list[tuple[str, float, bool]] = []
+    pieces: list[tuple[float, str, float]] = []  # where the line's text stands
     last_y = None
 
     def flush():
@@ -59,10 +67,11 @@ def _page_lines(page, number: int) -> list[Line]:
                 weights[round(s * 2) / 2] += len(t.strip())
                 bold_chars += len(t.strip()) if b else 0
             size = weights.most_common(1)[0][0] if weights else 0.0
-            lines.append(Line(number, text, size, bold_chars > sum(weights.values()) / 2))
+            lines.append(Line(number, text, size, bold_chars > sum(weights.values()) / 2, y=last_y or 0.0, cells=cells_of(pieces)))
         current.clear()
+        pieces.clear()
 
-    for y, text, size, bold in runs:
+    for x, y, text, size, bold in runs:
         if last_y is not None and abs(y - last_y) > 2:
             flush()
         parts = text.split("\n")
@@ -70,28 +79,67 @@ def _page_lines(page, number: int) -> list[Line]:
             if i > 0:
                 flush()
             current.append((part, size, bold))
-        last_y = y
+            if i == 0:  # where a later line of the same piece starts isn't known
+                pieces.append((x, part, size))
+            last_y = y
     flush()
     return lines
+
+
+def with_tables(lines: list[Line], before: list[Line]) -> list[Line]:
+    """A page's lines with those of a table replaced by its Markdown rows. `before`: the page before, done."""
+    last = next((ln.table for ln in before[:-4:-1] if ln.table), None)  # a footer may follow it
+    out: list[Line] = []
+    done = 0
+    for table in find_tables([(ln.y, ln.cells) for ln in lines], [ln.bold for ln in lines], last):
+        first = lines[table.used[0]]
+        out += lines[done:table.used[0]]
+        out += [replace(first, text=row, bold=False, cells=[], table=table) for row in table.markdown()]
+        done = table.used[-1] + 1
+    return out + lines[done:]
+
+
+def join_tables(pages: list[list[Line]]) -> None:
+    """Give the rest of a table on the next page the column names it started with."""
+    for before, page in zip(pages, pages[1:], strict=False):
+        if not before or not page or not (old := before[-1].table) or not (new := page[0].table) or not new.continues(old):
+            continue
+        if not old.names or new.names and new.head == old.head:
+            continue
+        rows = new.rows if new.names and new.head == old.head else [new.head, *new.rows]
+        size = sum(ln.table is new for ln in page)
+        new.head, new.rows, new.names = old.head, rows, True
+        page[:size] = [replace(page[0], text=row) for row in new.markdown()]
 
 
 def _normalize(text: str) -> str:
     return re.sub(r"\d+", "#", text.strip().lower())
 
 
+def _running_keys(text: str, page: int) -> list[tuple[str, int, int]]:
+    """What a line has in common with the same header or footer on other pages: its text, or, for each number in it, the
+    text around the numbers and how far the number is from the page's."""
+    text = text.strip().lower()
+    if len(text) > MAX_RUNNING_HEADER_CHARS or len(text.split()) > 10:
+        return []
+    return [(text, -1, 0)] + [(_normalize(text), i, int(n) - page) for i, n in enumerate(re.findall(r"\d{1,9}", text))]
+
+
 def remove_running_headers(pages: list[list[Line]]) -> list[list[Line]]:
-    """Drop lines that repeat at the top or bottom of most pages ("Page 3", a document title)."""
+    """Drop lines that repeat at the top or bottom of most pages: the same text ("ACME Manual"), or text with a number that
+    counts the pages ("Page 3 of 9"). Numbers that differ in another way are content: rows like "P-300 1234 5678" were
+    once taken for page numbers, and whole tables were lost."""
     if len(pages) < 3:
         return pages
     counts: Counter = Counter()
-    for lines in pages:
-        edge = {_normalize(line.text) for line in lines[:2] + lines[-2:]}
+    for number, lines in enumerate(pages, 1):
+        edge = {key for line in lines[:2] + lines[-2:] if not line.table for key in _running_keys(line.text, number)}
         counts.update(edge)
     # Only short lines: running headers/footers are short, while a body sentence that happens to
     # repeat near the edge of every short page must survive (an early version deleted it).
-    repeated = {text for text, n in counts.items()
-                if n >= max(3, len(pages) // 2) and len(text) <= MAX_RUNNING_HEADER_CHARS and len(text.split()) <= 10}
-    return [[line for line in lines if _normalize(line.text) not in repeated] for lines in pages]
+    repeated = {key for key, n in counts.items() if n >= max(3, len(pages) // 2)}
+    return [[line for line in lines if line.table or repeated.isdisjoint(_running_keys(line.text, number))]
+            for number, lines in enumerate(pages, 1)]
 
 
 def _looks_like_heading(line: Line) -> bool:
@@ -110,7 +158,7 @@ def assign_heading_levels(lines: list[Line]) -> str | None:
     for line in lines:
         by_size[line.size] += len(line.text)
     body = by_size.most_common(1)[0][0]
-    larger = [ln for ln in lines if ln.size >= body * HEADING_SIZE_RATIO and _looks_like_heading(ln)]
+    larger = [ln for ln in lines if not ln.table and ln.size >= body * HEADING_SIZE_RATIO and _looks_like_heading(ln)]
     bold = [ln for ln in lines if ln.bold and abs(ln.size - body) < body * 0.1 and _looks_like_heading(ln)]
     candidates = larger + bold
     if candidates and len(candidates) <= MAX_HEADING_SHARE * len(lines):
@@ -198,8 +246,11 @@ def read_pdf(path) -> list[tuple[int, str, str]]:
     """Structured pieces of a PDF: (page number, heading path, text). Heading path is "" when the
     PDF has no detectable headings (then each page is one piece, as before)."""
     reader = PdfReader(path)
-    pages = [_page_lines(page, n) for n, page in enumerate(reader.pages, start=1)]
+    pages: list[list[Line]] = []
+    for n, page in enumerate(reader.pages, start=1):
+        pages.append(with_tables(_page_lines(page, n), pages[-1] if pages else []))
     pages = remove_running_headers(pages)
+    join_tables(pages)
     lines = [line for page_lines in pages for line in page_lines]
     found_by = assign_heading_levels(lines)
     return sections(lines, use_title=found_by == "font")

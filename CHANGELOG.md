@@ -15,6 +15,9 @@
 - **The right row of a table:** asked for one number out of a dense table, the model sometimes gave another row's, which the citation check can't see. The rows that match the question are now shown to it again next to the question. On 78 questions about unseen tables, 78 are right, from 74.
 - **Long tables keep their column names:** a table over 1,000 characters is split over passages, and only the first one named the columns, so the model could give a number from the wrong column. Every part now shows the names, and rows cut in half are whole. On 12 questions about unseen tables, 12 are right, from 9. No need to index again.
 - **Rows named by their code are found:** the re-ranker could push the only passage with "P-673" out of the first few, because it can't read tables of codes. It may no longer move such a passage down. In 12 questions comparing two codes, both rows are now found every time, from 8.
+- **Fixed: tables of numbers deleted from long PDFs.** In a PDF of 3 pages or more, rows of codes and numbers were taken for page numbers and left out of the index, sometimes the whole table. **Click Update index once: your PDFs are read again.**
+- **Tables in PDFs are read as tables:** empty cells stay in their column, wrapped text stays in its cell, and every page's part of a table names its columns. Before, "KX-102 A1" didn't say which column A1 was in.
+- **"office" is found in PDFs that join its letters** ("oﬃce").
 - **An answer cut at the length limit says so** instead of just ending.
 - Needs Streamlit 1.44 or newer.
 

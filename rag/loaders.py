@@ -233,6 +233,10 @@ def load_file(path: Path, source: str) -> list[Page]:
     return pages
 
 
+# Added to the fingerprint of these files, so that a better reader indexes them again, and only them.
+READER_VERSIONS = {".pdf": "-2"}  # 2: tables (rag.pdf_tables)
+
+
 def file_hash(path: Path) -> str:
     """Fingerprint of a file's bytes: an edit changes it, a touch or copy doesn't."""
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16] + READER_VERSIONS.get(Path(path).suffix.lower(), "")

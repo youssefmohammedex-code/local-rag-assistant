@@ -1,0 +1,24 @@
+{"reader": "old", "q": "What was the refund on 2025-02-05?", "want": "1,506.14", "answer": "The refund on 2025-02-05 was for John Smith in the amount of 1,506.14 [1].", "ok": true}
+{"reader": "old", "q": "What was the refund on 2025-02-23?", "want": "4,276.97", "answer": "The transaction on 2025-02-23 involved Li Wei and a payment of 4,276.97 [1]. I don't know based on the provided documents.", "ok": false}
+{"reader": "old", "q": "What was the amount on 2025-02-24?", "want": "9,991.79", "answer": "The amount on 2025-02-24 was 9,991.79 [1].", "ok": true}
+{"reader": "old", "q": "What is the 'Min' value of sensor S041?", "want": "-24", "answer": "The 'Min' value of sensor S041 is 24.5 [1].", "ok": false}
+{"reader": "old", "q": "What is the 'Mean' value of sensor S080?", "want": "0.2", "answer": "The 'Mean' value of sensor S080 is 0.2 [1].", "ok": true}
+{"reader": "old", "q": "What is the 'Min' value of sensor S062?", "want": "-38", "answer": "The 'Min' value of sensor S062 is 13.1 [1].", "ok": false}
+{"reader": "old", "q": "What is the 'Drawn' value of player Tom Baker P?", "want": "83", "answer": "The 'Drawn' value of player Tom Baker P is 83 [1].", "ok": true}
+{"reader": "old", "q": "What is the 'Won' value of player John Smith D?", "want": "25", "answer": "I don't know based on the provided documents. The passage does not contain a 'Won' value for player John Smith D [3].", "ok": false}
+{"reader": "old", "q": "What is the 'Drawn' value of player Ines Moreau A?", "want": "104", "answer": "The 'Drawn' value of player Ines Moreau A is 44 [1].", "ok": false}
+{"reader": "old", "q": "What is the 'Price' value of dish Lentil soup 7?", "want": "5,305.49", "answer": "The 'Price' value of dish Lentil soup 7 is 5,305.49 [3].", "ok": true}
+{"reader": "old", "q": "What is the 'Price' value of dish Bread 42?", "want": "6,659.76", "answer": "The 'Price' value of dish Bread 42 is 6,659.76 [3].", "ok": true}
+{"reader": "old", "q": "What is the 'Price' value of dish Grilled fish with lemon, rice and vegetables 16?", "want": "6,808.30", "answer": "The 'Price' value of the dish \"Grilled fish with lemon, rice and vegetables 16\" is 16 [1].", "ok": false}
+{"reader": "new", "q": "What was the refund on 2025-02-05?", "want": "1,506.14", "answer": "The refund on 2025-02-05 was 1,506.14 [3].", "ok": true}
+{"reader": "new", "q": "What was the refund on 2025-02-23?", "want": "4,276.97", "answer": "The refund on 2025-02-23 was 4,276.97 [1].", "ok": true}
+{"reader": "new", "q": "What was the amount on 2025-02-24?", "want": "9,991.79", "answer": "The amount on 2025-02-24 was 9,991.79 [1].", "ok": true}
+{"reader": "new", "q": "What is the 'Min' value of sensor S041?", "want": "-24", "answer": "The 'Min' value of sensor S041 is -24 [1].", "ok": true}
+{"reader": "new", "q": "What is the 'Mean' value of sensor S080?", "want": "0.2", "answer": "The 'Mean' value of sensor S080 is 0.2 [1].", "ok": true}
+{"reader": "new", "q": "What is the 'Min' value of sensor S062?", "want": "-38", "answer": "The 'Min' value of sensor S062 is -38 [1].", "ok": true}
+{"reader": "new", "q": "What is the 'Drawn' value of player Tom Baker P?", "want": "83", "answer": "I don't know based on the provided documents.", "ok": false}
+{"reader": "new", "q": "What is the 'Won' value of player John Smith D?", "want": "25", "answer": "The 'Won' value of player John Smith D is 25 [2].", "ok": true}
+{"reader": "new", "q": "What is the 'Drawn' value of player Ines Moreau A?", "want": "104", "answer": "The 'Drawn' value for player Ines Moreau A is 44 [1]. However, there is another entry for Ines Moreau A with a different 'Drawn' value of 104, which might be from a different context or version of the data [3].", "ok": true}
+{"reader": "new", "q": "What is the 'Price' value of dish Lentil soup 7?", "want": "5,305.49", "answer": "The price value of dish Lentil soup 7 is 5,305.49 [2].", "ok": true}
+{"reader": "new", "q": "What is the 'Price' value of dish Bread 42?", "want": "6,659.76", "answer": "The price value of dish Bread 42 is 6,659.76 [1].", "ok": true}
+{"reader": "new", "q": "What is the 'Price' value of dish Grilled fish with lemon, rice and vegetables 16?", "want": "6,808.30", "answer": "The price value of the dish \"Grilled fish with lemon, rice and vegetables 16\" is 6,808.30 [3].", "ok": true}
