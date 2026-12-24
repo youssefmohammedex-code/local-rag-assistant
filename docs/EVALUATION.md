@@ -55,6 +55,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Prompts that don't fit the context window](#prompts-that-dont-fit-the-context-window)
   - [Reading the right row of a table](#reading-the-right-row-of-a-table)
   - [Column names in every part of a long table](#column-names-in-every-part-of-a-long-table)
+  - [Exact codes and the re-ranker](#exact-codes-and-the-re-ranker)
 
 ## Retrieval evaluation harness
 
@@ -1765,4 +1766,27 @@ These are small samples of made-up tables.
 lost text in tables with sentences in their cells.
 
 **Not covered:** tables that are not Markdown (or Word and HTML, which are converted to it), such as those in PDFs; heads longer than 500 characters; and rows the search
-doesn't find. With 4 passages, 4 of 20 development questions with an exact code missed their row; with 10 passages, none did.
+doesn't find. With 4 passages, 4 of 20 development questions with an exact code missed their row; with 10 passages, none did. The next section fixes that.
+
+### Exact codes and the re-ranker
+
+"What is the inlet of pump P-673?" names a row by its code. Keyword and meaning search together put the passage with that row 1st or 2nd in all 20
+development questions, and then the re-ranker, which can't read a table of codes and numbers, put it as low as 8th. With 4 passages (concise answers),
+4 of the 20 were lost. A code in a section heading was already protected; one in the text was not.
+
+**What was built.** A passage with an exact code from the question that at most 3 passages hold may be moved up by the re-ranker, but not below the
+place the search gave it. Questions without a code are ranked exactly as before.
+
+| Questions | Passages | Before | Now |
+|---|---|---|---|
+| Development: rows of long tables (20) | first 4 | 16 | 20 |
+| Unseen: rows of three other tables (30) | first 1 | 16 | 27 |
+| Unseen: two codes in one question, both rows found (12) | first 4 | 8 | 12 |
+| Real documents, `eval/q_codes.jsonl` (30) | first 1 | 22 | 23 |
+| Real documents, `eval/q_codes.jsonl` (30) | first 4 | 26 | 27 |
+| Real documents, `eval/q_codes.jsonl` (30) | first 10 | 26 | 28 |
+| Older question sets, those with a code (7) | first 1 | 6 | 7 |
+
+The 30 real questions (`eval/code_search.py`) were written for this check, some with a code that is only mentioned in passing ("I have col1 and col2 in Streamlit. How
+do I add a border ...?"). Two moved down, by one place each; none left the first 4. Two expected texts were corrected after the first run because they
+were not in the documents; the change itself was not touched after it. These are rankings only, no answers were generated.

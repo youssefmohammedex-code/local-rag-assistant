@@ -22,6 +22,8 @@ from rag.rerank import CrossEncoder, RerankUnavailable
 
 SEARCH_MODES = ("hybrid", "vector")
 CANDIDATE_POOL = 50  # candidates taken from each ranking before fusion
+# An exact code found in at most this many passages says where the answer is; two passages may share one by overlap.
+RARE_CODE = 3
 # Vector indexes Chroma may keep in memory. DocChat opens two, but Chroma's own limit (a fifth of the open files allowed,
 # 102 on Windows) is split over 64 slots of one index each: two collections in the same slot, 1 index in 64, push each
 # other out, and a small one can't be read again before a restart (chroma-core/chroma issue 7946).
@@ -255,6 +257,7 @@ class VectorStore:
         vector_ids = self._collection.query(query_embeddings=[query_vector], n_results=pool, include=[])["ids"][0]
 
         pinned: list[str] = []
+        exact: set[str] = set()
         if mode == "vector":
             ranked, keyword_ids = vector_ids, []
         else:
@@ -269,17 +272,22 @@ class VectorStore:
             # near-misses (0.10.1, 0.10.2, ...) outranked the exact match.
             pinned = [cid for cid in keyword_ids if query_ids & self._heading_ids.get(cid, set())]
             ranked = pinned + [cid for cid in fused if cid not in pinned]
+            for code in query_ids:
+                having = [cid for cid, tf in zip(all_ids, bm25.term_freqs, strict=True) if code in tf]
+                exact.update(having if len(having) <= RARE_CODE else [])
         if reranker:
-            ranked = self._rerank(query, ranked[:rerank_pool], pinned)
+            ranked = self._rerank(query, ranked[:rerank_pool], pinned, exact)
         ids = ranked[:k]
 
         via = {i: "both" if i in vector_ids and i in keyword_ids else ("keyword" if i in keyword_ids else "meaning")
                for i in ids}
         return self._hits(ids, query_vector, via)
 
-    def _rerank(self, query: str, ids: list[str], pinned: list[str]) -> list[str]:
+    def _rerank(self, query: str, ids: list[str], pinned: list[str], exact: set[str]) -> list[str]:
         """Re-order the first candidates by the cross-encoder. Sections whose heading carries the
-        exact code asked about stay first: that match is certain, a model score is not."""
+        exact code asked about stay first: that match is certain, a model score is not. A passage in `exact` holds such
+        a code, one that few passages have: it may move up but not down. The model can't read tables of codes and
+        numbers, and put the only passage with "P-673" 5th."""
         if self.reranker is None:
             return ids
         rest = [cid for cid in ids if cid not in pinned]
@@ -291,7 +299,12 @@ class VectorStore:
             self.reranker = None
             return ids
         order = sorted(range(len(rest)), key=lambda i: -scores[i])  # stable: ties keep the fused order
-        return [cid for cid in ids if cid in pinned] + [rest[i] for i in order]
+        ranked = [cid for cid in ids if cid in pinned] + [rest[i] for i in order]
+        for place, cid in enumerate(ids):
+            if cid in exact and ranked.index(cid) > place:
+                ranked.remove(cid)
+                ranked.insert(place, cid)
+        return ranked
 
     def _documents(self, ids: list[str]) -> tuple[list[str], list[str]]:
         got = self._collection.get(ids=ids, include=["documents"]) if ids else {"ids": [], "documents": []}

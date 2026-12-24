@@ -1,0 +1,30 @@
+{"docs": "genfull", "question": "Which charset-normalizer release added wheels for riscv64?", "texts": ["pre-built wheels for riscv64"]}
+{"docs": "genfull", "question": "What happens with UTF-32 text that the detector finds noisy?", "texts": ["fallback on valid UTF-16 or UTF-32"]}
+{"docs": "genfull", "question": "How fast is orjson at writing 92MiB of numpy data?", "texts": ["serializing 92MiB of JSON"]}
+{"docs": "genfull", "question": "How does orjson write UUIDs, is it RFC 4122?", "texts": ["\\[RFC 4122\\]"]}
+{"docs": "genfull", "question": "When did h2 become optional in httpcore?", "texts": ["is now strictly optional"]}
+{"docs": "genfull", "question": "Can setuptools v83 be used to build charset-normalizer?", "texts": ["upperbound of setuptools to v83"]}
+{"docs": "genfull", "question": "Which pydantic change uses b64decode for Base64Bytes?", "texts": ["Use `b64decode` and `b64encode`"]}
+{"docs": "genfull", "question": "Where can I read about the highlights of pydantic v2.13?", "texts": ["highlights of the v2.13 release"]}
+{"docs": "genfull", "question": "I run Python 3.12. How do I install orjson?", "texts": ["To install a wheel from PyPI"]}
+{"docs": "genfull", "question": "My terminal is 80x24. How do I set the width of the tqdm bar?", "texts": ["ncols : int"]}
+{"docs": "pdf", "question": "How large can the HTTP headers be in httpcore, is 100kB fine?", "texts": ["HTTP header size to 100kB"]}
+{"docs": "pdf", "question": "Which httpcore release fixed Socks5Connection being terminated?", "texts": ["Socks5Connection were terminated"]}
+{"docs": "pdf", "question": "Does httpcore resolve hosts over IPv6?", "texts": ["including IPv6 support"]}
+{"docs": "pdf", "question": "What is the py38 environment in fsspec?", "texts": ["main environment is called"]}
+{"docs": "pdf", "question": "Can pandas read HDF5 files?", "texts": ["ultrafast \\[HDF5 format"]}
+{"docs": "pdf", "question": "What was done about GHSA-vqfr-h8mv-ghfj?", "texts": ["GHSA-vqfr-h8mv-ghfj with h11"]}
+{"docs": "pdf", "question": "I store files on s3fs. How do I install fsspec?", "texts": ["pip install fsspec", "conda install .{0,30}fsspec"]}
+{"docs": "node", "question": "What does the range ^1.2.3-beta.2 match?", "texts": [">=1\\.2\\.3-beta\\.2 <2\\.0\\.0-0"]}
+{"docs": "node", "question": "Why does semver accept a leading v, as in v1.0.0?", "texts": ["stripping a leading \"v\" is kept"]}
+{"docs": "node", "question": "What mode does a file with 0o771 in the tarball get from pacote?", "texts": ["is `0o771` in the tarball"]}
+{"docs": "node", "question": "Can undici throw an error for a 4xx response?", "texts": ["upon receiving a 4xx or 5xx"]}
+{"docs": "node", "question": "How do I choose between IPv4 and IPv6 in undici?", "texts": ["Whether to use IPv4 or IPv6"]}
+{"docs": "node", "question": "Is 1.2.3-alpha.3 included in a normal range?", "texts": ["for example, `1\\.2\\.3-alpha\\.3`"]}
+{"docs": "node", "question": "My version is 3.4.5. How do I raise the minor number with semver?", "texts": ["-i --increment", "`inc\\(version, release"]}
+{"docs": "pick", "question": "Are peerDependencies installed automatically in npm v7?", "texts": ["As of npm v7, peerDependencies"]}
+{"docs": "pick", "question": "How do I build with node-gyp for ia32?", "texts": ["target architecture \\(e\\.g\\. ia32\\)"]}
+{"docs": "pick", "question": "Which Visual Studio do I need for ARM64 on Windows?", "texts": ["native ARM64 C\\+\\+ compiler"]}
+{"docs": "pick", "question": "What does 1.2.x mean in package.json?", "texts": ["`1\\.2\\.x` 1\\.2\\.0"]}
+{"docs": "pick", "question": "How can arborist nest dependencies like npm v2 did?", "texts": ["npm v2 style"]}
+{"docs": "pick", "question": "I have col1 and col2 in Streamlit. How do I add a border around a group of elements?", "texts": ["border=True"]}

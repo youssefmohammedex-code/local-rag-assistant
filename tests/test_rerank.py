@@ -107,3 +107,39 @@ def test_a_model_that_cannot_load_leaves_the_normal_ranking(indexed):
     with pytest.warns(UserWarning, match="Re-ranking is off"):
         assert [h.id for h in indexed.store.search("Tell me about stripes", 4, "hybrid")] == plain
     assert indexed.store.reranker is None  # tried once, not on every question
+
+
+class PushesDown:
+    """Scores every passage that says `word` lowest."""
+
+    def __init__(self, word: str):
+        self.word = word
+
+    def score(self, query, texts):
+        return [-float(self.word in t) for t in texts]
+
+
+def test_a_passage_with_a_rare_code_is_not_pushed_down(pipeline):
+    rows = [f"| KX-{n} | {n * 3} | {n * 7} |" for n in range(100, 400)]
+    table = "\n".join(["# Parts", "", "| Part | Stock | Weight |", "|---|---|---|", *rows])
+    (pipeline.settings.docs_dir / "parts.md").write_text(table, encoding="utf-8")
+    pipeline.ingest()
+
+    def places(question, *codes):
+        hits = pipeline.store.search(question, 8)
+        return [next((n for n, h in enumerate(hits) if f"| {code} |" in h.text), 99) for code in codes]
+
+    for question, codes in (("What is the stock of part KX-250?", ["KX-250"]),
+                            ("Which has more stock, KX-120 or KX-380?", ["KX-120", "KX-380"])):
+        pipeline.store.reranker = None
+        before = places(question, *codes)
+        pipeline.store.reranker = PushesDown(codes[0])
+        assert max(before) < 8 and all(now <= then for now, then in zip(places(question, *codes), before, strict=True))
+
+
+def test_a_code_in_many_passages_does_not_protect_them(indexed):
+    text = "\n\n".join(f"## Part {i}\nThe v2 format, described in chapter {i}. " + f"Word{i} " * 80 for i in range(6))
+    (indexed.settings.docs_dir / "many.md").write_text(text, encoding="utf-8")
+    indexed.ingest()
+    indexed.store.reranker = FakeCrossEncoder("zebra")
+    assert "zebra" in indexed.store.search("Does the v2 format mention stripes and zebra?", 4)[0].text
