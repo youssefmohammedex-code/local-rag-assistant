@@ -59,6 +59,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Tables in PDFs](#tables-in-pdfs)
   - [Highest and lowest values](#highest-and-lowest-values)
   - [Totals, averages and counts](#totals-averages-and-counts)
+  - [Per group, and between two limits](#per-group-and-between-two-limits)
 
 ## Retrieval evaluation harness
 
@@ -1909,10 +1910,36 @@ An answer of the third set took 23 s on average, from 80 s, because the raw rows
 
 **Ordinary questions:** none of the 507 public test questions gets a calculation.
 
-**Not covered:** groups ("per city"), two limits, medians, shares, dates, two tables together, and a table the search did not find. More than 15 rows above a limit are counted, and the first
+**Not covered:** medians, shares, dates, two tables together, and a table the search did not find. Groups and two limits came later (next section). More than 15 rows above a limit are counted, and the first
 15 named.
 
 **In a conversation.** Asked after "What was the total rain in Bergen?", the question "What was the average reading at the North station?" was rewritten as a follow-up to "... in the
 document about the rain in Bergen", which fits no table. A question that names its table and that code can answer as it was typed is now left as it is, which also saves the
 rewrite. Of the 82 follow-ups in the test files, 81 can't be affected, because they ask for nothing that is worked out. Tried in the app with four PDFs: three such questions in a row,
 all right, 12 to 16 s each.
+
+### Per group, and between two limits
+
+"What is the average price per genre?" and "Which books have between 300 and 340 pages?" were left to the model, which got 1 of 27 right, by guessing. It wrote out long sums with numbers that
+are not in the table, or took the stock of a part for the number of parts.
+
+**What was built.** `rag/totals.py` now also gives a result for each entry of a column ("per city", "for each kind", "by genre", years too), names the group with the highest or lowest
+result ("Which city has the highest total cost?", "What is the most common language?"), gives the highest or lowest row of each group, and takes a range as well as one limit. The rule stays: every
+word of the question must be accounted for. So it leaves alone "cost per day", a rate and not a group; "for each city and year", because giving only the cities would look like an answer to
+the whole question; ranges over two columns ("more than $100 and less than 5 days"); groups with rows that have no name; and "the total cost per trip" when the rows are the trips.
+
+**Results** (`eval/table_groups.py`; tables of 70 to 90 rows, 4 passages; answers in `eval/results/table_groups_answers.jsonl`, all read by hand). The three sets were written before the code:
+
+| Questions | Right before | Now | Time per answer |
+|---|---|---|---|
+| First set, to design it | 0 of 8 | 8 of 8 | 35 → 19 s |
+| Second set | 0 of 9 | 9 of 9 | 59 → 22 s |
+| Third set, run once on the finished design | 1 of 10 | **9 of 10** | 68 → 19 s |
+
+The code worked out all 27 correctly. In the one miss the model rounded the averages again ("approximately €40" for 40.22), because the result called them "(rounded)". It now says "to two decimals", and asked again
+the model gives them exactly.
+
+**Other questions:** the 60 questions of the two sections above give the same results as before. Of the 507 public test questions, 11 are looked at because of their words ("the minimum Python version") and none gets a
+result.
+
+**Not covered:** two groups at once, a limit on a group's result ("departments with an average above 3,000"), the second highest, words the table doesn't hold ("Who earns ..." with a column Salary), more than 25 groups.

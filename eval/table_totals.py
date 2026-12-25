@@ -95,10 +95,12 @@ def right(answer, want, others):
         return bool(re.search(r"\b(?:no|none|not|never)\b", plain, re.I)) and "don't know" not in plain
     if isinstance(want, list):
         return all(re.search(rf"\b{re.escape(w)}\b", plain) for w in want) and not any(re.search(rf"\b{re.escape(o)}\b", plain) for o in others)
+    if isinstance(want, dict):  # {group: number}
+        return all(re.search(rf"\b{re.escape(k)}\b", plain) for k in want) and all(right(plain, float(v), []) for v in want.values())
     return any(abs(float(n) - want) < (0.51 if isinstance(want, float) else 0.001) for n in re.findall(r"\d+(?:\.\d+)?", plain))
 
 
-def main(split, out, only_search=False):
+def main(split, out, only_search=False, make=make):
     files, qs = make(split)
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
