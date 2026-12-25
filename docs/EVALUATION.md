@@ -1824,7 +1824,32 @@ names a player who is in the table twice; the new answer gives both values.
 
 **Real documents:** the text of the 5 public test PDFs did not change; none holds such a table.
 
-**Not covered:** tables of two columns (left as lines), cells that span columns, PDFs whose text is drawn in another order, and other programs than the two tried.
+**Whole tables, in their own section.** The numbers above count rows, and that hid something: the calculations over a table (next two sections)
+worked for Markdown, Word and HTML files, but for PDFs only 56 of 110 test questions got the same result. Four causes, all fixed:
+
+- A heading between two tables with the same columns became a row, and the second table's rows stood under the first table's heading: Bergen's rain
+  counted as Porto's.
+- Tables of two columns stayed lines, and their names ("Day Reading") became a heading. Two bold names above short texts now make a table. So do names
+  that leave out the first column ("| | 2023 | 2024 |").
+- The date and address a browser prints below a page stood between the parts of a table, and the last one or two rows on a new page were left out.
+- Word writes some spaces as a piece of their own; they were dropped, which glued words together ("notchamber").
+
+`eval/pdf_tables/whole.py` counts the tables that come back exactly: names, every row, the right section and nothing cut off.
+
+| Tables | Exact before | Now |
+|---|---|---|
+| The files of the calculation tests, printed by Edge and Word (25 files) | 12 files | 25 files |
+| Set 1, to design it (39 tables, Edge and Word) | 17 | 38 |
+| Set 2, new; 38 on its first run, then the lost spaces were fixed | 17 | 39 |
+| Set 3, new; its one miss led to the rule below | 17 | 38 |
+| Set 4, new, on the finished design (24 tables, Edge) | 9 | **24** |
+
+All 110 questions now get the same result from PDFs as from Markdown. The two misses are a glossary whose columns Word set so close together that nothing
+shows where one ends. In set 3 the table broke off there after 9 of 12 rows and looked whole, so a total over it would have been wrong without a sign of it.
+The line it breaks off at is now kept as a row of one cell, and nothing is worked out from a table with such a row. The sets above and the pages that only look like tables give the same
+rows as before, and so do the 5 public PDFs.
+
+**Not covered:** columns with almost no space between them, tables of two columns without bold names, cells that span columns, PDFs whose text is drawn in another order, and other programs than the two tried.
 PDFs indexed before are read again at the next **Update index**.
 
 ### Highest and lowest values
@@ -1886,3 +1911,8 @@ An answer of the third set took 23 s on average, from 80 s, because the raw rows
 
 **Not covered:** groups ("per city"), two limits, medians, shares, dates, two tables together, and a table the search did not find. More than 15 rows above a limit are counted, and the first
 15 named.
+
+**In a conversation.** Asked after "What was the total rain in Bergen?", the question "What was the average reading at the North station?" was rewritten as a follow-up to "... in the
+document about the rain in Bergen", which fits no table. A question that names its table and that code can answer as it was typed is now left as it is, which also saves the
+rewrite. Of the 82 follow-ups in the test files, 81 can't be affected, because they ask for nothing that is worked out. Tried in the app with four PDFs: three such questions in a row,
+all right, 12 to 16 s each.

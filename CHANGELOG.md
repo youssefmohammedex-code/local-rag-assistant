@@ -17,9 +17,11 @@
 - **Rows named by their code are found:** the re-ranker could push the only passage with "P-673" out of the first few, because it can't read tables of codes. It may no longer move such a passage down. In 12 questions comparing two codes, both rows are now found every time, from 8.
 - **Fixed: tables of numbers deleted from long PDFs.** In a PDF of 3 pages or more, rows of codes and numbers were taken for page numbers and left out of the index, sometimes the whole table. **Click Update index once: your PDFs are read again.**
 - **Tables in PDFs are read as tables:** empty cells stay in their column, wrapped text stays in its cell, and every page's part of a table names its columns. Before, "KX-102 A1" didn't say which column A1 was in.
+- **Two tables under each other in a PDF stay two**, also when they have the same columns, and tables of two columns are read as tables as well. Rows that run onto the next page stay with their table, and the date and address a browser prints below each page are left out.
 - **"office" is found in PDFs that join its letters** ("oﬃce").
 - **"Which part has the lowest stock?" is worked out, not guessed:** for the highest or lowest value of a table, the whole table is now compared by code and the row found is given to the model, which used to pick a wrong one with confidence. On 10 questions about unseen tables, 9 are right, from 2, and the answers come faster. It only steps in when every word of the question fits the table.
 - **Totals, averages, counts and "which parts have a stock below 50?"** are worked out by code over the whole table too. The model can't add up a column: on 11 questions about unseen tables, 11 are right, from 1. Counting how many of a thing you have is left alone when the table has a stock or quantity column.
+- **A new question in a conversation stays a new question** when it names its table and can be worked out: "What was the average reading at the North station?" was tied to the document of the question before.
 - **An answer cut at the length limit says so** instead of just ending.
 - Needs Streamlit 1.44 or newer.
 
