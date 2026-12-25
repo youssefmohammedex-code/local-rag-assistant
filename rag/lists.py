@@ -39,7 +39,10 @@ _NOT_A_LIST = re.compile(
     rf"|\b(?:way|{_ONE})\s+to\s+(?:{_ALL})+"
     rf"|(?:^|[.?!,]\s*)why\s+(?:do|does|did|is|are|was|were)\b(?:{_ALL})+"
     rf"|(?<!\bme )(?<!\bknow )\b(?:if|unless|until|once|while|when(?!\s+(?:do|does|did|is|are|was|were)\b))\b(?:{_ALL})+"
-    r"|\bsame\b[^.?!]*\b(?:on|in|for|at|across)\s+(?:all|each|every)\b", re.IGNORECASE)
+    r"|\bsame\b[^.?!]*\b(?:on|in|for|at|across)\s+(?:all|each|every)\b"
+    # A rate: "How much can I spend on courses each year?", but not "How many were sold in each year?"
+    r"|\bhow\s+(?:much|many|often|long)\b(?:(?!\b(?:all|each|every)\b)[^.?!])*(?<!\bin )\b(?:each|every)\s+"
+    r"(?:second|minute|hour|day|night|morning|evening|week|weekend|month|quarter|season|year)\b", re.IGNORECASE)
 # Nor is a yes/no question ("Does it work on all platforms?"), unless it asks to be shown the list ("Can you describe
 # every module?", "Can I see all the options?", "Is there a list of the flags?").
 _YES_NO = re.compile(

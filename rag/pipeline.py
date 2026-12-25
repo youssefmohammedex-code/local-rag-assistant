@@ -38,6 +38,7 @@ from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
 from rag.repair import FillerRepair
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.store import Hit, VectorStore
+from rag.versions import add_versions
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
 
 __all__ = ["LIST_ANSWERS", "CUT_NOTE", "LOOP_NOTE", "MODES", "Answer", "Conversation", "GenerationStats", "IngestReport",
@@ -237,8 +238,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
             answered = add_worked_out(question, hits, self.store)
             if ordinary or answered is not hits:
                 self._list_plans.pop(question, None)
-                return answered
-        return self._retrieve_list(question, k, mode, rerank)
+                return add_versions(question, answered, self.store)
+        return add_versions(question, self._retrieve_list(question, k, mode, rerank), self.store)
 
 
     def _options(self, **options) -> dict:
@@ -278,7 +279,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         words = " ".join("".join(self._stream_call(request)).split())
         seen = {h.id for h in hits}
         found = self.store.search(f"{question} {words}", SECOND_SEARCH_POOL, retrieval or self.settings.retrieval, rerank)
-        return [h for h in found if h.id not in seen][:SECOND_SEARCH_PASSAGES]
+        return add_versions(question, [h for h in found if h.id not in seen][:SECOND_SEARCH_PASSAGES], self.store)
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
                  instructions: str | None = None, conversation: Conversation | None = None,
@@ -454,7 +455,9 @@ class RAGPipeline(ListAnswers, FillerRepair):
         checks (section repair, citation correction) use the word check alone, so the meaning check
         changes what the user is told about an answer, never the answer."""
         contradicts = self._contradicts if meaning and self.entailment else None
-        return check_citations(answer, [h.text for h in hits], [h.section for h in hits], self.section_paths(hits),
+        # "valid from 1 March 2025" is on the document's first page, and was shown with every passage of it.
+        texts = [f"{h.text}\n\n{h.version}" if h.version else h.text for h in hits]
+        return check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits),
                                contradicts)
 
     def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:

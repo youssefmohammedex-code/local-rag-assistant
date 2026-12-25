@@ -42,6 +42,9 @@ class Hit:
     via: str = "meaning"
     id: str = ""
     note: str = ""  # what the prompt says about it, for a row found by comparing a table (rag.extremes)
+    # Set when passages of another version of its document were found too (rag.versions):
+    version: str = ""  # what the document says about its own date
+    edition: str = ""  # "newest", "older", "unknown", or "separate" when the question names what only one of them is about
 
     def truncated(self, max_chars: int) -> Hit:
         if len(self.text) <= max_chars:

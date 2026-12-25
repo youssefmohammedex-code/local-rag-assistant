@@ -49,6 +49,11 @@ from rag.store import Hit, children_in_outline
     ("Why do all my requests time out?", False),
     ("Where can I find all the options?", True),
     ("How do I rename all files? List every way.", True),  # only that sentence
+    ("How much can I spend on courses each year?", False),
+    ("How often is the filter changed every month?", False),
+    ("How many books were sold in each year?", True),
+    ("How much do all plans cost each month?", True),
+    ("How many changes are in each release?", True),
 ])
 def test_list_question_detection(question, expected):
     assert is_list_question(question) is expected

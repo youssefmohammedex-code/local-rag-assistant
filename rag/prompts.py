@@ -12,6 +12,7 @@ from rag.loaders import pretty_source
 from rag.rows import notes_block, rows_block
 from rag.store import Hit
 from rag.tables import is_separator
+from rag.versions import only_version_asked, versions_block
 
 SYSTEM_PROMPT = (
     "You are a precise assistant that answers questions about the user's documents. "
@@ -168,6 +169,11 @@ def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: li
     (with `outside`, see list_texts)."""
     # XML-style tags keep small models from copying passage headers into the answer.
     ids = ids or list(range(1, len(hits) + 1))
+    versions = versions_block(question, hits) if instructions is None else ""
+    if versions and (asked := only_version_asked(question, hits)):
+        # Shown the other versions too and told not to use them, the model still took a number from one of them.
+        kept = [(i, h) for i, h in zip(ids, hits, strict=True) if h.source == asked or not h.edition]
+        ids, hits = [i for i, _ in kept], [h for _, h in kept]
     if not compact:
         texts = [h.text for h in hits]
     else:
@@ -179,11 +185,15 @@ def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: li
             attrs += f' section="{h.section}"'
         if not h.section or h.source.lower().endswith(".pdf"):  # PDFs: page numbers matter for citations
             attrs += f' page="{h.page}"'
+        if h.edition in ("newest", "older") and instructions is None:
+            attrs += f' version="{h.edition}"'
         blocks.append(f"<passage {attrs}>\n{text}\n</passage>")
     context = "\n\n".join(blocks) if blocks else "(no context found)"
     # Only for ordinary answers: list answers and repairs (`instructions`) go through every item anyway.
     rows = (notes_block(hits, ids) or rows_block(question, hits, ids)) if TABLE_ROWS and instructions is None else ""
     if rows:
         context += f"\n\n{rows}"
+    if versions:
+        context += f"\n\n{versions}"
     return (f"{context}\n\n{question_block(question, conversation)}\n\n"
             f"{instructions or MODES[mode].instructions} {CITATION_RULE}")

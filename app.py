@@ -105,6 +105,8 @@ def source_cards(hits: list[Hit], answer: str) -> str:
         where = " › ".join(path[1:]) or (f"Page {h.page}" if not path else "Introduction")
         if path and h.source.lower().endswith(".pdf"):
             where += f" · page {h.page}"
+        if h.edition:  # two versions of one document look the same otherwise
+            where += f" · {pretty_source(h.source)}" + (f", {h.edition} version" if h.edition in ("newest", "older") else "")
         snippet = body[:360] + ("…" if len(body) > 360 else "")
         cards.append(
             f'<div class="src {"cited" if i + 1 in used else ""}">'
