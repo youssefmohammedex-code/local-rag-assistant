@@ -13,6 +13,7 @@ import ollama
 
 from rag import budget, lists
 from rag.cache import AnswerCache, cache_key, normalize_question
+from rag.changes import asks_what_changed, compare_versions
 from rag.chunking import chunk_pages
 from rag.citations import CitationCheck, check_citations, correct_citations, same_heading, tidy_citations
 from rag.config import Settings
@@ -103,6 +104,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         self.list_scorer = self.store.similarities  # (question, texts) -> scores; replaceable in tests
         self._list_plans: dict[str, list[tuple[str, str, list]]] = {}  # question -> lists picked at retrieval
         self._listed_versions: dict[str, ListedVersion] = {}  # question -> the version its list is taken from
+        self._comparisons: dict[str, str] = {}  # question -> what changed between two versions, worked out at retrieval
         self._answered_lists: dict[str, tuple | None] = {}  # question -> the list its answer was written for
         self.cache = AnswerCache(self.settings.db_dir / "answer_cache.sqlite3") if self.settings.answer_cache else None
 
@@ -233,6 +235,12 @@ class RAGPipeline(ListAnswers, FillerRepair):
                  rerank: bool = True) -> list[Hit]:
         budget.check_question(question, self.settings.num_ctx)
         k, mode = k or self.default_k(), mode or self.settings.retrieval
+        self._comparisons.pop(question, None)
+        if asks_what_changed(question) and (compared := compare_versions(question, self.store.search(question, k, mode, rerank), self.store)):
+            self._list_plans.pop(question, None)
+            self._listed_versions.pop(question, None)
+            self._comparisons[question], hits = compared
+            return hits
         ordinary = not (self.settings.expand_lists and is_list_question(question))
         if ordinary or may_work_out(question):  # "the total stock of all parts" lists nothing
             hits = self.store.search(question, k, mode, rerank)
@@ -364,6 +372,10 @@ class RAGPipeline(ListAnswers, FillerRepair):
                conversation: Conversation | None = None) -> Iterator[str]:
         """Stream an answer to `question` (see _stream_answer). A list taken from one of several versions of a document ends with
         what the others say differently (rag.versions)."""
+        if compared := self._comparisons.get(question):
+            self.last_stats = GenerationStats()
+            yield compared
+            return
         answer = ""
         for token in self._stream_answer(question, hits, mode, conversation):
             answer += token
@@ -484,8 +496,9 @@ class RAGPipeline(ListAnswers, FillerRepair):
         checks (section repair, citation correction) use the word check alone, so the meaning check
         changes what the user is told about an answer, never the answer."""
         contradicts = self._contradicts if meaning and self.entailment else None
-        # "valid from 1 March 2025" is on the document's first page, and was shown with every passage of it.
-        texts = [f"{h.text}\n\n{h.version}" if h.version else h.text for h in hits]
+        # "valid from 1 March 2025" is on the document's first page, and was shown with every passage of it. Below the first line: at
+        # the end it would belong to the next section, when the passage runs on into it.
+        texts = [h.text.replace("\n", f"\n{h.version}\n", 1) if h.version and "\n" in h.text else f"{h.text}\n{h.version}" for h in hits]
         return check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits),
                                contradicts)
 

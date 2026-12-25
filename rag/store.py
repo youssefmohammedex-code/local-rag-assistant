@@ -346,8 +346,12 @@ class VectorStore:
         return text
 
     def section_texts(self, source: str, section: str) -> list[tuple[int, str]]:
-        """(page, text) of a section, put together again from its passages, without the text a tiny section borrows from the
-        next one. A PDF's section has one text per page."""
+        """(page, text) of a section. A PDF's section has one text per page."""
+        return [(page, text) for own, page, text in self.texts_by_section(source) if own == section]
+
+    def texts_by_section(self, source: str) -> list[tuple[str, int, str]]:
+        """(section, page, text) for every part of a document in its order, put together again from the passages, without the text
+        a tiny section borrows from the next one."""
         got = self._collection.get(where={"source": source}, include=["documents", "metadatas"])
         pieces: dict[int, list[tuple[int, str]]] = {}
         about: dict[int, tuple[int, str]] = {}
@@ -361,8 +365,6 @@ class VectorStore:
         order = sorted(pieces)
         for part, after in zip(order, [*order[1:], None], strict=True):
             page, own = about[part]
-            if own != section:
-                continue
             whole = ""
             for _, body in sorted(pieces[part]):
                 shared = next((n for n in range(min(len(whole), len(body), self.settings.chunk_overlap), 0, -1)
@@ -370,7 +372,7 @@ class VectorStore:
                 whole += body[shared:] if shared or not whole else f"\n{body}"
             if after is not None and len(pieces[part]) == 1:
                 whole = without_lookahead(whole, about[after][1], min(pieces[after])[1])
-            out.append((page, whole))
+            out.append((own, page, whole))
         return out
 
     def outline(self, source: str) -> list[tuple[str, str]]:

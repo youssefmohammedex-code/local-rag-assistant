@@ -238,15 +238,20 @@ class ListedVersion:
         return "unknown" if self.newest is None else "newest" if self.source == self.newest else "older"
 
 
+def versions_found(question: str, hits: list[Hit], store: VectorStore) -> dict[str, Version] | None:
+    """All versions of the best passage's document that the hits come from. None when there is one only, or when they are about
+    different things."""
+    marked = {h.source: h for h in add_versions(question, hits, store) if h.edition} if hits else {}
+    if len(marked) < 2 or any(h.edition == "separate" for h in marked.values()):
+        return None
+    return {source: read_version(*_opening(store, source), pretty_source(source)) for source in marked}
+
+
 def version_to_list(question: str, hits: list[Hit], store: VectorStore) -> ListedVersion | None:
     """The version of the best passage's document to answer a list question from: the one it names, else the newest, else (they don't
     say) that of the best passage. None when there is one version only, or when they are about different things."""
-    if not hits or _ABOUT_VERSIONS.search(question):
+    if _ABOUT_VERSIONS.search(question) or not (versions := versions_found(question, hits, store)):
         return None
-    marked = {h.source: h for h in add_versions(question, hits, store) if h.edition}
-    if len(marked) < 2 or any(h.edition == "separate" for h in marked.values()):
-        return None
-    versions = {source: read_version(*_opening(store, source), pretty_source(source)) for source in marked}
     latest = newest(versions)
     return ListedVersion(version_asked(question, versions) or latest or hits[0].source, versions, latest)
 

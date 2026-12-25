@@ -152,6 +152,14 @@ def test_the_date_of_a_version_can_be_cited_from_any_of_its_passages(pipeline):
     assert [c.status for c in pipeline.check_citations(answer, [dated], meaning=False)] == ["supported"]
 
 
+def test_the_date_counts_when_the_passage_runs_on_into_the_next_section(pipeline):
+    (pipeline.settings.docs_dir / "b.md").write_text("# Handbook\n\nHello.\n\n## Hotels\n\nHotels cost up to 140 euros a night.\n\n## Lunch\n\nAt noon.\n", encoding="utf-8")
+    pipeline.ingest()
+    hit = Hit("Handbook > Hotels\n\nHotels cost up to 140 euros a night.\n\nLunch\nAt noon.", "b.md", 1, 0.5, "Handbook > Hotels", version="Valid from 1 March 2025.")
+    answer = "### Hotels\nHotels cost up to 140 euros a night, valid from 1 March 2025 [1]."
+    assert [c.status for c in pipeline.check_citations(answer, [hit], meaning=False)] == ["supported"]
+
+
 @pytest.mark.parametrize("question, ending", [
     ("What was the rent for the flat at Oak in 2025?", "Answer from the one that is about what the question names."),
     ("What was the rent for the flat in 2025?", 'The passages from Pier are that version: "Signed in 2024."'),

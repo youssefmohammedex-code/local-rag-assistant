@@ -387,6 +387,8 @@ if question:
                 stats = pipeline.last_stats
                 meta = (f"{html.escape(model)} · {len(hits)} passages · {stats.tokens} tokens · "
                         f"{stats.tokens_per_second:.1f} tok/s · {time.perf_counter() - start:.0f}s")
+                if not stats.tokens:  # what changed between two versions (rag.changes)
+                    meta = f"Compared without the model · {len(hits)} passages · {time.perf_counter() - start:.0f}s"
                 if found_again:
                     meta += " · found on a second search"
                 if left_out:
