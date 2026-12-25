@@ -61,6 +61,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Totals, averages and counts](#totals-averages-and-counts)
   - [Per group, and between two limits](#per-group-and-between-two-limits)
   - [Two versions of one document](#two-versions-of-one-document)
+  - [Rules with exceptions](#rules-with-exceptions)
 
 ## Retrieval evaluation harness
 
@@ -1979,3 +1980,29 @@ passage's, and an ordinary word that only the old rules use pointing to the old 
 **Not covered:** list questions, whose answers go through one document's headings ("How many hours does each plot give?" gets the right number and no word about the older rule); a new version with another title, or rewritten so much that
 fewer than 45% of the words are shared; dates written in words of other languages; and a document that only says "draft". The dates are compared with each other, not with today, so a version that starts next month is
 called the newest, with its date.
+
+### Rules with exceptions
+
+"For shorter distances you take the train, unless the train takes more than eight hours." Asked "My trip is 500 km and the train takes ten hours. May I fly?", the model quoted this sentence and concluded that
+flying is not allowed. On 36 such questions about made-up rules (`eval/exceptions.py`, the app's default settings, read by hand), **10 answers were wrong or contradicted themselves**: 2, 3 and 5 of 12 in the three sets.
+Some mix up two rules: "music is not allowed on Sundays", where only drilling is. The passages were right every time, and the citation check passes such answers, because the sentences they quote are real.
+
+**Four other prompts, none better:**
+
+| Prompt | Right |
+|---|---|
+| None, as in the app | 10 of 12; 4 of the 6 hardest |
+| "First the rule and its exception, then whether it applies, then yes or no" | 9 of 12; 3 of the 6 |
+| A sentence to fill in: "The rule is ... It does not hold when ... Here ..., so the exception applies / does not apply. Yes / No" | 3 of the 6 |
+| The same, with the rule split at "unless" by code | 3 of the 6 |
+| "Think it through step by step" as the last instruction, the answer at the end | 2 of the 6 |
+
+Most wrong answers say correctly that the exception applies, and then "No". The answer isn't stable either: with another random seed the app answered the train question correctly. This is the limit of a 7B model, so the answers are left as
+they are.
+
+**What was built** (`rag/exceptions.py`): under the answer to a yes/no question, the app and the command line show the rule in the document's own words when it has an exception ("unless", "except", "only if", "as long as" ...), and say that the model often
+draws the wrong conclusion from one. The sentence must be in one of the best three passages or a cited one, and share two words with the question. No model is involved, and it takes no time.
+
+- **New questions, written after the code** (`python eval/exceptions.py rules`): 14 of 15 as expected, 4 of them questions where nothing should be shown. The miss is "only allowed on the lower field".
+- **The 36 questions above:** a rule is shown for 24, and for 5 of the 10 wrong answers. The other 5 are about rules without such a word ("Drilling is also not allowed on Sundays").
+- **Ordinary questions:** 1 of the 93 yes/no questions of the public question sets shows a rule, and it is the right one.
