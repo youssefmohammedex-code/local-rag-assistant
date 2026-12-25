@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, tables rebuilt from the positions of their cells, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 598 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 645 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -74,6 +74,7 @@ Every design decision is backed by a measurement like these, usually on question
 | Highest or lowest value of a table, 10 questions on unseen tables | 2 → **9** right, compared by code |
 | Totals, averages, counts and rows above a limit, 11 questions on unseen tables | 1 → **11** right, worked out by code |
 | Results per group and between two limits, 10 questions on unseen tables | 1 → **9** right, worked out by code |
+| Two versions of one document in the folder, 5 questions on an unseen one | 1 → **5** right |
 | Tables read back exactly from unseen PDFs, 24 tables | 9 → **24**, with every row under the right heading |
 | Expected facts found in 12 ordinary answers on unseen questions | 35 → **38 of 40**, with **27% fewer words** |
 | Loop detector, replayed on 124 saved answers | stopped the 3 runaways, **0** of 121 normal answers |
@@ -84,6 +85,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 
 - **A list question can be answered from the wrong list:** search offers two candidate lists, and the answer uses only the one the model picks. A question that names one release by its version gets that release's list first (35 of 35 held out, from 24), and so does "the latest release" or "the first release" (4 of 4 held out, from 0). Other wordings ("the previous release") still depend on similarity, and when neither list is right, the answer describes the wrong one with citations that check out.
 - **Calculations over a table only happen for clear questions:** highest, lowest, total, average and count, also per group ("per city"), and rows above, below or between limits, when every word of the question fits the table. Anything else ("per city and year", "the second highest", a median, two tables together) is left to the model, which can't be trusted with it.
+- **Versions of one document are recognised by title and wording:** a new version with another title, or one that is mostly rewritten, is treated as a different document, and the answer may not say which rule is current. List questions don't compare versions.
 - **Speed:** qwen2.5:7b reads a prompt at about 35–40 tokens/s and writes about 3–4 tokens/s on a laptop CPU, so a list answer spends 1–2 minutes before its first word. Ollama's thread and batch settings didn't change that measurably, and qwen2.5:3b halved the time but fell to 7 of 12 list answers complete (see EVALUATION.md, "Where the time goes"). Ordinary answers read about 14–23% fewer prompt tokens since passages skip repeated lines, list answers read only the list they are about, and the models load in the background when the app starts. A long list answer takes 2–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
 - **Very long lists only get details for what fits:** about 30 releases fit in the context budget for retrieved passages. The rest are named in a closing note from the document's headings, without details.
 - **The list chooser sometimes can't decide, or picks the wrong list:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. Between nested lists, the question's wording now decides (7 of 8 undecided cases, all correct). On 3 held-out changelog questions the chooser itself picked one release's sub-list instead of the changelog, and the wording rule never overrides it.
@@ -296,7 +298,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 598 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 645 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 

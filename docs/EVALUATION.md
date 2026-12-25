@@ -60,6 +60,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Highest and lowest values](#highest-and-lowest-values)
   - [Totals, averages and counts](#totals-averages-and-counts)
   - [Per group, and between two limits](#per-group-and-between-two-limits)
+  - [Two versions of one document](#two-versions-of-one-document)
 
 ## Retrieval evaluation harness
 
@@ -1943,3 +1944,38 @@ the model gives them exactly.
 result.
 
 **Not covered:** two groups at once, a limit on a group's result ("departments with an average above 3,000"), the second highest, words the table doesn't hold ("Who earns ..." with a column Salary), more than 25 groups.
+
+### Two versions of one document
+
+**How it was found.** 12 questions about made-up everyday documents (rules that conflict, wrong assumptions, facts from two documents, exceptions) went mostly well: 10 right. The conflicting files were
+short, though, with the date next to the rule. In a longer handbook the date is on the first page only. With the handbooks of 2022 and 2025 in one folder, none of 6 answers said which rule counts: "between 110 and 140
+euros", or 25 days of holiday instead of 28, with an invented reason.
+
+**What was built** (`rag/versions.py`). Documents with the same title, apart from dates and version words, that share at least 45% of their words are taken for versions of one document. Versions shared 55-92%, and the
+most alike of 68 pairs of different public documents 27%. The title keeps "Brio 2" and "Brio 5" apart, whose manuals share 90%. The sentence in which each document dates itself is shown to the model word for word, and code
+compares the dates. The model is given a sentence to fill in: the newest answer and its date, then what the older one says. All of their passages are shown, because two documents can look like versions and both count, such as
+two rental contracts. Only a question about "the rules of 2019", or what something cost "in 2022", is shown the version of that time alone. Without dates, the answer says that the documents
+don't show which one is current. The source cards name the file and the version.
+
+**Results** (`eval/versions.py`; the app's default settings; answers in `eval/results/versions_answers.jsonl`, all read by hand). Right means: the rule that counts is given as the answer, not as one of two equal ones; for the other
+kinds, the right document's value.
+
+| Questions | Before | Now | Of these, which of two rules counts |
+|---|---|---|---|
+| First set, to design it | 4 of 8 | 8 of 8 | 2 → 6 of 6 |
+| Traps, to design it: two valid contracts, no dates | 3 of 4 | 4 of 4 | |
+| Second set | 3 of 8 | 8 of 8 | 0 → 4 of 4 |
+| Third set | 4 of 8 | 8 of 8 | 1 → 4 of 4 |
+| Fourth set, about an older version (3) and the current one (2) | 1 of 5 | **5 of 5** | 0 → 2 of 2 |
+
+The second and third sets were unseen when first run: 8 of 8 and 7 of 8. The miss gave the size of 2024 for "under the rules of 2019", although the hint named the right document. The fourth set was written to test that
+kind of question, and naming the right passages by number got 5 of 5, but one answer went on to list every other rule for two minutes. Another wording was short and gave a number of the wrong version. So the wording
+isn't trusted with it any more: when code knows which version a question means, the passages of the others are left out of the prompt, and all 6 such questions are right. The sources still list them. These 6 had been seen by then. All
+other questions of the second and third sets were asked again with the finished hints and stayed right. Reading the hints of all questions also showed three mistakes that no answer had: two pairs of versions mixed in one hint, a hint about another document than the best
+passage's, and an ordinary word that only the old rules use pointing to the old rules. Before all this, the outdated rule was given as the answer in 5 of the 14 questions of the first three sets about which rule counts.
+
+**A list question that wasn't one:** "How much can I spend on courses each year?" was read as a request for a list. "How much ... each year" is a rate now; none of the 1,030 public questions changes.
+
+**Not covered:** list questions, whose answers go through one document's headings ("How many hours does each plot give?" gets the right number and no word about the older rule); a new version with another title, or rewritten so much that
+fewer than 45% of the words are shared; dates written in words of other languages; and a document that only says "draft". The dates are compared with each other, not with today, so a version that starts next month is
+called the newest, with its date.

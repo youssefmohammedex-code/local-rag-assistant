@@ -22,6 +22,8 @@
 - **"Which part has the lowest stock?" is worked out, not guessed:** for the highest or lowest value of a table, the whole table is now compared by code and the row found is given to the model, which used to pick a wrong one with confidence. On 10 questions about unseen tables, 9 are right, from 2, and the answers come faster. It only steps in when every word of the question fits the table.
 - **Totals, averages, counts and "which parts have a stock below 50?"** are worked out by code over the whole table too. The model can't add up a column: on 11 questions about unseen tables, 11 are right, from 1. Counting how many of a thing you have is left alone when the table has a stock or quantity column.
 - **"What is the average price per genre?" and "Which books have between 300 and 340 pages?"** are worked out by code as well: a result for each group, the group with the highest or lowest one, and ranges. On 10 questions about unseen tables, 9 are right, from 1.
+- **Two versions of one document:** with the handbooks of 2022 and 2025 in one folder, answers gave both rules without saying which one counts, or only the outdated one. Now the newest rule comes with its date, followed by what the older one says, and "under the rules of 2019" is answered from that version. If the documents give no date, the answer says so. The source cards name the file and version.
+- **"How much can I spend each year?"** is no longer read as a request for a list.
 - **A new question in a conversation stays a new question** when it names its table and can be worked out: "What was the average reading at the North station?" was tied to the document of the question before.
 - **An answer cut at the length limit says so** instead of just ending.
 - Needs Streamlit 1.44 or newer.
