@@ -14,6 +14,7 @@ from rag.filler import duplicate_headings, filler_headings, insert_sections, is_
 from rag.filler import sections as answer_sections
 from rag.lists import NOT_COVERED_HEADING, ListItem
 from rag.store import Hit
+from rag.versions import OTHER_VERSIONS_HEADING
 
 if TYPE_CHECKING:
     from rag.citations import CitationCheck
@@ -114,7 +115,7 @@ class FillerRepair:
                 todo.append((written_heading, item))
         answered = self._answered_lists.get(question)
         answered_items = self.list_items(question, hits, lists=[answered]) if answered else []
-        written_headings = [h for h, _, _ in answer_sections(answer) if h != NOT_COVERED_HEADING]
+        written_headings = [h for h, _, _ in answer_sections(answer) if h not in (NOT_COVERED_HEADING, OTHER_VERSIONS_HEADING)]
         if follows_list(written_headings, answered_items):
             for item in answered_items:
                 if not any(same_heading(item.name, h) for h in written_headings):
@@ -151,5 +152,5 @@ class FillerRepair:
         answer = splice(answer, bodies)
         if added:
             answer = insert_sections(answer, added, [i.name for i in answered_items], same_heading,
-                                     before=NOT_COVERED_HEADING)
+                                     before=(NOT_COVERED_HEADING, OTHER_VERSIONS_HEADING))
         return answer, len(bodies) + len(added)

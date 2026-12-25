@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rag.bm25 import STOPWORDS, identifiers, tokenize
 from rag.loaders import pretty_source
 from rag.store import Hit, children_in_outline
+from rag.versions import ListedVersion, version_to_list
 
 if TYPE_CHECKING:
     from rag.config import Settings
@@ -422,6 +423,7 @@ class ListAnswers:
     store: VectorStore
     list_scorer: Callable[[str, list[str]], list[float]]
     _list_plans: dict[str, list[tuple[str, str, list]]]
+    _listed_versions: dict[str, ListedVersion]
 
     if TYPE_CHECKING:
         def _options(self, **options) -> dict: ...
@@ -478,6 +480,12 @@ class ListAnswers:
         the best few normal hits, then add the first passage of *every* sub-section, trimming
         each one so the whole list fits the context budget."""
         candidates = self.store.search(question, max(k, LIST_CANDIDATES), mode, rerank)
+        self._listed_versions.pop(question, None)
+        if listed := version_to_list(question, candidates, self.store):
+            self._listed_versions[question] = listed
+            line = listed.versions[listed.source].line or "no date in its first lines"
+            candidates = [replace(h, version=line, edition=listed.edition()) if h.source == listed.source else h
+                          for h in candidates if h.source == listed.source or h.source not in listed.versions]
         found = {h.source for h in candidates[:k]}
         picked = self.pick_lists(question, [h for h in candidates if h.source in found]
                                  if LISTS_FROM_FOUND_DOCUMENTS else candidates)
@@ -488,6 +496,7 @@ class ListAnswers:
             return candidates[:k]
         if len(self._list_plans) > 100:
             self._list_plans.clear()
+            self._listed_versions.clear()
         self._list_plans[question] = picked
         # A parent's sub-section and its child's first item can start with the same passage: dedupe by id.
         chunk_ids = list(dict.fromkeys(cid for _, _, node_kids in picked for _, cid in node_kids))
@@ -504,7 +513,7 @@ class ListAnswers:
             item = item.truncated(per_item)
             if used + len(item.text) > budget:
                 break  # still too many items: keep the first ones in document order
-            expanded.append(item)
+            expanded.append(replace(item, version=listed.versions[item.source].line, edition=listed.edition()) if listed and item.source == listed.source else item)
             used += len(item.text)
         return top + expanded
 

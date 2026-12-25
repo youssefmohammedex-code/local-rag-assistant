@@ -4,6 +4,7 @@ List questions (rag.lists), answer repair (rag.repair) and prompts (rag.prompts)
 from __future__ import annotations
 
 import dataclasses
+import re
 import warnings
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -13,11 +14,12 @@ import ollama
 from rag import budget, lists
 from rag.cache import AnswerCache, cache_key, normalize_question
 from rag.chunking import chunk_pages
-from rag.citations import CitationCheck, check_citations, correct_citations, tidy_citations
+from rag.citations import CitationCheck, check_citations, correct_citations, same_heading, tidy_citations
 from rag.config import Settings
 from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
 from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import LOCKED_HINT, NoDocumentsError
+from rag.filler import sections
 from rag.followup import clean_rewrite, rewrite_prompt
 from rag.lists import (
     LIST_ANSWERS,
@@ -35,10 +37,10 @@ from rag.loaders import SUPPORTED_LABEL, document_files, file_hash, load_file
 from rag.loops import LoopDetector
 from rag.pdf import scanned_pages
 from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
-from rag.repair import FillerRepair
+from rag.repair import FillerRepair, follows_list
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.store import Hit, VectorStore
-from rag.versions import add_versions
+from rag.versions import ListedVersion, add_versions, other_versions_note
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
 
 __all__ = ["LIST_ANSWERS", "CUT_NOTE", "LOOP_NOTE", "MODES", "Answer", "Conversation", "GenerationStats", "IngestReport",
@@ -100,6 +102,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         self.last_stats = GenerationStats()
         self.list_scorer = self.store.similarities  # (question, texts) -> scores; replaceable in tests
         self._list_plans: dict[str, list[tuple[str, str, list]]] = {}  # question -> lists picked at retrieval
+        self._listed_versions: dict[str, ListedVersion] = {}  # question -> the version its list is taken from
         self._answered_lists: dict[str, tuple | None] = {}  # question -> the list its answer was written for
         self.cache = AnswerCache(self.settings.db_dir / "answer_cache.sqlite3") if self.settings.answer_cache else None
 
@@ -238,6 +241,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
             answered = add_worked_out(question, hits, self.store)
             if ordinary or answered is not hits:
                 self._list_plans.pop(question, None)
+                self._listed_versions.pop(question, None)
                 return add_versions(question, answered, self.store)
         return add_versions(question, self._retrieve_list(question, k, mode, rerank), self.store)
 
@@ -358,6 +362,29 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def stream(self, question: str, hits: list[Hit], mode: str | None = None,
                conversation: Conversation | None = None) -> Iterator[str]:
+        """Stream an answer to `question` (see _stream_answer). A list taken from one of several versions of a document ends with
+        what the others say differently (rag.versions)."""
+        answer = ""
+        for token in self._stream_answer(question, hits, mode, conversation):
+            answer += token
+            yield token
+        listed = self._listed_versions.get(question)
+        if listed and not is_refusal(answer):
+            yield other_versions_note(listed, self._sections_used(question, hits, answer), self.store)
+
+    def _sections_used(self, question: str, hits: list[Hit], answer: str) -> list[str]:
+        """The sections a list answer is about: every item when it goes through the list, else those it names or cites. (A citation
+        alone can point at the passage of the section before, which runs on into this one.)"""
+        items = self.list_items(question, hits, lists=[answered]) if (answered := self._answered_lists.get(question)) else []
+        headings = [heading for heading, _, _ in sections(answer)]
+        if follows_list(headings, items):
+            return [item.path for item in items]
+        named = [item.path for item in items if any(same_heading(item.name, heading) for heading in headings)]
+        cited = {int(n) for ids in re.findall(r"\[(\d+(?:, ?\d+)*)\]", answer) for n in ids.split(",")}
+        return named + [h.section for i, h in enumerate(hits, start=1) if i in cited]
+
+    def _stream_answer(self, question: str, hits: list[Hit], mode: str | None = None,
+                       conversation: Conversation | None = None) -> Iterator[str]:
         """Stream an answer to `question` (for a follow-up: the standalone question that was searched, with
         `conversation` holding the question as typed and the earlier ones). Detailed answers to list questions use the configured list strategy
         (settings.list_answers): "single" one call, "checklist" one call that must use exactly the
@@ -371,6 +398,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
             return
         if strategy == "checklist":
             choice = self.choose_list(question)
+            if choice is None and question in self._listed_versions and len(self._list_plans[question]) == 1:
+                choice = 0  # the other versions had the same list, and passages of other documents made the model stop halfway
             ids, items, outside = self.list_passages(question, hits, choice, items)
             request = self._request(question, [hits[i - 1] for i in ids], mode, ids=ids,
                                     instructions=checklist_instructions(items), conversation=conversation,

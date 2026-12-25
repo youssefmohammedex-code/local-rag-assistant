@@ -63,9 +63,9 @@ def duplicate_headings(answer: str) -> list[str]:
     return [h for h, _, _ in sections(answer) if h in copies]
 
 
-def insert_sections(answer: str, new: list[tuple[str, str]], order: list[str], same, before: str | None = None) -> str:
+def insert_sections(answer: str, new: list[tuple[str, str]], order: list[str], same, before: tuple[str, ...] = ()) -> str:
     """Add sections ("### name" + body) in document order: each goes before the first existing
-    section that comes later in `order`, else before the `before` heading (a closing note), else at
+    section that comes later in `order`, else before the first `before` heading (a closing note), else at
     the end. `same(a, b)` decides whether a heading names an item."""
     rank = {name: i for i, name in enumerate(order)}
 
@@ -77,7 +77,7 @@ def insert_sections(answer: str, new: list[tuple[str, str]], order: list[str], s
         found = list(_HEADING.finditer(answer))
         later = next((m for m in found if (pos := position(m.group(1))) is not None and pos > rank[name]), None)
         if later is None and before:
-            later = next((m for m in found if m.group(1).strip() == before), None)
+            later = next((m for m in found if m.group(1).strip() in before), None)
         if later is None:
             answer = answer.rstrip() + "\n\n" + block.rstrip() + "\n"
         else:

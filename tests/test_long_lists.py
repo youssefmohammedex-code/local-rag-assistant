@@ -74,7 +74,7 @@ def test_insert_sections_keeps_document_order_and_stays_before_the_note():
     from rag.filler import insert_sections
     answer = f"### v3\n- c [3].\n\n### v1\n- a [1].\n\n### {NOT_COVERED_HEADING}\nv0."
     fixed = insert_sections(answer, [("v4", "- d [4]."), ("v2", "- b [2].")], ["v4", "v3", "v2", "v1", "v0"],
-                            same_heading, before=NOT_COVERED_HEADING)
+                            same_heading, before=(NOT_COVERED_HEADING,))
     assert [line for line in fixed.splitlines() if line.startswith("### ")] == \
         ["### v4", "### v3", "### v2", "### v1", f"### {NOT_COVERED_HEADING}"]
 

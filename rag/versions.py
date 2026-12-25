@@ -219,3 +219,64 @@ def versions_block(question: str, hits: list[Hit]) -> str:
     return start + (f'If their answers to the question differ, write it like this: "<answer of {pretty_source(order[0])}> [id], according to the newest version '
                     f'({first}). The older version ({second}) says <its answer> [id]." If their answers are the same, answer once and do not mention versions. '
                     "If the question is about both documents, answer for each.")
+
+
+# A list can't be written from two versions at once: their sections have the same headings. It follows one of them, and code says
+# below it where the others differ. Not for a question about the versions themselves ("list all differences between 2022 and 2025").
+_ABOUT_VERSIONS = re.compile(r"\b(?:both|compar\w*|differ\w*|chang\w*|versions|editions|between|(?:each|every|all) (?:version|edition|document|file|year)s?)\b", re.I)
+OTHER_VERSIONS_HEADING = "Other versions of this document"
+
+
+@dataclass(frozen=True)
+class ListedVersion:
+    """The version that the answer to a list question follows."""
+    source: str
+    versions: dict[str, Version]  # of all of them
+    newest: str | None
+
+    def edition(self) -> str:
+        return "unknown" if self.newest is None else "newest" if self.source == self.newest else "older"
+
+
+def version_to_list(question: str, hits: list[Hit], store: VectorStore) -> ListedVersion | None:
+    """The version of the best passage's document to answer a list question from: the one it names, else the newest, else (they don't
+    say) that of the best passage. None when there is one version only, or when they are about different things."""
+    if not hits or _ABOUT_VERSIONS.search(question):
+        return None
+    marked = {h.source: h for h in add_versions(question, hits, store) if h.edition}
+    if len(marked) < 2 or any(h.edition == "separate" for h in marked.values()):
+        return None
+    versions = {source: read_version(*_opening(store, source), pretty_source(source)) for source in marked}
+    latest = newest(versions)
+    return ListedVersion(version_asked(question, versions) or latest or hits[0].source, versions, latest)
+
+
+def _parts(store: VectorStore, source: str) -> dict[str, str]:
+    """The sections of a document without its title: {"Hotels and meals": its text}"""
+    paths = list(dict.fromkeys(section for _, section in store.outline(source) if section))
+    title = paths[0].split(" > ")[0] if paths else ""
+    alone = all(p.split(" > ")[0] == title for p in paths)
+    return {path.removeprefix(f"{title} > ") if alone else path: " ".join(" ".join(text for _, text in store.section_texts(source, path)).split())
+            for path in paths if not (alone and path == title)}
+
+
+def other_versions_note(listed: ListedVersion, sections: list[str], store: VectorStore) -> str:
+    """The closing section of a list answer: which version it follows, and which of its parts (`sections`, paths in that document)
+    the other versions word differently, lack, or have besides."""
+    def called(source: str) -> str:
+        words = listed.versions[source].words
+        return f"{pretty_source(source)} ({words})" if words else pretty_source(source)
+
+    own = _parts(store, listed.source)
+    used = [part for part in own if any(s == part or s.endswith(f" > {part}") for s in sections)]
+    lines = [f"This list follows {called(listed.source)}" + {"newest": ", the newest version.", "older": ", an older version.",
+                                                              "unknown": ". The documents do not show which version is current."}[listed.edition()]]
+    for source in listed.versions:
+        if source == listed.source:
+            continue
+        theirs = _parts(store, source)
+        found = [("says something else about", [p for p in used if p in theirs and theirs[p] != own[p]]),
+                 ("does not have", [p for p in used if p not in theirs]), ("also has", [p for p in theirs if p not in own])]
+        said = [f"{verb}: {'; '.join(p.split(' > ')[-1] for p in parts)}" for verb, parts in found if parts]
+        lines.append(f"- {called(source)} " + (". It ".join(said) + "." if said else "says the same." if own else "may say something else."))
+    return f"\n\n### {OTHER_VERSIONS_HEADING}\n" + "\n".join(lines)
