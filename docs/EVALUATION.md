@@ -1977,7 +1977,25 @@ passage's, and an ordinary word that only the old rules use pointing to the old 
 
 **A list question that wasn't one:** "How much can I spend on courses each year?" was read as a request for a list. "How much ... each year" is a rate now; none of the 1,030 public questions changes.
 
-**Not covered:** list questions, whose answers go through one document's headings ("How many hours does each plot give?" gets the right number and no word about the older rule); a new version with another title, or rewritten so much that
+**List questions** were worse. "List all rules of the employee handbook" gave the rules of 2022 from first to last, without a word about the edition of 2025. The two versions have the same headings, so the two best candidate lists were
+the same list twice, and the model could only guess. It also merged versions into a rule that none of them has ("60 to 90 euros a month"), and answered "the handbook of 2022" with "I don't know".
+
+Now one version is chosen before the list is: the one the question names, else the newest. The others' passages are left out, and code compares the parts the answer uses, section by section, and writes below it: "This list follows
+handbook-b (1 March 2025), the newest version. handbook-a (1 January 2022) says something else about: Working hours; Holidays. It also has: Smoking." Without dates, the list follows the version of the best passage, and the note says that the documents
+don't show which one is current. Two documents that both count, such as two contracts, are left alone when the question names one of them.
+
+| List questions (`eval/version_lists.py`, answers in `eval/results/version_lists_answers.jsonl`, read by hand) | Before | Now |
+|---|---|---|
+| First set, to design it | 1 of 5 | 5 of 5 |
+| Second set | 1 of 4 | 4 of 4 |
+| Third set | 1 of 5 | 5 of 5 |
+| Fourth set | 2 of 4 | 3 of 4 |
+
+The second set was right when first run. The third got 3 of 5: two answers followed the right version and stopped after the first of three sections, because passages of other documents were still in the prompt. They are left out now
+when the version's list is the only candidate. The fourth set was written after that change and run once. Its miss is the same before and after: "List all differences between the ferry conditions of 2020 and 2025" gets "I don't know". The 68
+pairs of public documents are still all taken for different ones, so nothing changes for them.
+
+**Not covered:** questions that compare the versions themselves ("list all differences"); a new version with another title, or rewritten so much that
 fewer than 45% of the words are shared; dates written in words of other languages; and a document that only says "draft". The dates are compared with each other, not with today, so a version that starts next month is
 called the newest, with its date.
 
