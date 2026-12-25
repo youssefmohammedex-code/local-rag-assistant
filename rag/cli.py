@@ -10,6 +10,7 @@ import time
 from rag import citations
 from rag.config import Settings
 from rag.errors import LOCKED_HINT, friendly_error
+from rag.exceptions import rules_to_check
 from rag.loaders import SUPPORTED_LABEL, pretty_source
 from rag.pdf import scanned_note
 from rag.pipeline import LIST_ANSWERS, MODES, Conversation, RAGPipeline
@@ -63,6 +64,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(saved.created))
         print(saved.answer)
         print(f"\n(Saved answer from {when}; it took {saved.seconds:.0f}s. Use --no-cache for a new one.)")
+        report_rules(question, saved.answer, saved.hits)
         report_sources(pipeline, saved.answer, saved.hits)
         return
     hits = pipeline.retrieve(question)
@@ -95,7 +97,15 @@ def cmd_ask(args: argparse.Namespace) -> None:
               + "; ".join(f"“{c.claim[:50]}” [{', '.join(map(str, c.cited))}] → [{c.fix}]" for c in corrected), end="")
     if pipeline.cache:
         pipeline.cache.put(pipeline.answer_key(question, conversation=conversation), answer.strip(), hits, time.perf_counter() - start)
+    report_rules(question, answer, hits)
     report_sources(pipeline, answer, hits)
+
+
+def report_rules(question: str, answer: str, hits: list) -> None:
+    if rules := rules_to_check(question, answer, hits):
+        print("\n\nThis rule has an exception. Check it yourself: the model often draws the wrong conclusion from one.")
+        for i, rule in rules:
+            print(f"  “{rule}” [{i}]")
 
 
 def report_sources(pipeline: RAGPipeline, answer: str, hits: list) -> None:

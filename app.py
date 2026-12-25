@@ -16,6 +16,7 @@ from rag import citations
 from rag.config import Settings
 from rag.display import CITATION, shown, without_images
 from rag.errors import LOCKED_HINT, friendly_error
+from rag.exceptions import rules_to_check
 from rag.filler import filler_headings
 from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, document_files, pretty_source, save_document
 from rag.pdf import scanned_note
@@ -122,6 +123,10 @@ def source_cards(hits: list[Hit], answer: str) -> str:
 
 def render_assistant(message: dict) -> None:
     st.markdown(shown(message["content"]))
+    if rules := message.get("rules"):
+        quotes = "".join(f'<div class="src-text">“{html.escape(rule)}” [{i}]</div>' for i, rule in rules)
+        st.markdown(f'<div class="src"><div class="src-head"><span class="src-title">⚖️ This rule has an exception. Check it yourself: the model '
+                    f'often draws the wrong conclusion from one.</span></div>{quotes}</div>', unsafe_allow_html=True)
     if message.get("meta"):
         st.markdown(f'<div class="meta">{message["meta"]}</div>', unsafe_allow_html=True)
     if message.get("question") and st.button("↻ Regenerate", key=f"regen-{message['id']}",
@@ -347,7 +352,8 @@ if question:
             reply = {"role": "assistant", "content": saved.answer, "hits": saved.hits, "question": question,
                      "id": uuid.uuid4().hex,
                      "meta": f"⚡ Saved answer from {when} (it took {saved.seconds:.0f}s): same question, settings "
-                             "and documents", "checks": pipeline.check_citations(saved.answer, saved.hits)}
+                             "and documents", "checks": pipeline.check_citations(saved.answer, saved.hits),
+                     "rules": rules_to_check(question, saved.answer, saved.hits)}
             render_assistant(reply)
         else:
             try:
@@ -395,7 +401,7 @@ if question:
                              "corrected</span>")
                 checks = pipeline.check_citations(text, hits)
                 reply = {"role": "assistant", "content": text.strip(), "hits": hits, "meta": meta,
-                         "checks": checks}
+                         "checks": checks, "rules": rules_to_check(question, text, hits)}
                 if pipeline.cache:  # keyed after retrieval: re-ranking may have switched itself off
                     pipeline.cache.put(pipeline.answer_key(question, top_k, mode, retrieval, rerank, conversation=conversation),
                                        reply["content"], hits, time.perf_counter() - start)
