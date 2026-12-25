@@ -80,6 +80,21 @@ def test_things_in_stock_are_not_rows():
         'The answer is: 2. That is how many of all 4 rows of the table "Spare parts" are with Stock below 6.')
 
 
+def test_a_question_that_names_its_table_is_not_rewritten(pipeline, monkeypatch):
+    """In a conversation about the rain in Bergen, the model tied "the North station" to the document about Bergen."""
+    for name, column in (("Bergen", "Rain"), ("North station", "Reading")):
+        rows = "\n".join(f"| {d} | {d * 3} |" for d in range(1, 8))
+        (pipeline.settings.docs_dir / f"{name.split()[0].lower()}.md").write_text(f"# {name}\n\n| Day | {column} |\n|---|---|\n{rows}\n", encoding="utf-8")
+    pipeline.ingest()
+    monkeypatch.setattr(pipeline, "_stream_call", lambda request: iter(["REWRITTEN " + request["messages"][0]["content"].split("Latest question: ")[1].split("\n")[0]]))
+    history = ["What was the total rain in Bergen?"]
+    question = "What was the average reading at the North station?"
+    assert pipeline.standalone_question(question, history) == question
+    for pointing in ("What was the average reading?", "What was the average reading there?", "And the highest reading at the North station?",
+                     "What is the North station?"):
+        assert pipeline.standalone_question(pointing, history) == f"REWRITTEN {pointing}"
+
+
 def test_rows_that_repeat_a_name_are_not_counted_as_things():
     table = FullTable("a.md", 1, "Pumps", ["Station", "Speed"], [["A", "1"], ["A", "2"], ["B", "3"]])
     assert result("How many pumps are there?", table) is None

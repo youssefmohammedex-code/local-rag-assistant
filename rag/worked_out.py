@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
-from rag.extremes import FullTable, asked_extremes, extremes_shown, whole_tables
+from rag.bm25 import tokenize
+from rag.citations import content_words
+from rag.extremes import FullTable, asked_extremes, extremes_shown, match_words, whole_tables
+from rag.followup import REFERENCE_WORDS
 from rag.store import Hit, VectorStore
 from rag.totals import asked_totals, totals_shown
+
+# Words that may stand for something said earlier in a conversation.
+_POINTS_BACK = re.compile(r"\b(?:it|its|their|this|that|same|other|others|what about|how about|and)\b", re.I)
 
 
 def may_work_out(question: str) -> bool:
@@ -36,6 +43,15 @@ def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[H
     # Every word of the question is accounted for, so raw rows add nothing, but the model may prefer one of them: told that no
     # reading of one station is over 700, it named another station's.
     return out + [h for h in hits if not _mostly_rows(h.text)]
+
+
+def stands_alone(question: str, hits: list[Hit]) -> bool:
+    """Can this question be answered as it was typed, whatever was said before? Code worked it out, so a table accounts for
+    every word, and it names that table: "the highest price" alone may be about the one of the last answer."""
+    if _POINTS_BACK.search(question) or REFERENCE_WORDS & set(tokenize(question)):
+        return False
+    return any(h.via == "table" and match_words(content_words(question), f"{h.section} {re.sub(r'[^a-zA-Z0-9]+', ' ', h.source.rpartition('.')[0])}")
+               for h in hits)
 
 
 def _mostly_rows(text: str) -> bool:

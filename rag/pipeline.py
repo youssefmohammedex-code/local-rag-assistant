@@ -38,7 +38,7 @@ from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
 from rag.repair import FillerRepair
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.store import Hit, VectorStore
-from rag.worked_out import add_worked_out, may_work_out
+from rag.worked_out import add_worked_out, may_work_out, stands_alone
 
 __all__ = ["LIST_ANSWERS", "CUT_NOTE", "LOOP_NOTE", "MODES", "Answer", "Conversation", "GenerationStats", "IngestReport",
            "RAGPipeline", "build_prompt"]
@@ -252,9 +252,12 @@ class RAGPipeline(ListAnswers, FillerRepair):
                             earlier_answers: Sequence[str | None] = ()) -> str:
         """The question rewritten so it can be searched without the conversation (see rag.followup): from the
         earlier questions and, when given, the last answer and the answers to the questions before it.
-        Unchanged when there is no history or follow-ups are turned off."""
+        Unchanged when there is no history, when follow-ups are turned off, and when code can answer it as it is (the
+        model added "in the document about the rain in Bergen" to a question about another table)."""
         if not self.settings.followups or not any(h.strip() for h in history) \
                 or budget.question_too_long(question, self.settings.num_ctx):
+            return question
+        if may_work_out(question) and stands_alone(question, self.retrieve(question)):
             return question
         request = {"model": self.settings.rewrite_model or self.settings.llm_model,
                    "messages": [{"role": "user", "content": rewrite_prompt(question, history, last_answer,
