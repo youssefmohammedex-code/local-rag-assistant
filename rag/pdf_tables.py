@@ -2,16 +2,18 @@
 
 A PDF holds no tables, only pieces of text at positions. Read line by line, an empty cell disappears ("KX-102 A1": is A1 the
 stock or the shelf?) and nothing says which line names the columns. Here, lines of three or more pieces that stand under
-each other become a Markdown table, which the rest of DocChat understands (rag.tables, rag.rows). Anything that doesn't
-line up is left as the text it was."""
+each other become a Markdown table, which the rest of DocChat understands (rag.tables, rag.rows), and so do lines of two
+pieces under two bold column names. Anything that doesn't line up is left as the text it was."""
 
 from __future__ import annotations
 
 import statistics
 from dataclasses import dataclass, field
 
-MIN_COLUMNS = 3  # two columns read well as plain lines, and are often no table (a list of contents)
+MIN_COLUMNS = 3  # two columns are often no table (a list of contents), so they need bold names
 MIN_ROWS = 3  # with the line of column names
+HEADING_SIZE = 1.15  # of the size of a table's text: a line this large is no row of it
+MAX_PAIR_CHARS = 60  # longer texts side by side are two columns of prose
 CELL_GAP = 0.6  # of the font size: a wider gap ends a cell; the space between words is about 0.3
 
 
@@ -38,10 +40,10 @@ class Table:
 
     def markdown(self) -> list[str]:
         head, rows = (self.head, self.rows) if self.names else ([""] * len(self.head), [self.head, *self.rows])
-        return [_row(head), "|" + "---|" * len(head), *map(_row, rows)]
+        return [as_row(head), "|" + "---|" * len(head), *map(as_row, rows)]
 
 
-def _row(cells: list[str]) -> str:
+def as_row(cells: list[str]) -> str:
     return "| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |"
 
 
@@ -63,17 +65,20 @@ def text_width(text: str, size: float) -> float:
 def cells_of(runs: list[tuple[float, str, float]]) -> list[Cell]:
     """The cells of one line from its pieces (x, text, size), left to right; [] when the pieces aren't in that order."""
     cells: list[Cell] = []
+    space = ""  # Word writes some spaces as a piece of their own
     for x, text, size in runs:
         if not text.strip():
+            space = " " if text else space
             continue
         end = x + text_width(text.strip(), size)  # pypdf puts a space before pieces
         if cells and x < cells[-1].x0:
             return []
         if cells and x - cells[-1].x1 < CELL_GAP * size:
-            cells[-1].text += text
+            cells[-1].text += space + text
             cells[-1].x1 = max(end, cells[-1].x1)
         else:
             cells.append(Cell(x, end, text, size))
+        space = ""
     for cell in cells:
         cell.text = " ".join(cell.text.split())
     return cells
@@ -139,7 +144,8 @@ def _table_at(lines: list[tuple[float, list[Cell]]], bold: list[bool], known: li
     these lines may be the rest of it. Few of them may fill every column."""
     counts = [len(cells) for _, cells in lines]
     if known:
-        return _read_rows(lines, bold, known, 0, len(lines), _pitch(lines, [i for i, n in enumerate(counts) if n >= MIN_COLUMNS]))
+        least = min(MIN_COLUMNS, len(known))
+        return _read_rows(lines, bold, known, 0, len(lines), _pitch(lines, [i for i, n in enumerate(counts) if n >= least]), rest=True)
     if named := _columns_from_names(lines):
         columns, end = named
         full = [i for i in range(1, end) if counts[i] >= MIN_COLUMNS]
@@ -170,16 +176,56 @@ def _table_of(width: int, lines: list[tuple[float, list[Cell]]], bold: list[bool
     return _read_rows(lines, bold, columns, start, end, pitch)
 
 
+def _pair_table_at(lines: list[tuple[float, list[Cell]]], bold: list[bool]) -> Table | None:
+    """The table of two columns whose bold names are the first line, or None."""
+    if not bold[0] or bold[1:2] != [False] or any(c.isdigit() for cell in lines[0][1] for c in cell.text):
+        return None
+    size = lines[0][1][0].size
+    steps = [a - b for (a, _), (b, _) in zip(lines, lines[1:], strict=False)]
+    near = next((n for n, step in enumerate(steps) if n and not -5 * size < step < 5 * size), len(steps))  # then a footer
+    lines = lines[:near + 1]
+    if named := _columns_from_names(lines):
+        columns, end = named
+    else:  # names in the middle of wide cells stand over neither column
+        full = [i for i in range(1, len(lines)) if len(lines[i][1]) == 2]
+        columns, agree = _columns([lines[i][1] for i in full]) if full else ([], 0)
+        if agree < 2:
+            return None
+        end = full[agree] if agree < len(full) else len(lines)
+    table = _read_rows(lines, bold, columns, 0, end, _pitch(lines, [i for i in range(1, end) if len(lines[i][1]) == 2]))
+    if table is None or not table.names or all(statistics.median(len(r[c]) for r in table.rows) > MAX_PAIR_CHARS for c in (0, 1)):
+        return None
+    return table
+
+
+def cut_short(lines: list[tuple[float, list[Cell]]], table: Table) -> bool:
+    """Does the line after the table look like a row of it that couldn't be split into its cells? It stands as close as the
+    rows do. The table isn't whole then, and nothing may be added up from it."""
+    after = table.used[-1] + 1
+    if after >= len(lines) or not (cells := lines[after][1]):
+        return False
+    steps = [lines[a][0] - lines[b][0] for a, b in zip(table.used, table.used[1:], strict=False)]
+    step = lines[after - 1][0] - lines[after][0]
+    if step <= 0 or not steps or cells[0].size >= HEADING_SIZE * max(c.size for i in table.used for c in lines[i][1]):
+        return False
+    # Rows of several lines stand further apart, as far as the text after the table, but that starts left of the cells.
+    starts = [lines[i][1][0].x0 for i in table.used]
+    return step <= 1.3 * statistics.median(steps) or step <= 1.3 * max(steps) and any(abs(cells[0].x0 - x) < 1 for x in starts)
+
+
 def near_line(y: float, heights: list[float], distance: float) -> bool:
     return any(abs(y - h) < distance for h in heights)
 
 
 def _read_rows(lines: list[tuple[float, list[Cell]]], bold: list[bool], columns: list[tuple[float, float]], start: int,
-               end: int, pitch: float) -> Table | None:
-    """The table in lines[start:end], or in as many of them as fit the columns; None when too few do."""
+               end: int, pitch: float, rest: bool = False) -> Table | None:
+    """The table in lines[start:end], or in as many of them as fit the columns; None when too few do. `rest`: these may be the
+    last rows of the table on the page before, so one or two are enough when they fill every column
+    (the names on top may lack the first)."""
     rows: list[dict[int, str]] = []
     made_from: list[list[int]] = []
     heights: list[float] = []  # of the last row's lines
+    largest = 0.0  # size of the table's text
     last = -1  # column the last row was filled up to
     for i in range(start, end):
         y, cells = lines[i]
@@ -189,6 +235,9 @@ def _read_rows(lines: list[tuple[float, list[Cell]]], bold: list[bool], columns:
                 return None  # a row with more cells than columns: these aren't the table's columns
             break
         size = cells[0].size
+        if rows and _starts_another(cells, bold[i], rows, any(bold[n] for n in made_from[-1]), largest):
+            break
+        largest = max(largest, *(c.size for c in cells))
         # Cells are written one after the other, so text further right belongs to the same row unless it is lower. A cell
         # of several lines may start above the others.
         if rows and places[0] > last and y > min(heights) - 0.6 * (pitch or 1.5 * size):
@@ -209,7 +258,8 @@ def _read_rows(lines: list[tuple[float, list[Cell]]], bold: list[bool], columns:
         rows.pop()
         made_from.pop()
     filled = [len(r) for r in rows]
-    if len(rows) < MIN_ROWS or sum(n >= 2 for n in filled) < 0.7 * len(rows) or sum(n >= 3 for n in filled) < 0.5 * len(rows):
+    if len(rows) < MIN_ROWS and not (rest and rows and all(n == len(columns) for n in filled[1:] or filled)) or sum(n >= 2 for n in filled) < 0.7 * len(rows) or (
+            sum(n >= min(MIN_COLUMNS, len(columns)) for n in filled) < 0.5 * len(rows)):
         return None
     width = len(columns)
     texts = [[r.get(c, "") for c in range(width)] for r in rows]
@@ -218,6 +268,29 @@ def _read_rows(lines: list[tuple[float, list[Cell]]], bold: list[bool], columns:
     names = len(first) >= width - 1 and (
         all(bold[i] for i in made_from[0]) and not all(body_bold) or not any(any(c.isdigit() for c in t) for t in first))
     return Table(columns, texts[0], names, texts[1:], [i for used in made_from for i in used])
+
+
+def _starts_another(cells: list[Cell], bold: bool, rows: list[dict[int, str]], after_bold: bool, largest: float) -> bool:
+    """Is this line no row, but the heading or the column names of the next table? Two tables with the same columns under
+    each other ("Porto", "Bergen") were read as one, and the second town's rows as the first one's."""
+    texts = [c.text for c in cells]
+    if len(cells) == 1:
+        return cells[0].size >= HEADING_SIZE * largest
+    if texts == list(rows[0].values()) and not any(c.isdigit() for t in texts for c in t):
+        return len(rows) > 1
+    # On the next page the first row isn't the names: bold ones, below a line of one cell.
+    return bold and not after_bold and len(rows) > 1 and len(rows[-1]) == 1 and not any(c.isdigit() for t in texts for c in t)
+
+
+def _add_names_above(table: Table, above: tuple[float, list[Cell]], first_y: float, bold: bool) -> bool:
+    """Take the line above a table of three columns as its names when only the first is missing: "| | 2023 | 2024 |"."""
+    y, cells = above
+    if table.names and not bold or len(cells) != len(table.columns) - 1 or not 0 < y - first_y < 3 * cells[0].size:
+        return False
+    if _places(cells, table.columns) != list(range(1, len(table.columns))):
+        return False
+    table.head, table.rows, table.names = ["", *(c.text for c in cells)], [table.head, *table.rows], True
+    return True
 
 
 def find_tables(lines: list[tuple[float, list[Cell]]], bold: list[bool], before: Table | None = None) -> list[Table]:
@@ -233,11 +306,14 @@ def find_tables(lines: list[tuple[float, list[Cell]]], bold: list[bool], before:
             i = table.used[-1] + 1
             break
     while i < len(lines):
-        if len(lines[i][1]) < MIN_COLUMNS:
+        if len(lines[i][1]) < 2:
             i += 1
             continue
-        end = next((n for n in range(i, len(lines)) if not lines[n][1]), len(lines))
-        table = _table_at(lines[i:end], bold[i:end])
+        size = max(c.size for c in lines[i][1])
+        end = next((n for n in range(i, len(lines)) if not (cells := lines[n][1]) or len(cells) == 1 and cells[0].size >= HEADING_SIZE * size),
+                   len(lines))  # a heading ends it, and what stands below it has columns of its own
+        pair = len(lines[i][1]) == 2
+        table = _pair_table_at(lines[i:end], bold[i:end]) if pair else _table_at(lines[i:end], bold[i:end])
         if table is None:
             i += 1
             continue
@@ -245,6 +321,10 @@ def find_tables(lines: list[tuple[float, list[Cell]]], bold: list[bool], before:
         for earlier in find_tables(lines[i:table.used[0]], bold[i:table.used[0]]):  # one with fewer columns
             earlier.used = [i + n for n in earlier.used]
             tables.append(earlier)
+        done = tables[-1].used[-1] if tables else -1
+        first = table.used[0]
+        if first - 1 > done and _add_names_above(table, lines[first - 1], lines[first][0], bold[first - 1]):
+            table.used.insert(0, first - 1)
         tables.append(table)
         i = table.used[-1] + 1
     return tables

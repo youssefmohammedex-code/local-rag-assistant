@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 
 from pypdf import PdfReader
 
-from rag.pdf_tables import Cell, Table, cells_of, find_tables
+from rag.pdf_tables import Cell, Table, as_row, cells_of, cut_short, find_tables
 
 HEADING_SIZE_RATIO = 1.15  # a line this much larger than body text is a heading candidate
 MAX_HEADING_CHARS = 120
@@ -24,6 +24,7 @@ MAX_HEADING_SHARE = 0.4  # if more lines than this look like headings, the "body
 MAX_RUNNING_HEADER_CHARS = 60
 # Letters a PDF joins into one sign ("o\ufb03ce"): a search for "office" wouldn't find it.
 _LIGATURES = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\ufb05": "st", "\ufb06": "st"})
+_ADDRESS = re.compile(r"(?:https?|file)://\S+(?: \d+/\d+)?$")  # a browser prints it below every page
 _NUMBERED = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+[A-Z]")
 
 
@@ -91,11 +92,19 @@ def with_tables(lines: list[Line], before: list[Line]) -> list[Line]:
     last = next((ln.table for ln in before[:-4:-1] if ln.table), None)  # a footer may follow it
     out: list[Line] = []
     done = 0
-    for table in find_tables([(ln.y, ln.cells) for ln in lines], [ln.bold for ln in lines], last):
+    placed = [(ln.y, ln.cells) for ln in lines]
+    tables = find_tables(placed, [ln.bold for ln in lines], last)
+    starts = {table.used[0] for table in tables}
+    for table in tables:
         first = lines[table.used[0]]
+        if out and out[-1].table and done == table.used[0]:  # two tables without a line between them stay two
+            out.append(replace(first, text="", bold=False, cells=[]))
         out += lines[done:table.used[0]]
         out += [replace(first, text=row, bold=False, cells=[], table=table) for row in table.markdown()]
         done = table.used[-1] + 1
+        if done not in starts and cut_short(placed, table):  # a row of one cell, so no table of whole rows
+            out.append(replace(lines[done], text=as_row([lines[done].text]), bold=False, cells=[]))
+            done += 1
     return out + lines[done:]
 
 
@@ -120,7 +129,7 @@ def _running_keys(text: str, page: int) -> list[tuple[str, int, int]]:
     """What a line has in common with the same header or footer on other pages: its text, or, for each number in it, the
     text around the numbers and how far the number is from the page's."""
     text = text.strip().lower()
-    if len(text) > MAX_RUNNING_HEADER_CHARS or len(text.split()) > 10:
+    if (len(text) > MAX_RUNNING_HEADER_CHARS or len(text.split()) > 10) and not _ADDRESS.match(text):
         return []
     return [(text, -1, 0)] + [(_normalize(text), i, int(n) - page) for i, n in enumerate(re.findall(r"\d{1,9}", text))]
 
@@ -129,8 +138,14 @@ def remove_running_headers(pages: list[list[Line]]) -> list[list[Line]]:
     """Drop lines that repeat at the top or bottom of most pages: the same text ("ACME Manual"), or text with a number that
     counts the pages ("Page 3 of 9"). Numbers that differ in another way are content: rows like "P-300 1234 5678" were
     once taken for page numbers, and whole tables were lost."""
-    if len(pages) < 3:
+    if len(pages) < 2:
         return pages
+    if len(pages) == 2:  # little to go by, so only what also stands at the same height
+        heights = [{key: line.y for line in lines[:2] + lines[-2:] if not line.table for key in _running_keys(line.text, number)}
+                   for number, lines in enumerate(pages, 1)]
+        both = {key for key, y in heights[0].items() if abs(y - heights[1].get(key, -1e9)) < 1}
+        return [[line for line in lines if line.table or line not in lines[:2] + lines[-2:] or both.isdisjoint(_running_keys(line.text, number))]
+                for number, lines in enumerate(pages, 1)]
     counts: Counter = Counter()
     for number, lines in enumerate(pages, 1):
         edge = {key for line in lines[:2] + lines[-2:] if not line.table for key in _running_keys(line.text, number)}

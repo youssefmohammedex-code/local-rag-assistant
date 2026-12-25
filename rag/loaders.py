@@ -234,7 +234,7 @@ def load_file(path: Path, source: str) -> list[Page]:
 
 
 # Added to the fingerprint of these files, so that a better reader indexes them again, and only them.
-READER_VERSIONS = {".pdf": "-2"}  # 2: tables (rag.pdf_tables)
+READER_VERSIONS = {".pdf": "-3"}  # 2: tables (rag.pdf_tables); 3: two columns, and headings between tables
 
 
 def file_hash(path: Path) -> str:
