@@ -1995,7 +1995,24 @@ The second set was right when first run. The third got 3 of 5: two answers follo
 when the version's list is the only candidate. The fourth set was written after that change and run once. Its miss is the same before and after: "List all differences between the ferry conditions of 2020 and 2025" gets "I don't know". The 68
 pairs of public documents are still all taken for different ones, so nothing changes for them.
 
-**Not covered:** questions that compare the versions themselves ("list all differences"); a new version with another title, or rewritten so much that
+**What changed?** "List all differences between the ferry conditions of 2020 and 2025" got "I don't know", and "Did the opening times change between 2023 and 2026?" a plain "did not change", although they had. Comparing two texts needs no model, so
+code does it (`rag/changes.py`): it splits the same section of both versions into sentences and quotes those that differ, each with its date and passage. If the question names a part ("sick leave"), only that one is shown and the others that differ are named; if
+that part is the same in both, the answer quotes it and says so. A sentence that only moved is no change, and a section with a new heading is recognised by its sentences. The versions are the two that the question names, else the newest and the one before it.
+
+| Questions about changes (`eval/version_changes.py`, answers in `eval/results/version_changes_answers.jsonl`, read by hand) | Before | Now |
+|---|---|---|
+| First set, to design it | 3 of 5 | 5 of 5 |
+| Second set | 1 of 3 | 2 of 3 |
+| Third set | 1 of 4 | 4 of 4 |
+| Fourth set, written afterwards | 2 of 5 | 5 of 5 |
+
+These answers take 1 to 4 seconds instead of 16 to 187. The first run of the fourth set got 4 of 5: "Has the ferry become more expensive?" wasn't recognised as such a question, and is now. The miss in the second set isn't about versions: asked for the difference between
+two coffee machines, the model also gives them the prices of a gym's contracts, before and now. A question like "the difference between a monthly and a yearly contract" is left to the model, as is everything when the best passage's document has no other version.
+
+**Correct answers were flagged.** The citation check adds the document's date to each passage, because the answer may cite it. It was added at the end, where it belonged to the next section when a passage ran on into it, so "42 euros, valid from 3 February 2026"
+could be flagged. It stands below the passage's heading now. None of the 60 quotes in the first three sets is flagged, by either check.
+
+**Not covered:** what a change means ("is the new contract better for me?"), and a sentence whose wording changed but not its meaning, which is shown as a change; a new version with another title, or rewritten so much that
 fewer than 45% of the words are shared; dates written in words of other languages; and a document that only says "draft". The dates are compared with each other, not with today, so a version that starts next month is
 called the newest, with its date.
 
