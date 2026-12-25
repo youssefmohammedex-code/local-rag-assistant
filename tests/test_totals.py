@@ -44,16 +44,37 @@ def test_what_is_worked_out(question, ending):
     "How many trips went to Berlin?",  # not in the table: that is not a 0
     "How many days did T1 take?",  # a lookup
     "How many trips did not go to Oslo?",
-    "How many trips cost between $100 and $900?",
-    "How many trips cost more than $100 and less than $900?",
+    "How many trips cost between $100 and \u20ac900?",
+    "How many trips cost more than $100 and more than $900?",
+    "How many trips cost more than $900 and less than $100?",
+    "How many trips cost more than $100 or less than $900?",
+    "How many trips cost more than $100 and took less than 5 days?",  # two columns
+    "How many trips were there between Oslo and Lima?",
+    "How many trips cost between $100 and $900 and more than $500?",
+    "What is the average cost of the trips that took between 3 and 5 days?",
     "How many trips cost more than \u20ac100?",  # another currency
     "How many trips cost more than $1.200,50?",
     "How many trips cost more than $5k?",
     "How many trips cost more than 5 million?",
     "Which trips have a cost over 50%?",
     "What is the total rating?",  # percentages don't add up
-    "What is the average cost per city?",
-    "What is the average cost by city?",
+    "What is the average cost per day?",  # a rate, not a group
+    "What is the average cost per country?",
+    "What is the total cost by department?",
+    "What is the total cost per trip?",  # those are the rows
+    "How many days did each trip take?",
+    "What is the total cost per city and rating?",
+    "What is the total rating per city?",
+    "What is the total cost for each city and trip?",
+    "How many trips are there per city, rating?",
+    "What is the highest cost per country?",
+    "What is the highest total cost?",
+    "Which trip has the most cities?",
+    "Which city is visited the most?",
+    "Which city has the most expensive trips?",
+    "Which city has at most 2 trips?",
+    "Which city has the second highest total cost?",
+    "What is the most common reason for a trip?",
     "What is the median cost?",
     "Is the total cost above $5,000?",  # not the total of those above
     "Is the average cost of a trip more than $1,000?",
@@ -70,6 +91,59 @@ def test_what_is_worked_out(question, ending):
 ])
 def test_nothing_is_worked_out_when_the_question_may_mean_something_else(question):
     assert result(question) is None
+
+
+@pytest.mark.parametrize("question,name,lines", [
+    ("What is the total cost per city?", "the total Cost for each City", ["Oslo: $1,200.20", "Lima: $900.20", "Cairo: $2,000.00"]),
+    ("What was the average cost of the trips to every city?", "the average Cost for each City", ["Oslo: $600.10", "Lima: $900.20", "Cairo: $2,000"]),
+    ("List the average cost by city.", "the average Cost for each City", ["Oslo: $600.10", "Lima: $900.20", "Cairo: $2,000"]),
+    ("How many trips went to each city?", "the number of rows for each City", ["Oslo: 2", "Lima: 1", "Cairo: 1"]),
+    ("What is the highest cost in each city?", "the highest Cost for each City", ["Oslo: $1,200.10 (T1)", "Lima: $900.20 (T2)", "Cairo: $2,000.00 (T4)"]),
+    ("Which trip had the lowest cost for every city?", "the lowest Cost for each City", ["Oslo: $0.10 (T3)", "Lima: $900.20 (T2)", "Cairo: $2,000.00 (T4)"]),
+    ("How many trips cost more than $1,000 per city?", "the number of rows for each City", ["Oslo: 1", "Lima: 0", "Cairo: 1"]),
+])
+def test_a_result_for_each_group(question, name, lines):
+    text, rows = work_out(question, TRIPS)
+    assert text.startswith(f'The answer is this list: {name}, over all 4 rows of the table "Business trips"') and rows == lines
+
+
+@pytest.mark.parametrize("question,answer", [
+    ("Which city has the highest total cost?", "Cairo. Of the 3 entries under City, it has the highest total Cost: $2,000.00,"),
+    ("In which city is the average cost the lowest?", "Oslo. Of the 3 entries under City, it has the lowest average Cost: $600.10,"),
+    ("Which city had the most trips?", "Oslo. Of the 3 entries under City, it has the highest number of rows: 2,"),
+    ("To which city did the fewest trips go?", "Lima and Cairo. Of the 3 entries under City, they have the lowest number of rows: 1,"),
+    ("What is the most common city?", "Oslo. Of the 3 entries under City, it has the highest number of rows: 2,"),
+])
+def test_the_group_with_the_highest_or_lowest_result(question, answer):
+    assert result(question).startswith(f"The answer is: {answer} over all 4 rows")
+
+
+def test_averages_per_group_have_two_decimals():
+    table = FullTable("a.md", 1, "Books", ["Book", "Author", "Pages"], [["A", "Ada", "10"], ["B", "Ada", "11"], ["C", "Ada", "11"], ["D", "Bo", "7"]])
+    text, rows = work_out("What is the average number of pages per author?", table)
+    assert "the average Pages, to two decimals, for each Author" in text and rows == ["Ada: 10.67", "Bo: 7"]
+
+
+def test_groups_that_are_years_and_things_counted_in_groups():
+    table = FullTable("a.md", 1, "Books", ["Book", "Author", "Year", "Pages"],
+                      [["A", "Ada", "2020", "10"], ["B", "Ada", "2021", "20"], ["C", "Bo", "2021", "30"], ["D", "Bo", "2021", "5"]])
+    assert work_out("How many pages do the books have in total per year?", table)[1] == ["2020: 10", "2021: 55"]
+    assert work_out("How many authors are there for each year?", table)[1] == ["2020: 1", "2021: 2"]
+    assert "with Year between 2020 and 2021 (both included)" in work_out("How many books have a year between 2020 and 2021?", table)[0]
+    assert work_out("How many books by Ada are there?", table)[0].startswith("The answer is: 2.")
+    assert work_out("What is the average number of pages per book?", table)[0].endswith("is 16.25.")  # each row is a book
+    unnamed = FullTable("a.md", 1, "Books", ["Book", "Author", "Pages"], [["A", "Ada", "1"], ["B", "", "2"], ["C", "Ada", "3"], ["D", "Bo", "3"]])
+    assert work_out("What is the total number of pages per author?", unnamed) is None  # whose is B?
+
+
+def test_between_two_limits():
+    text, rows = work_out("Which trips cost between $2,000 and $900.20?", TRIPS)
+    assert text == ('The answer is: these 3. Of all 4 rows of the table "Business trips", they are the ones with Cost between $900.20 and $2,000 '
+                    "(both included):")
+    assert rows == ["T1 (Cost: $1,200.10)", "T2 (Cost: $900.20)", "T4 (Cost: $2,000.00)"]
+    text, rows = work_out("Which trips cost more than $900.20 but less than $2,000?", TRIPS)
+    assert "the ones with Cost above $900.20 and below $2,000:" in text and rows == ["T1 (Cost: $1,200.10)"]
+    assert result("How many trips to Oslo cost from 1 to 5?").startswith("The answer is: 0.")
 
 
 def test_things_in_stock_are_not_rows():

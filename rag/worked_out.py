@@ -13,7 +13,7 @@ from rag.store import Hit, VectorStore
 from rag.totals import asked_totals, totals_shown
 
 # Words that may stand for something said earlier in a conversation.
-_POINTS_BACK = re.compile(r"\b(?:it|its|their|this|that|same|other|others|what about|how about|and)\b", re.I)
+_POINTS_BACK = re.compile(r"\b(?:it|its|their|this|that|same|other|others|what about|how about)\b|^\W*(?:and|but|or|so)\b", re.I)
 
 
 def may_work_out(question: str) -> bool:
@@ -33,7 +33,7 @@ def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[H
         seen.add((h.source, h.section))
         for page, names, rows in whole_tables(store.section_texts(h.source, h.section)):
             table = FullTable(h.source, page, h.section, names, rows)
-            if found := extremes_shown(table, question) or totals_shown(table, question):
+            if found := totals_shown(table, question) or extremes_shown(table, question):
                 answers.append((h, page, found))
     if len(answers) != 1:
         return hits
