@@ -98,4 +98,5 @@ def pipeline(tmp_path):
     p = RAGPipeline(dataclasses.replace(Settings(), docs_dir=docs, db_dir=tmp_path / "db", rerank="",
                                         entailment=False))
     p.store.embed = fake_embed
-    return p
+    yield p
+    p.store._client.close()  # each index keeps files open, and Windows allows a process about 500
