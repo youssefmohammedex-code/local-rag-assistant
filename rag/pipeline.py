@@ -41,6 +41,7 @@ from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
 from rag.repair import FillerRepair, follows_list
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.store import Hit, VectorStore
+from rag.subject import about_subject, not_used_note
 from rag.versions import ListedVersion, add_versions, other_versions_note
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
 
@@ -104,6 +105,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         self.list_scorer = self.store.similarities  # (question, texts) -> scores; replaceable in tests
         self._list_plans: dict[str, list[tuple[str, str, list]]] = {}  # question -> lists picked at retrieval
         self._listed_versions: dict[str, ListedVersion] = {}  # question -> the version its list is taken from
+        self._not_used: dict[str, str] = {}  # question -> what a refusal says about passages of unrelated documents (rag.subject)
         self._comparisons: dict[str, str] = {}  # question -> what changed between two versions, worked out at retrieval
         self._answered_lists: dict[str, tuple | None] = {}  # question -> the list its answer was written for
         self.cache = AnswerCache(self.settings.db_dir / "answer_cache.sqlite3") if self.settings.answer_cache else None
@@ -236,6 +238,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         budget.check_question(question, self.settings.num_ctx)
         k, mode = k or self.default_k(), mode or self.settings.retrieval
         self._comparisons.pop(question, None)
+        self._not_used.pop(question, None)
         if asks_what_changed(question) and (compared := compare_versions(question, self.store.search(question, k, mode, rerank), self.store)):
             self._list_plans.pop(question, None)
             self._listed_versions.pop(question, None)
@@ -246,6 +249,9 @@ class RAGPipeline(ListAnswers, FillerRepair):
             hits = self.store.search(question, k, mode, rerank)
             if self.settings.entry_search:
                 hits = hits + self.store.closest_entries(question, ENTRIES_SHOWN, hits)
+            found, hits = hits, about_subject(question, hits, self.store)
+            if len(hits) < len(found):
+                self._not_used[question] = not_used_note(question, found, hits, self.store)
             answered = add_worked_out(question, hits, self.store)
             if ordinary or answered is not hits:
                 self._list_plans.pop(question, None)
@@ -291,7 +297,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
         words = " ".join("".join(self._stream_call(request)).split())
         seen = {h.id for h in hits}
         found = self.store.search(f"{question} {words}", SECOND_SEARCH_POOL, retrieval or self.settings.retrieval, rerank)
-        return add_versions(question, [h for h in found if h.id not in seen][:SECOND_SEARCH_PASSAGES], self.store)
+        found = about_subject(question, hits + [h for h in found if h.id not in seen], self.store)[len(hits):]
+        return add_versions(question, found[:SECOND_SEARCH_PASSAGES], self.store)
 
     def _request(self, question: str, hits: list[Hit], mode: str | None, ids: list[int] | None = None,
                  instructions: str | None = None, conversation: Conversation | None = None,
@@ -380,6 +387,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
         for token in self._stream_answer(question, hits, mode, conversation):
             answer += token
             yield token
+        if is_refusal(answer):
+            yield self._not_used.get(question, "")
         listed = self._listed_versions.get(question)
         if listed and not is_refusal(answer):
             yield other_versions_note(listed, self._sections_used(question, hits, answer), self.store)
