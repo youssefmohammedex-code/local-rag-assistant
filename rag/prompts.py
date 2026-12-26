@@ -10,6 +10,7 @@ from rag.citations import segments
 from rag.followup import HISTORY_TURNS, shorten_question
 from rag.loaders import pretty_source
 from rag.rows import notes_block, rows_block
+from rag.similar import similar_block
 from rag.store import Hit
 from rag.tables import is_separator
 from rag.versions import only_version_asked, versions_block
@@ -195,5 +196,7 @@ def build_prompt(question: str, hits: list[Hit], mode: str = "detailed", ids: li
         context += f"\n\n{rows}"
     if versions:
         context += f"\n\n{versions}"
+    if instructions is None and (similar := similar_block(hits)):
+        context += f"\n\n{similar}"
     return (f"{context}\n\n{question_block(question, conversation)}\n\n"
             f"{instructions or MODES[mode].instructions} {CITATION_RULE}")

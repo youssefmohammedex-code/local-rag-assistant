@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, tables rebuilt from the positions of their cells, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 748 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 772 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -89,7 +89,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Versions of one document are recognised by title and wording:** a new version with another title, or one that is mostly rewritten, is treated as a different document, and the answer may not say which rule is current. A list follows the newest version and says below it which parts the others word differently. "What changed?" is answered by comparing sentences, so a sentence that was only reworded is shown as a change too.
 - **Speed:** qwen2.5:7b reads a prompt at about 35–40 tokens/s and writes about 3–4 tokens/s on a laptop CPU, so a list answer spends 1–2 minutes before its first word. Ollama's thread and batch settings didn't change that measurably, and qwen2.5:3b halved the time but fell to 7 of 12 list answers complete (see EVALUATION.md, "Where the time goes"). Ordinary answers read about 14–23% fewer prompt tokens since passages skip repeated lines, list answers read only the list they are about, and the models load in the background when the app starts. A long list answer takes 2–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
 - **Very long lists only get details for what fits:** about 30 releases fit in the context budget for retrieved passages. The rest are named in a closing note from the document's headings, without details.
-- **Unrelated documents are told apart by their titles:** a question that names what a document is about ("the gym") is answered without documents that never mention it. If a general document holds the answer without naming it, you get "I don't know" with that sentence quoted below. A question that names no title can still get facts of the wrong document.
+- **Unrelated documents are told apart by their titles:** a question that names what a document is about ("the gym") is answered without documents that never mention it. If a general document holds the answer without naming it, you get "I don't know" with that sentence quoted below. A question that names no title can still get facts of the wrong document. Similar documents, such as the manuals of two models, are told apart when their titles differ in one word or number and their headings match.
 - **The list chooser sometimes can't decide, or picks the wrong list:** in 2 of 16 unseen list questions it keeps both candidate lists, so the answer can include unrelated sections. Between nested lists, the question's wording now decides (7 of 8 undecided cases, all correct). On 3 held-out changelog questions the chooser itself picked one release's sub-list instead of the changelog, and the wording rule never overrides it.
 - **How-to answers with code cite less:** on held-out how-to questions, 37% of sentences carry a citation (up from 15%), against about 60% for factual questions. Citations the model writes inside code are moved out so copied code still runs.
 - **Re-ranking can also push a right passage down:** on the 30 questions it was chosen on, it moved 5 answers up to rank 1 and 2 down. One of them fell out of the top 10.
@@ -253,6 +253,8 @@ rag/
   totals.py      totals, averages, counts and rows within limits, also per group
   worked_out.py  gives the model such a result as a passage to cite
   pdf_tables.py  tables in PDFs, from where their cells stand on the page
+  subject.py     leaves unrelated documents out of an answer about one of them
+  similar.py     two documents of one kind: keeps their facts apart
   pipeline.py    index → retrieve → generate → check, the core flow
   prompts.py     the system prompt, answer modes and the prompt for one answer
   lists.py       "list every X": find the list, expand retrieval, choose between lists, outline
@@ -300,7 +302,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 748 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 772 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 

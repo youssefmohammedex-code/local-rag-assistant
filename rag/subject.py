@@ -1,6 +1,7 @@
-"""Keep unrelated documents out of an answer about one of them. "At what times is the gym open?" was answered with the opening times of
+"""Keep other documents out of an answer about one of them. "At what times is the gym open?" was answered with the opening times of
 a nursery, because the terms of the gym don't say and the nursery's passage came next. When the question names what a document is about
-(a word of its title), passages of documents that never mention that word are left out.
+(a word of its title), passages of documents that never mention that word are left out, and those of documents of the same kind
+(rag.similar).
 
 Leaving out what scores far below the best passage was tried and dropped: in "What is the notice period, and may a child with a fever
 come?" the document with the notice period scores as low as an unrelated one (docs/EVALUATION.md, "Unrelated documents")."""
@@ -13,19 +14,12 @@ from rag.bm25 import tokenize
 from rag.changes import _sentences
 from rag.loaders import pretty_source
 from rag.rerank import RerankUnavailable
+from rag.similar import KIND_WORDS, MAX_TITLE_WORDS, others_of_its_kind
 from rag.store import Hit, VectorStore
 from rag.versions import _opening, bare_title
 
 MAX_NOTED = 2  # documents quoted below a refusal
 MIN_SENTENCE_WORDS, MAX_QUOTE = 4, 300  # a shorter one is a heading
-MAX_TITLE_WORDS = 10  # a longer first line is a sentence, not a title
-# Words of titles that say what kind of text it is, not what it is about.
-_KINDS = frozenset(w for word in (
-    "agreement agreements appendix article changelog chapter club condition conditions contract contracts copy description details "
-    "document documentation documents draft edition everything facts faq file files form general guide guideline guidelines handbook help "
-    "how index info information instructions introduction letter list manual member members note notes office overview page part plan "
-    "policy policies procedure project questions readme reference regulations report rule rules section service services summary system "
-    "team terms text tool tools tutorial use user using version what work year").split() for w in tokenize(word))
 # Between two topics of one question: each part has to name the subject, or the other topic may be in another document.
 _PARTS = re.compile(r"[,;?]|\b(?:and|or|but|than|versus|vs|with|without|like|as|both|either|compared|instead|besides|unlike)\b", re.I)
 
@@ -35,7 +29,7 @@ def subject_words(store: VectorStore, source: str) -> frozenset[str]:
     title = _opening(store, source)[0]
     if len(title.split()) > MAX_TITLE_WORDS or "<" in title or "://" in title:  # a sentence, or the markup of a logo
         title = pretty_source(source)
-    return frozenset(w for w in tokenize(" ".join(bare_title(title))) if len(w) > 2 and not w.isdigit()) - _KINDS
+    return frozenset(w for w in tokenize(" ".join(bare_title(title))) if len(w) > 2 and not w.isdigit()) - KIND_WORDS
 
 
 def _subjects(question: str, hits: list[Hit], store: VectorStore) -> frozenset[str]:
@@ -44,8 +38,10 @@ def _subjects(question: str, hits: list[Hit], store: VectorStore) -> frozenset[s
 
 
 def about_subject(question: str, hits: list[Hit], store: VectorStore) -> list[Hit]:
-    """The hits without those of unrelated documents. All of them when the question names no document's subject, or when it may have a
-    second topic."""
+    """The hits without those of unrelated documents, and of others like the one it names. All of them when the question names no
+    document's subject. When it may have a second topic, only those like the one named are left out."""
+    if similar := others_of_its_kind(question, hits, store):
+        hits = [h for h in hits if h.source not in similar]
     sources = list(dict.fromkeys(h.source for h in hits))
     if len(sources) < 2:
         return hits
@@ -70,7 +66,8 @@ def not_used_note(question: str, hits: list[Hit], kept: list[Hit], store: Vector
     if not quotes:
         return ""
     subjects = _subjects(question, hits, store)
-    asked = " or ".join(dict.fromkeys(f"“{w}”" for w in re.findall(r"\w+", question) if subjects & set(tokenize(w))))
+    names = list(others_of_its_kind(question, hits, store).values()) or [w for w in re.findall(r"\w+", question) if subjects & set(tokenize(w))]
+    asked = " or ".join(dict.fromkeys(f"“{w}”" for w in names))
     return f"\n\nClose, but from documents that never mention {asked}:\n" + "\n".join(quotes)
 
 

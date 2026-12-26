@@ -40,6 +40,7 @@ from rag.pdf import scanned_pages
 from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
 from rag.repair import FillerRepair, follows_list
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
+from rag.similar import add_missing_sections
 from rag.store import Hit, VectorStore
 from rag.subject import about_subject, not_used_note
 from rag.versions import ListedVersion, add_versions, other_versions_note
@@ -256,7 +257,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
             if ordinary or answered is not hits:
                 self._list_plans.pop(question, None)
                 self._listed_versions.pop(question, None)
-                return add_versions(question, answered, self.store)
+                return add_versions(question, add_missing_sections(question, answered, self.store), self.store)
         return add_versions(question, self._retrieve_list(question, k, mode, rerank), self.store)
 
 
