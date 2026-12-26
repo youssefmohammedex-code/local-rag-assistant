@@ -62,8 +62,10 @@ async function refresh() {
   show();
 }
 
+let failed = false; // the last question got no answer, and the page says why
+
 function show() {
-  const home = !conversation && !turns.length && !writing;
+  const home = !conversation && !turns.length && !writing && !failed;
   document.body.dataset.view = home ? "home" : "conversation";
   $("home").hidden = !home;
   $("turns").hidden = $("dock").hidden = home;
@@ -170,6 +172,7 @@ async function go(id, { push = true } = {}) {
   for (const open of document.querySelectorAll(":popover-open")) open.hidePopover();
   writing?.view.end();
   writing = null; // the server keeps writing and saves the answer
+  failed = false;
   conversation = elsewhere ? null : id;
   turns = loaded;
   if (push) history.pushState({}, "", conversation ? `/c/${conversation}` : "/");
@@ -223,6 +226,7 @@ async function ask(question, fresh = false) {
   const view = draftView(question, { open: openDocument, usual: usualTime() });
   if (fresh) turns = turns.slice(0, -1);
   writing = { view, question, stopping: new AbortController() };
+  failed = false;
   const { signal } = writing.stopping;
   box.value = "";
   fit();
@@ -263,8 +267,14 @@ async function ask(question, fresh = false) {
     scrollTo(0, at);
     try { await refresh(); } catch { show(); }
   } else if (failure) {
-    view.fail(failure, () => { view.node.remove(); ask(question, fresh); });
+    failed = true;
+    view.fail(failure, () => {
+      if (state.writing) return toast("warning", "Another answer is still being written. Ask again in a moment.");
+      view.node.remove();
+      return ask(question, fresh);
+    });
     try { await refresh(); } catch { show(); }
+    if (state.writing) wait(mine); // another tab's answer
   } else { // stopped: the question goes back to where it was typed
     if (!box.value) box.value = question;
     fit();
