@@ -2041,3 +2041,29 @@ draws the wrong conclusion from one. The sentence must be in one of the best thr
 - **New questions, written after the code** (`python eval/exceptions.py rules`): 14 of 15 as expected, 4 of them questions where nothing should be shown. The miss is "only allowed on the lower field".
 - **The 36 questions above:** a rule is shown for 24, and for 5 of the 10 wrong answers. The other 5 are about rules without such a word ("Drilling is also not allowed on Sundays").
 - **Ordinary questions:** 1 of the 93 yes/no questions of the public question sets shows a rule, and it is the right one.
+
+### Unrelated documents
+
+With several documents in one folder, an answer about one can take facts from another. `eval/mixing.py` asks 36 questions about five folders of made-up documents (a gym next to a nursery, a pool next to a museum); the answers are in `eval/results/mixing_answers.jsonl`, read by hand.
+
+**The harmful case is a question that the right document doesn't answer.** "At what times is the gym open?" got "The gym is open from 7:30 to 17:00 [3]", the opening times of the nursery. "Is music allowed in the sauna?" got "No", a rule of a camping site.
+
+**What was built** (`rag/subject.py`): when the question names what a document is about, by a word of its title, passages of documents that never mention that word are left out. If the answer then is "I don't know", the closest sentences of those documents are quoted
+below it with their source, chosen by the re-ranker and copied by code.
+
+| Questions, right answers | Before | Now |
+|---|---|---|
+| The document asked about doesn't say | 7 of 12 | 12 of 12 |
+| The answer is in a general document that doesn't name the subject | 2 of 4 | 1 of 4, and 1 quoted below "I don't know" |
+| All others: one document answers, or several are needed | 13 of 20 | 13 of 20 |
+
+- **The cost** is the second row: "Where do I complain about the museum?" was answered from a page about all buildings of the town, which never mentions the museum. Now the answer is "I don't know", followed by that sentence ("... go to the desk in the town hall, room 12").
+- **Order of the work:** the first set shaped the rule. In the first run of the next two, one answer was still wrong (a dog in the garden), because the rule kept out when the best passage came from another document; that condition was removed. The fourth set was written to break the
+  rule and led to the quotes. The fifth confirms the final code: its one false answer is gone and no right one was lost.
+- **Two topics:** in "Can I end my gym contract, and what does lunch cost?" only the first half names a document, so nothing is left out. 10 such questions lost no document they need.
+- **Public questions:** 146 with a known answer text, 63 of them with passages of several documents. The rule acts on 4 and never removes the answer. Few of them name a title, so this shows little beyond that it rarely interferes.
+- **Tried and dropped: leaving out what scores far below the best passage.** On the public questions it looked perfect, with no answer lost at any limit. But they all have one topic. In "What is the notice period, and may a child with a fever come?" the document with the notice period
+  scores 10 points below the best passage, like an unrelated one.
+
+**Not covered:** questions that name no title word ("What happens if I am late?"); documents without a telling title or file name; an answer that says it found nothing in other words than "I don't know" gets no quotes; and mix-ups between two documents that are both about the question (the
+model says that both coffee machines have a milk frother).
