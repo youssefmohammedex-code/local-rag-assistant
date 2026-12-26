@@ -34,6 +34,7 @@ from rag.display import without_citations
 from rag.errors import LOCKED_HINT, friendly_error
 from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, document_files, pretty_source, save_document
 from rag.pdf import scanned_note
+from rag.pdf_pages import PdfPages, version
 from rag.pipeline import MODES, IngestReport, RAGPipeline
 from rag.store import Hit
 from rag.web.markup import answer_html, document_html
@@ -107,6 +108,7 @@ class DocChat:
         self.job: Job | None = None
         self.stops = 0  # how often Stop was pressed
         self.unreadable: set[str] = set()  # files without text aren't "new" every time
+        self.pages = PdfPages()
         self._starters: tuple[str, dict[str, str]] = ("", {})
         self._models: tuple[float, list[str]] = (float("-inf"), [])
 
@@ -144,9 +146,20 @@ class DocChat:
             return None
         markdown = not source.lower().endswith((".pdf", ".txt"))
         title = parts[0][0].split(" > ")[0] if parts[0][0] else book_name(source)
-        return {"source": source, "title": title, "pdf": source.lower().endswith(".pdf"),
+        pages: dict = {}
+        if path := self.pdf_path(source):
+            try:
+                pages = {"pages": self.pages.sizes(path), "version": version(path)}
+            except Exception:  # PDFium can't read every file that pypdf can: then the text has to do
+                pass
+        return {"source": source, "title": title, "pdf": source.lower().endswith(".pdf"), **pages,
                 "sections": [{"section": section, "name": section.split(" > ")[-1], "depth": section.count(" > "), "page": page,
                               "html": document_html(text, markdown)} for section, page, text in parts]}
+
+    def pdf_path(self, source: str) -> Path | None:
+        docs = self.pipeline.settings.docs_dir.resolve()
+        path = (docs / source).resolve()
+        return path if path.is_relative_to(docs) and path.suffix.lower() == ".pdf" and path.is_file() else None
 
     # ---------- answers ----------
 
@@ -322,6 +335,30 @@ def create_app(pipeline: RAGPipeline, any_host: bool = False) -> Starlette:
         found = await run_in_threadpool(chat.document, request.query_params.get("source", ""))
         return JSONResponse(found) if found else JSONResponse({"error": "This document is no longer in your library."}, 404)
 
+    async def pdf_page(request: Request) -> Response:
+        try:
+            path = chat.pdf_path(request.query_params["source"])
+            if path is None:
+                raise FileNotFoundError
+            picture = await run_in_threadpool(chat.pages.picture, path, int(request.query_params["page"]), int(request.query_params["width"]))
+        except Exception:  # a page that isn't there or can't be drawn
+            return JSONResponse({"error": "This page can't be shown."}, 404)
+        return Response(picture, media_type="image/png", headers={"cache-control": "private, max-age=604800"})  # the address holds the version
+
+    async def proof(request: Request) -> Response:
+        try:
+            data = await body_of(request)
+            path, page, marks = chat.pdf_path(str(data.get("source"))), data.get("page"), data.get("marks")
+            if path is None or type(page) is not int or not isinstance(marks, list) or len(marks) > 100:
+                raise ValueError("The page or its marks are missing.")
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, 400)
+        try:
+            places = await run_in_threadpool(chat.pages.find, path, page, [str(m)[:5000] for m in marks])
+        except Exception:
+            places = []
+        return JSONResponse({"places": [dataclasses.asdict(p) for p in places]})
+
     async def ask(request: Request) -> Response:
         try:
             data = await body_of(request)
@@ -393,7 +430,8 @@ def create_app(pipeline: RAGPipeline, any_host: bool = False) -> Starlette:
         Route("/", page), Route("/c/{name}", page), Route("/health", health),
         Route("/api/state", state), Route("/api/ask", ask, methods=["POST"]), Route("/api/stop", stop, methods=["POST"]),
         Route("/api/conversations/{name}", conversation, methods=["GET", "DELETE"]),
-        Route("/api/document", document), Route("/api/documents/{name}", upload, methods=["PUT"]), Route("/api/index", index, methods=["POST"]),
+        Route("/api/document", document), Route("/api/page", pdf_page), Route("/api/proof", proof, methods=["POST"]),
+        Route("/api/documents/{name}", upload, methods=["PUT"]), Route("/api/index", index, methods=["POST"]),
         Mount("/static", StaticFiles(directory=STATIC)),
     ]
     app = Starlette(routes=list(routes), middleware=[Middleware(Guard, any_host=any_host)])

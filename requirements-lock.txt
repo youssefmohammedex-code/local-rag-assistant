@@ -244,9 +244,13 @@ pandas==2.3.3 ; python_full_version < '3.11'
 pandas==3.1.2 ; python_full_version >= '3.11'
     # via streamlit
 pillow==12.3.0 ; python_full_version < '3.11'
-    # via streamlit
+    # via
+    #   -r requirements.txt
+    #   streamlit
 pillow==13.0.0 ; python_full_version >= '3.11'
-    # via streamlit
+    # via
+    #   -r requirements.txt
+    #   streamlit
 pluggy==1.7.0
     # via pytest
 propcache==0.5.4
@@ -285,6 +289,8 @@ pygments==2.21.0
     #   pytest
     #   rich
 pypdf==7.4.1
+    # via -r requirements.txt
+pypdfium2==5.16.1
     # via -r requirements.txt
 pypika==0.51.1
     # via chromadb

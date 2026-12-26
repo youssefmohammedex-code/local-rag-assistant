@@ -1,6 +1,9 @@
 chromadb>=0.5,<2
 ollama>=0.4
 pypdf>=4.0
+# Pictures of a PDF's pages (rag/pdf_pages.py). Streamlit installs Pillow anyway.
+pypdfium2>=5,<6
+pillow>=10
 snowballstemmer>=2.2
 # The web app (rag/web). Chroma and Streamlit install the first two anyway.
 starlette>=0.46,<2
