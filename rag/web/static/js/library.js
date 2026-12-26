@@ -9,6 +9,7 @@ const MANY = 18; // from here on they can be searched by name
 let colours = new Map();
 let spines = []; // {name, source, node} of every document, in the order of the shelf
 let coming = [];
+let taken = null; // the document that is open, whose book has left the shelf
 let up = new Set(); // the documents whose books stand up from the ledge
 let settled = false; // the books slide onto the shelf once, when the page opens
 
@@ -34,6 +35,10 @@ export function paint(node, source) {
   node.style.setProperty("--on", light(rgb) > 0.179 ? "#000" : "#fff");
   return node;
 }
+
+/** The books behind a conversation as a small bar in their colours; empty when nothing was proven. */
+export const bar = (sources) => h("i", { class: "books", "aria-hidden": "true" }, sources.slice(0, 5).map((source) => paint(h("i"), source)));
+export const nameOf = (source) => spines.find((s) => s.source === source)?.name ?? source;
 
 // ---------- the shelf ----------
 
@@ -123,6 +128,17 @@ export function lying(source, title, note, open) {
   return paint(open ? h("button", { type: "button", class: "lying", onclick: open }, inside) : h("div", { class: "lying" }, inside), source);
 }
 
+/** Takes the book of the opened document off the shelf, or with null puts it back. Returns the spine. */
+export function take(source) {
+  const spine = (name) => spines.find((s) => s.source === name)?.node;
+  const back = spine(taken);
+  back?.classList.remove("taken");
+  taken = source;
+  spine(source)?.classList.add("taken");
+  arrange(); // the shelf has another width now
+  return (back ?? spine(source))?.firstElementChild;
+}
+
 export function showLibrary(library, { open, waiting = [] }) {
   colours = new Map(library.map((d, i) => [d.source, colourAt((i + 0.5) / library.length)]));
   const kinds = library.map((d) => d.kind);
@@ -132,6 +148,7 @@ export function showLibrary(library, { open, waiting = [] }) {
   $("find-box").hidden = library.length <= MANY;
   if ($("find-box").hidden) $("find").value = "";
   spines = library.map((d, i) => book(d, i, kindOf(d), open));
+  spines.find((s) => s.source === taken)?.node.classList.add("taken");
   coming = waiting.map((name) => h("li", { class: "coming" }, h("div", { class: "spine" }, h("span", { class: "name", "data-name": name }, name))));
   $("shelf").classList.toggle("settle", !settled && library.length > 0);
   settled ||= library.length > 0;

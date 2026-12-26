@@ -39,6 +39,8 @@ button:disabled { cursor: default; }
 .solid:hover { background: light-dark(#3a3b3e, #fff); }
 .small { font-size: .95rem; color: var(--soft); }
 
+select { appearance: none; padding-right: 2.1rem !important; background: conic-gradient(from -45deg at 50% 100%, currentColor 90deg, #0000 0) right .8rem top calc(50% + 1px) / 12px 6px no-repeat, var(--wash) !important; text-overflow: ellipsis; }
+
 /* ---------- the bar ---------- */
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem 1.5rem; padding-block: 1rem; }
 .wordmark { padding: 0 .4rem; margin-left: -.4rem; background: var(--mark); color: var(--mark-ink); font-weight: 700; font-size: 1.25rem; letter-spacing: -.015em; text-decoration: none; }
@@ -70,9 +72,15 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .below :is(button, a) { display: flex; gap: 1rem; justify-content: space-between; width: 100%; padding: .22rem 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; font: 400 1.15rem/1.4 var(--serif); }
 .below :is(button, a):hover { text-decoration: underline; text-underline-offset: .22em; }
 #starters button { justify-content: flex-start; gap: .75rem; }
+/* The books a line is about, in their colours */
+.books { flex: none; align-self: stretch; display: flex; flex-direction: column; width: .5rem; margin-block: .2rem; }
+.books i { flex: 1; background: var(--b); }
+.books:empty { box-shadow: inset 0 0 0 1.5px var(--line); }
 #starters button::before { content: ""; flex: none; width: .5rem; margin-block: .2rem; background: var(--b); }
 #starters span { flex: none; max-width: 70%; }
 #starters small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.below a { justify-content: flex-start; gap: .75rem; }
+.below a small { margin-left: auto; }
 .below a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .below small { flex: none; font: 400 1rem/1.65rem var(--sans); color: var(--soft); }
 
@@ -90,6 +98,7 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .spine { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 100%; padding: 1.1rem 0 .9rem; border: 0; background: linear-gradient(90deg, #0000 calc(100% - 1.5px), #0000002e 0) var(--b); color: var(--on); transition: translate .18s cubic-bezier(.2, .8, .3, 1), opacity .18s; }
 :is(button.spine:hover, .lifted .spine) { translate: 0 -10px; box-shadow: 0 10px var(--b); }
 .shelf:has(.lifted) li:not(.lifted) .spine { opacity: .25; }
+.taken .spine { visibility: hidden; } /* it lies open next to the shelf */
 .spine:focus-visible { outline: 3px solid var(--on); outline-offset: -7px; }
 .name { flex: 1; min-height: 0; max-width: calc(100% - 6px); writing-mode: vertical-rl; align-self: center; font: 400 var(--size, 1.5rem)/1.12 var(--serif); letter-spacing: -.012em; text-align: left; text-wrap: balance; overflow: hidden; }
 .spine small { margin-top: .6rem; font-size: .8rem; line-height: 1.2; }
@@ -144,6 +153,7 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .cite, .number { padding: .16em .5em; border-radius: 3px; background: var(--mark); color: var(--mark-ink); font: 650 1rem/1.4 var(--sans); font-variant-numeric: tabular-nums; text-decoration: none; }
 .prose .cite { font-size: .72em; vertical-align: .14em; }
 .number:hover, .cite:is(:hover, .pointed):not(.doubt) { background: var(--ink); color: var(--paper); }
+:is(.cite, .number).open:not(:hover, .pointed) { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--soft); }
 :is(.cite, .number).doubt { background: none; color: var(--alarm); box-shadow: inset 0 0 0 1.5px var(--alarm); }
 :is(.cite, .number).doubt::after { content: "?"; }
 :is(.cite, .number).doubt:hover { background: var(--alarm); color: var(--paper); }
@@ -216,7 +226,7 @@ summary:hover { color: var(--ink); }
 .cover .long { font-size: clamp(1.05rem, 1.55vw, 1.5rem); }
 .paper { flex: 1; min-width: 0; overflow-y: auto; scrollbar-width: thin; }
 .paper > header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: .5rem .7rem; padding: .9rem clamp(1.1rem, 3vw, 3rem); background: var(--paper); }
-.paper > header select { flex: 0 1 auto; min-width: 0; max-width: 19rem; padding: .42rem .6rem; border: 0; border-radius: 3px; background: var(--wash); }
+.paper > header select { flex: 0 1 19rem; min-width: 0; padding: .42rem .6rem; border: 0; border-radius: 3px; background: var(--wash); }
 .paper .close { margin-left: auto; }
 @media (max-width: 760px) { .paper .choice { order: -2; } .paper .choice ~ .close { order: -1; } }
 .choice { display: flex; border-radius: 3px; background: var(--wash); }
@@ -242,13 +252,16 @@ summary:hover { color: var(--ink); }
 ::highlight(proof) { background-color: #ffe14a; color: #0e0e0f; }
 /* Beside a conversation the document takes the place of the pages, and the answer stays readable */
 @media (min-width: 1000px) {
-  .beside[data-view="conversation"] :is(main, .bar, .ledge) { width: 48vw; margin-inline: 0; }
+  .beside { --large: clamp(1.5rem, 2.55vw, 3rem); }
+  .beside :is(main, .bar, .ledge) { width: 48vw; margin-inline: 0; }
   .beside[data-view="conversation"] .spread { grid-template-columns: minmax(0, 1fr); }
   .beside[data-view="conversation"] .evidence { display: none; }
   .beside[data-view="conversation"] .question:not(.long) { font-size: clamp(1.6rem, 2.6vw, 2.4rem); }
-  .beside[data-view="conversation"] .bar nav { gap: 0 1.3rem; }
+  .beside .below { grid-template-columns: minmax(0, 1fr); } .beside #recent { display: none; }
+  .beside .bar nav { gap: 0 1.3rem; }
 }
-@media (max-width: 1500px) { .beside[data-view="conversation"] .composer .length, .beside[data-view="conversation"] .bar .wide { display: none; } }
+@media (max-width: 2000px) { .beside .composer .length { display: none; } .beside .composer { grid-template-columns: minmax(0, 1fr) auto; } }
+@media (max-width: 1500px) { .beside .bar .wide { display: none; } }
 ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .3s; animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
 ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 ::view-transition-old(shelf), ::view-transition-new(shelf) { height: auto; }
@@ -267,7 +280,8 @@ summary:hover { color: var(--ink); }
 .panel h3 { margin-top: 1.5rem; font-size: 1rem; font-weight: 400; color: var(--soft); }
 .panel .small { margin-top: 1.6rem; }
 #past li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
-#past a { flex: 1; min-width: 0; padding: .35rem 0; color: inherit; text-decoration: none; font: 400 1.12rem/1.35 var(--serif); overflow-wrap: anywhere; }
+#past a { display: flex; gap: .75rem; flex: 1; min-width: 0; padding: .35rem 0; color: inherit; text-decoration: none; font: 400 1.12rem/1.35 var(--serif); overflow-wrap: anywhere; }
+#past .books { width: .4rem; }
 #past a:hover { text-decoration: underline; text-underline-offset: .22em; }
 #past [aria-current] { font-weight: 700; }
 .remove { flex: none; padding: .2rem .4rem; border: 0; border-radius: 3px; background: none; color: var(--soft); font-size: .95rem; }

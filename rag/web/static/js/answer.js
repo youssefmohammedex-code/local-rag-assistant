@@ -32,6 +32,8 @@ export function turnView(turn, { open, again }) {
     link.setAttribute("aria-label", link.classList.contains("doubt") ? `Passage ${link.textContent}, which may not prove this` : `Passage ${link.textContent}`);
     if (link.classList.contains("doubt")) link.title = "This passage may not prove the sentence";
   }
+  const unproven = new Set(turn.cited.filter((p) => !p.marks.length).map((p) => `#${turn.name}-${p.n}`));
+  for (const link of answer.querySelectorAll(".cite:not(.doubt)")) link.classList.toggle("open", unproven.has(link.hash)); // too short a sentence to check
   if (turn.issues.length) {
     answer.append(h("section", { class: "caution" }, h("h3", {}, turn.verdict), h("ul", {}, turn.issues.map((i) => h("li", {}, linked(i, turn.name))))));
   }
@@ -62,9 +64,9 @@ export function turnView(turn, { open, again }) {
     return links.indexOf(own.find((link) => !link.classList.contains("doubt")) ?? own[0]);
   };
   const cited = turn.cited.map((p) => [firstUse(p), p]).sort(([a], [b]) => a - b).map(([, p]) => p);
-  const proves = (p) => links.some((link) => link.hash === `#${turn.name}-${p.n}` && !link.classList.contains("doubt"));
+  const like = (p) => links.find((link) => link.hash === `#${turn.name}-${p.n}` && !link.classList.contains("doubt"))?.className.replace("cite", "number") ?? "number doubt";
   const proof = (p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
-    h("p", { class: "place" }, h("a", { class: proves(p) ? "number" : "number doubt", href: `#${turn.name}`, "aria-label": `Passage ${p.n}: back to the sentence that cites it`, title: "Back to the sentence" }, p.n), h("span", {}, p.place)),
+    h("p", { class: "place" }, h("a", { class: like(p), href: `#${turn.name}`, "aria-label": `Passage ${p.n}: back to the sentence that cites it`, title: "Back to the sentence" }, p.n), h("span", {}, p.place)),
     h("div", { class: "quote", html: p.html }),
     !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
     h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document"));
@@ -77,7 +79,7 @@ export function turnView(turn, { open, again }) {
 
   const node = h("article", { class: "turn", id: turn.name }, heading(turn.question, turn.searched),
     h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, cited.map((p, i) => sheet([p], open, proof, cited[i - 1]?.source === p.source)), others)));
-  node.books = cited.filter(proves).map((p) => p.source); // they stand up from the ledge
+  node.books = turn.books; // they stand up from the ledge
   return node;
 }
 

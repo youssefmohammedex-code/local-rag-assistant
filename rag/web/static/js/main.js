@@ -3,7 +3,7 @@
 import * as api from "./api.js";
 import { draftView, linkCitations, placeProofs, turnView } from "./answer.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
-import { outOfStep, showLibrary, showStarters, standUp } from "./library.js";
+import { bar, nameOf, outOfStep, showLibrary, showStarters, standUp } from "./library.js";
 import { closeDocument, openDocument } from "./reader.js";
 
 let state = null; // what the server last said about the library, conversations and models
@@ -108,7 +108,7 @@ function when(updated) {
 }
 
 function linkTo(c, ...inside) {
-  return h("a", { href: `/c/${c.id}`, title: c.title, "aria-current": c.id === conversation ? "page" : undefined, onclick: (e) => {
+  return h("a", { href: `/c/${c.id}`, title: [c.title, ...c.books.map(nameOf)].join("\n"), "aria-current": c.id === conversation ? "page" : undefined, onclick: (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     go(c.id);
@@ -118,7 +118,7 @@ function linkTo(c, ...inside) {
 function showPast() {
   $("recent").hidden = !state.conversations.length;
   const once = [...new Map(state.conversations.toReversed().map((c) => [c.title, c])).values()].sort((a, b) => b.updated - a.updated);
-  $("recent-list").replaceChildren(...once.slice(0, 3).map((c) => h("li", {}, linkTo(c, h("span", {}, c.title), h("small", {}, when(c.updated))))));
+  $("recent-list").replaceChildren(...once.slice(0, 3).map((c) => h("li", {}, linkTo(c, bar(c.books), h("span", {}, c.title), h("small", {}, when(c.updated))))));
   $("conversations-button").hidden = !state.conversations.length;
   $("find-past-box").hidden = state.conversations.length <= MANY;
   if ($("find-past-box").hidden) $("find-past").value = "";
@@ -138,7 +138,7 @@ function showPast() {
       }
       forget(c.id);
     } }, "Delete");
-    return h("li", {}, linkTo(c, c.title), c.id !== state.writing?.conversation && remove);
+    return h("li", {}, linkTo(c, bar(c.books), h("span", {}, c.title)), c.id !== state.writing?.conversation && remove);
   })))));
 }
 

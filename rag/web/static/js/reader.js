@@ -3,7 +3,7 @@
 
 import { getDocument, getProof, pagePicture } from "./api.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
-import { paint } from "./library.js";
+import { paint, take } from "./library.js";
 
 const panel = $("reader");
 let cameFrom = null; // gets the focus back when the document is closed
@@ -40,6 +40,7 @@ export async function openDocument(source, { section, page, marks = [], from } =
     if (from) from.style.viewTransitionName = "";
     panel.hidden = false;
     document.body.classList.add("beside");
+    take(doc.source);
     current.paper.style.setProperty("--head", `${current.paper.firstElementChild.offsetHeight}px`); // long titles take two lines
     showPlace("auto");
     panel.focus({ preventScroll: true }); // only now: what is hidden can't have the focus
@@ -51,19 +52,23 @@ export function closeDocument() {
   latest++;
   if (panel.hidden) return;
   const turn = cameFrom?.closest?.(".turn");
+  let spine = null;
   transition(() => {
     panel.hidden = true;
     current = null;
     document.body.classList.remove("beside");
+    spine = take(null);
+    if (spine?.checkVisibility()) spine.style.viewTransitionName = "book"; // back to its place on the shelf
     turn?.scrollIntoView({ block: "start" });
-    (cameFrom?.isConnected ? cameFrom : $("question")).focus({ preventScroll: true }); // only now: next to an open document it is hidden
-  });
+    const back = cameFrom?.isConnected ? cameFrom : cameFrom?.matches?.(".spine") && spine?.checkVisibility() ? spine : $("question"); // the shelf can be a new one
+    back.focus({ preventScroll: true }); // only now: next to an open document it is hidden
+  }).then(() => { if (spine) spine.style.viewTransitionName = ""; });
   globalThis.CSS?.highlights?.delete("proof");
 }
 
 function build(doc) {
   const text = h("div", { class: "text" });
-  const contents = h("select", { "aria-label": "Go to a section" }, h("option", { value: "" }, "Go to a section"));
+  const contents = h("select", { "aria-label": "Go to a section" }, h("option", { value: "", hidden: true }, "Go to a section")); // it says where you are
   let lastPage = 0;
   const parts = doc.sections.map((s, i) => {
     const node = h("section", {},
@@ -93,6 +98,21 @@ function build(doc) {
     leaves, text);
   paint(panel, doc.source).replaceChildren(h("div", { class: "cover", "aria-hidden": "true" }, h("span", { class: doc.title.length > 40 && "long" }, doc.title)), paper);
   current = { doc, parts, paper, text, leaves };
+  let looking = 0;
+  const look = () => { looking ||= requestAnimationFrame(() => { looking = 0; showWhere(contents); }); };
+  paper.addEventListener("scroll", look, { passive: true });
+  new ResizeObserver(look).observe(paper);
+}
+
+/** The closed list of sections says which page or section is being read. */
+function showWhere(contents) {
+  if (!current) return;
+  const { doc, parts, paper, text, leaves } = current;
+  const line = paper.getBoundingClientRect().top + paper.clientHeight * 0.35;
+  const above = (node) => node.getBoundingClientRect().top < line;
+  const here = text.hidden ? `Page ${Math.max(1, [...leaves.children].findLastIndex(above) + 1)} of ${leaves.childElementCount}`
+    : parts.findLast((p) => p.name && p.name !== doc.title && above(p.node))?.name;
+  contents.options[0].textContent = here ?? "Go to a section";
 }
 
 const inPages = () => Boolean(current.leaves) && !asText;
