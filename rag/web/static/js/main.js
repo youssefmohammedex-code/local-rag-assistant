@@ -1,9 +1,9 @@
 // DocChat's page: what is shown, and what happens when something is clicked, typed or dropped.
 
 import * as api from "./api.js";
-import { draftView, linkCitations, turnView } from "./answer.js";
-import { $, h, smooth, toast, transition } from "./dom.js";
-import { outOfStep, showLibrary } from "./library.js";
+import { draftView, keepInView, linkCitations, turnView } from "./answer.js";
+import { $, h, plural, smooth, toast, transition } from "./dom.js";
+import { filterShelf, outOfStep, showLibrary } from "./library.js";
 import { closeDocument, openDocument } from "./reader.js";
 
 let state = null; // what the server last said about the library, conversations and models
@@ -65,62 +65,88 @@ async function refresh() {
 function show() {
   const home = !conversation && !turns.length && !writing;
   document.body.dataset.view = home ? "home" : "conversation";
-  showLibrary(state.library, { open: openDocument, add: () => $("files").click(), waiting: adding });
+  $("home").hidden = !home;
+  $("turns").hidden = $("dock").hidden = home;
+  const slot = $(home ? "home-slot" : "dock");
+  if ($("composer").parentElement !== slot) { // the same box, on the desk or below the conversation
+    const typing = document.activeElement === box;
+    slot.append($("composer"));
+    if (typing) box.focus({ preventScroll: true });
+  }
+  showLibrary(state.library, { open: openDocument, waiting: adding });
   $("files").accept = state.supported.join(",");
-  showIntro();
+  const ready = state.library.length > 0;
+  const empty = !ready && !adding.length;
+  $("first").hidden = !empty;
+  $("home-slot").hidden = $("add").hidden = empty;
+  $("headline").textContent = ready || adding.length ? "Ask your documents" : "Put your first document on the shelf";
+  $("lead").textContent = ready || adding.length ? "" : "Drop PDFs, Word files, web pages, Markdown or text anywhere on this page, or choose them here. They stay on this computer.";
+  $("lead").hidden = !$("lead").textContent;
   $("starters").replaceChildren(...(adding.length ? [] : state.starters).map((q) => h("li", {}, h("button", { type: "button", onclick: () => ask(q) }, q))));
   showPast();
   showNotice();
   showSettings();
-  const ready = state.library.length > 0;
   box.disabled = !ready;
-  box.placeholder = !ready ? "Add a document first, then ask about it" : home ? "Ask a question about your documents" : "Ask a follow-up, or something new";
+  box.placeholder = !ready ? "Add a document first" : home ? "What do you want to know?" : "Ask a follow-up, or something new";
   const busy = Boolean(writing || state.writing);
   $("send").hidden = busy;
   $("send").disabled = !ready || !box.value.trim();
   $("stop").hidden = !busy;
 }
 
-function showIntro() {
-  $("intro").replaceChildren(...(state.library.length || adding.length
-    ? [h("h1", {}, "Ask your documents"), h("p", {}, "Answers come from your own files, with ", h("mark", {}, "the sentence that proves it"), " next to them.")]
-    : [h("h1", {}, "Put your first document on the shelf"),
-      h("p", {}, "Drop PDFs, Word files, web pages, Markdown or text anywhere on this page. They stay on this computer.")]));
+const DAY = 86400;
+function when(updated) {
+  const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
+  if (updated >= midnight) return "Today";
+  if (updated >= midnight - DAY) return "Yesterday";
+  return new Date(updated * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: updated < midnight - 300 * DAY ? "numeric" : undefined });
+}
+
+function linkTo(c, ...inside) {
+  return h("a", { href: `/c/${c.id}`, title: c.title, "aria-current": c.id === conversation ? "page" : undefined, onclick: (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    go(c.id);
+  } }, ...inside);
 }
 
 function showPast() {
-  $("past-section").hidden = !state.conversations.length;
-  $("past").replaceChildren(...state.conversations.map((c) => {
-    const link = h("a", { href: `/c/${c.id}`, title: c.title, "aria-current": c.id === conversation ? "page" : undefined, onclick: (e) => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-      e.preventDefault();
-      go(c.id);
-    } }, c.title);
+  $("recent").hidden = !state.conversations.length;
+  $("recent-list").replaceChildren(...state.conversations.slice(0, 4).map((c) => h("li", {}, linkTo(c, h("span", {}, c.title), h("small", {}, when(c.updated))))));
+  $("conversations-button").hidden = !state.conversations.length;
+  const days = new Map();
+  for (const c of state.conversations) days.set(when(c.updated), [...(days.get(when(c.updated)) ?? []), c]);
+  $("past").replaceChildren(...[...days].map(([day, list]) => h("section", {}, h("h3", {}, day), h("ul", {}, list.map((c) => {
     const remove = h("button", { type: "button", class: "remove", "aria-label": `Delete the conversation “${c.title}”`, onclick: () => {
       if (!remove.classList.contains("sure")) { // the second click deletes
         remove.classList.add("sure");
-        remove.textContent = "Delete?";
-        remove.addEventListener("blur", () => { remove.classList.remove("sure"); remove.textContent = "×"; }, { once: true });
-        remove.focus();
+        remove.textContent = "Really delete?";
+        remove.setAttribute("aria-label", `Really delete the conversation “${c.title}”?`);
+        remove.addEventListener("blur", () => { remove.classList.remove("sure"); remove.textContent = "Delete"; }, { once: true });
         return;
       }
       forget(c.id);
-    } }, "×");
-    return h("li", {}, link, c.id !== state.writing?.conversation && remove);
-  }));
+    } }, "Delete");
+    return h("li", {}, linkTo(c, c.title), c.id !== state.writing?.conversation && remove);
+  })))));
 }
 
 function showNotice() {
   const text = adding.length || state.indexing ? "" : outOfStep(state);
   $("notice").hidden = !text;
-  $("notice").replaceChildren(h("span", {}, text), h("button", { type: "button", onclick: () => readDocuments() }, "Update the shelf"));
+  $("notice").replaceChildren(text, " ", h("button", { type: "button", class: "plain", onclick: () => readDocuments() }, "Update the shelf"));
 }
 
 function showTurns() {
   $("turns").replaceChildren(...turns.map((t, i) => turnView(t, {
     open: openDocument, again: i === turns.length - 1 && !writing && (() => ask(t.question, true)),
   })));
+  settle();
 }
+
+const settle = () => keepInView($("turns"), innerHeight - $("dock").offsetHeight - 48);
+addEventListener("resize", settle);
+$("turns").addEventListener("toggle", settle, true); // unfolding something changes the height
 
 // ---------- conversations ----------
 
@@ -138,14 +164,14 @@ async function go(id, { push = true } = {}) {
   }
   const elsewhere = !loaded.length && state.writing?.conversation !== id;
   closeDocument();
-  closeMenu();
+  for (const open of document.querySelectorAll(":popover-open")) open.hidePopover();
   writing?.view.end();
   writing = null; // the server keeps writing and saves the answer
   conversation = elsewhere ? null : id;
   turns = loaded;
   if (push) history.pushState({}, "", conversation ? `/c/${conversation}` : "/");
   document.title = turns.length ? `${turns[0].question} – DocChat` : "DocChat";
-  await transition(() => { showTurns(); show(); scrollTo(0, 0); });
+  await transition(() => { show(); showTurns(); scrollTo(0, 0); });
   try { await refresh(); } catch { /* the page already shows what it had */ }
   if (state.writing) wait(mine);
   if (!conversation && matchMedia("(hover: hover)").matches) box.focus();
@@ -190,10 +216,9 @@ async function ask(question, fresh = false) {
   const { signal } = writing.stopping;
   box.value = "";
   fit();
-  closeDocument();
+  show();
   showTurns();
   $("turns").append(view.node);
-  show();
   view.node.scrollIntoView({ block: "start", behavior: smooth() });
 
   let finished = null;
@@ -265,6 +290,8 @@ $("stop").addEventListener("click", async () => {
 
 // ---------- adding documents ----------
 
+const pickFiles = () => $("files").click();
+
 async function readDocuments(files = [], full = false) {
   if (adding.length || state.indexing) {
     toast("warning", "Your documents are already being read. Try again in a moment.");
@@ -320,28 +347,16 @@ addEventListener("drop", (e) => {
 
 // ---------- the rest of the page ----------
 
-function closeMenu() {
-  document.body.classList.remove("menu-open");
-  $("shade").hidden = true;
-  $("menu").setAttribute("aria-expanded", "false");
-}
-$("menu").addEventListener("click", () => {
-  document.body.classList.add("menu-open");
-  $("shade").hidden = false;
-  $("menu").setAttribute("aria-expanded", "true");
-  $("side").querySelector("a").focus();
-});
-$("shade").addEventListener("click", closeMenu);
-
 for (const link of document.querySelectorAll("[data-home]")) link.addEventListener("click", (e) => { e.preventDefault(); go(null); });
-document.querySelector("[data-add]").addEventListener("click", () => { closeMenu(); $("files").click(); });
-$("documents").addEventListener("click", closeMenu);
+for (const button of document.querySelectorAll("[data-add]")) button.addEventListener("click", () => { $("documents-panel").hidePopover(); pickFiles(); });
+$("find").addEventListener("input", () => {
+  if (!$("find").value) $("count").textContent = plural(state.library.length, "document");
+  filterShelf();
+});
 addEventListener("popstate", () => go(location.pathname.match(/^\/c\/([0-9a-f]{32})$/)?.[1] ?? null, { push: false }));
 addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("settings").matches(":popover-open")) {
-    if (document.body.classList.contains("menu-open")) closeMenu();
-    else closeDocument();
-  } else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.target.closest("input, textarea, select")) {
+  if (e.key === "Escape" && !document.querySelector(":popover-open") && !e.target.closest("select, input[type=search]")) closeDocument();
+  else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.target.closest("input, textarea, select")) {
     e.preventDefault();
     box.focus();
   }
@@ -354,6 +369,7 @@ try {
   if (id) await go(id, { push: false });
   else if (state.writing) wait(visit);
 } catch (error) {
-  $("intro").replaceChildren(h("h1", {}, "DocChat can't open your library"), h("p", {}, error.message));
+  $("headline").textContent = "DocChat can't open your library";
+  $("lead").textContent = error.message;
 }
 document.body.classList.add("ready");

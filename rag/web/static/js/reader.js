@@ -1,4 +1,4 @@
-// An opened binder: the whole document, at the passage that proves an answer.
+// An opened binder: the whole document, at the passage that proves an answer. It stands beside the answer where there is room.
 
 import { getDocument } from "./api.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
@@ -7,9 +7,16 @@ import { colourOf } from "./library.js";
 const panel = $("reader");
 let cameFrom = null; // gets the focus back when the document is closed
 let latest = 0;
+let current = null; // {source, parts, paper} of the open document
+let proofs = []; // the ranges marked in it
+let at = 0;
 
 export async function openDocument(source, { section, page, marks = [], from } = {}) {
   const request = ++latest;
+  if (current?.source === source && !panel.hidden) { // the same document, at another place
+    find({ section, page, marks }, smooth());
+    return;
+  }
   let doc;
   try {
     doc = await getDocument(source);
@@ -18,59 +25,64 @@ export async function openDocument(source, { section, page, marks = [], from } =
     return;
   }
   if (request !== latest) return; // another one was opened meanwhile
-  if (panel.hidden) cameFrom = document.activeElement;
+  const wasOpen = !panel.hidden;
+  const turn = document.activeElement?.closest?.(".turn");
+  if (!wasOpen) cameFrom = document.activeElement;
   if (from) from.style.viewTransitionName = "binder";
-  const { parts, body } = build(doc);
-  const moved = transition(() => {
+  build(doc);
+  await transition(() => {
     if (from) from.style.viewTransitionName = "";
     panel.hidden = false;
-    document.body.classList.add("reading-open");
-    const paper = body.closest(".paper");
-    paper.style.setProperty("--head", `${paper.firstElementChild.offsetHeight}px`); // long titles take two lines
-    find(parts, body, { section, page, marks });
+    document.body.classList.add("beside");
+    current.paper.style.setProperty("--head", `${current.paper.firstElementChild.offsetHeight}px`); // long titles take two lines
+    find({ section, page, marks }, "auto");
     panel.focus({ preventScroll: true }); // only now: what is hidden can't have the focus
+    if (!wasOpen) turn?.scrollIntoView({ block: "start" }); // the answer got narrower, so it moved
   });
-  await moved;
 }
 
 export function closeDocument() {
-  if (panel.hidden) return;
   latest++;
+  if (panel.hidden) return;
+  const turn = cameFrom?.closest?.(".turn");
   transition(() => {
     panel.hidden = true;
-    document.body.classList.remove("reading-open");
+    current = null;
+    document.body.classList.remove("beside");
+    turn?.scrollIntoView({ block: "start" });
+    if (cameFrom?.isConnected) cameFrom.focus({ preventScroll: true }); // only now: next to an open document it is hidden
   });
   globalThis.CSS?.highlights?.delete("proof");
-  if (cameFrom?.isConnected) cameFrom.focus({ preventScroll: true });
 }
 
 function build(doc) {
-  const body = h("div", { class: "pages" });
-  const contents = h("ol", {});
+  const text = h("div", { class: "text" });
+  const contents = h("select", { "aria-label": "Go to a section" }, h("option", { value: "" }, "Go to a section"));
   let lastPage = 0;
   const parts = doc.sections.map((s, i) => {
-    const level = Math.min(s.depth + 2, 5);
-    const node = h("section", { id: `part-${i}` },
-      doc.pdf && s.page !== lastPage && h("p", { class: "page" }, `Page ${s.page}`),
-      s.name && s.name !== doc.title && h(`h${level}`, {}, s.name),
+    const node = h("section", {},
+      doc.pdf && s.page !== lastPage && h("p", { class: "page-number" }, `Page ${s.page}`),
+      s.name && s.name !== doc.title && h(`h${Math.min(s.depth + 1, 5)}`, {}, s.name),
       h("div", { class: "prose", html: s.html }));
     lastPage = s.page;
-    body.append(node);
-    if (s.name && s.name !== doc.title && s.depth <= 2) {
-      contents.append(h("li", { class: `d${s.depth}` },
-        h("button", { type: "button", onclick: () => node.scrollIntoView({ behavior: smooth(), block: "start" }) }, s.name)));
-    }
+    text.append(node);
+    if (s.name && s.name !== doc.title) contents.append(h("option", { value: i }, `${"\u2003".repeat(Math.max(0, s.depth - 1))}${s.name}`));
     return { ...s, node };
   });
+  contents.addEventListener("change", () => {
+    if (contents.value) parts[contents.value].node.scrollIntoView({ behavior: smooth(), block: "start" });
+    contents.value = "";
+  });
+  const next = h("button", { type: "button", class: "outlined", id: "next-proof", hidden: true, onclick: () => { at = (at + 1) % proofs.length; reveal(proofs[at], smooth()); } });
+  const paper = h("div", { class: "paper" },
+    h("header", {},
+      h("div", { class: "title" }, h("h2", {}, doc.title), h("small", {}, doc.source)),
+      h("button", { type: "button", class: "outlined", onclick: closeDocument }, "Close"),
+      h("div", { class: "tools" }, contents.childElementCount > 3 && contents, next)),
+    text);
   panel.className = `reader ${colourOf(doc.source)}`;
-  panel.replaceChildren(
-    h("div", { class: "cover" }, h("i", { class: "ring" }), h("i", { class: "ring" })),
-    h("div", { class: "paper" },
-      h("header", {}, h("div", {}, h("h1", {}, doc.title), h("small", {}, doc.source)),
-        h("button", { type: "button", class: "close", onclick: closeDocument }, "Close")),
-      h("div", { class: `inside${contents.childElementCount > 2 ? "" : " plain"}` },
-        contents.childElementCount > 2 && h("nav", { "aria-label": "Contents of the document" }, contents), body)));
-  return { parts, body };
+  panel.replaceChildren(h("div", { class: "cover", "aria-hidden": "true" }, h("i", { class: "ring" }), h("i", { class: "ring" })), paper);
+  current = { source: doc.source, parts, paper, text };
 }
 
 // ---------- finding the passage again ----------
@@ -94,37 +106,44 @@ function lettersOf(root) {
 }
 
 /** The ranges in `root` that hold the marked sentences. */
-export function rangesOf(root, marks) {
+function rangesOf(root, marks) {
   const { text, places } = lettersOf(root);
   const ranges = [];
   for (const mark of marks) {
     const wanted = [...mark].filter((c) => !SKIP.test(c)).join("");
-    const at = wanted ? text.indexOf(wanted) : -1;
-    if (at < 0) continue;
+    const start = wanted ? text.indexOf(wanted) : -1;
+    if (start < 0) continue;
     const range = document.createRange();
-    range.setStart(...places[at]);
-    const [last, offset] = places[at + wanted.length - 1];
+    range.setStart(...places[start]);
+    const [last, offset] = places[start + wanted.length - 1];
     range.setEnd(last, offset + 1);
     ranges.push(range);
   }
   return ranges;
 }
 
-function find(parts, body, { section, page, marks }) {
+function find({ section, page, marks }, behavior) {
+  const { parts, paper, text } = current;
   const highlights = globalThis.CSS?.highlights;
   highlights?.delete("proof");
-  if (section === undefined && page === undefined) {
-    body.closest(".paper").scrollTop = 0;
-    return;
+  proofs = [];
+  at = 0;
+  if (section === undefined && page === undefined) paper.scrollTo({ top: 0, behavior });
+  else {
+    const named = parts.filter((p) => p.section === section && p.section);
+    const part = named.find((p) => p.page === page) ?? named[0] ?? parts.find((p) => p.page === page);
+    if (part) proofs = rangesOf(part.node, marks);
+    if (!proofs.length) proofs = rangesOf(text, marks); // a passage can hold the end of the section before it
+    if (proofs.length && highlights) highlights.set("proof", new Highlight(...proofs));
+    if (proofs.length || part) reveal(proofs[0] ?? part.node, behavior);
   }
-  const named = parts.filter((p) => p.section === section && (!section || p.section));
-  const part = named.find((p) => p.page === page) ?? named[0] ?? parts.find((p) => p.page === page);
-  let ranges = part ? rangesOf(part.node, marks) : [];
-  if (!ranges.length) ranges = rangesOf(body, marks); // a passage can hold the end of the section before it
-  if (ranges.length && highlights) highlights.set("proof", new Highlight(...ranges));
-  const paper = body.closest(".paper");
-  const target = ranges[0] ?? part?.node;
-  if (!target) return;
+  const next = $("next-proof");
+  next.hidden = proofs.length < 2;
+  next.textContent = `Next of ${proofs.length} marks`;
+}
+
+function reveal(target, behavior) {
+  const { paper } = current;
   const top = target.getBoundingClientRect().top - paper.getBoundingClientRect().top + paper.scrollTop;
-  paper.scrollTop = top - (ranges.length ? paper.clientHeight * 0.3 : 90);
+  paper.scrollTo({ top: top - Math.max(paper.firstElementChild.offsetHeight + 24, paper.clientHeight * 0.28), behavior });
 }

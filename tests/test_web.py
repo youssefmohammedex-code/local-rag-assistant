@@ -10,9 +10,11 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
+from rag.citations import check_citations
 from rag.conversations import MAX_TITLE
+from rag.loaders import SUPPORTED_SUFFIXES
 from rag.web.markup import answer_html, document_html
-from rag.web.server import STATIC, create_app, serve
+from rag.web.server import _KINDS, STATIC, create_app, serve
 
 PAGE = {"x-docchat": "1"}  # the header the page sends
 ASK = {"mode": "detailed", "retrieval": "hybrid"}
@@ -172,7 +174,7 @@ def test_a_long_question_names_the_conversation_briefly(web):
 def test_the_library_and_a_document(web):
     client = web()
     state = client.get("/api/state").json()
-    assert state["library"] == [{"source": "Hut.md", "name": "Hut", "passages": state["library"][0]["passages"]}]
+    assert state["library"] == [{"source": "Hut.md", "name": "Hut", "passages": state["library"][0]["passages"], "kind": "Notes"}]
     assert state["pending"] == 0 and state["starters"] and state["model"] in state["models"]
     doc = client.get("/api/document", params={"source": "Hut.md"}).json()
     assert doc["title"] == "Hut" and [s["name"] for s in doc["sections"]][-2:] == ["Sleeping", "Meals"]
@@ -264,6 +266,29 @@ def test_a_link_opens_elsewhere_and_a_table_stays_one():
 
 def test_a_citation_number_stays_with_its_sentence():
     assert answer_html("It has 40 beds [1].", "t0") == '<p>It has 40 beds&nbsp;<a class="cite" href="#t0-1">1</a>.</p>\n'
+
+
+def test_only_the_citation_that_failed_the_check_is_marked():
+    passages = ["There are 40 beds in the hut.", "Breakfast is served at seven in the morning."]
+    answer = "## Beds\n- There are 40 beds in the hut [1]. Dinner costs 90 dollars per person [1, 2].\n- Breakfast is served at seven [2]."
+    page = answer_html(answer, "t0", check_citations(answer, passages))
+    assert re.findall(r'class="cite( doubt)?" href="#t0-(\d)"', page) == [("", "1"), (" doubt", "1"), (" doubt", "2"), ("", "2")]
+    assert "\ue000" not in page
+
+
+def test_a_mark_in_the_answer_itself_changes_nothing():
+    assert answer_html("One\ue000 two [1].", "t0") == answer_html("One two [1].", "t0")
+
+
+def test_every_kind_of_document_has_a_name_for_its_binder():
+    assert set(_KINDS) == SUPPORTED_SUFFIXES
+
+
+def test_the_page_has_every_element_its_scripts_look_up():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    scripts = "".join(f.read_text(encoding="utf-8") for f in (STATIC / "js").glob("*.js"))
+    wanted = set(re.findall(r'\$\("([a-z-]+)"\)', scripts)) - {"next-proof"}  # made by the reader itself
+    assert len(wanted) > 20 and wanted <= set(re.findall(r'id="([a-z-]+)"', page))
 
 
 def test_code_keeps_its_brackets():

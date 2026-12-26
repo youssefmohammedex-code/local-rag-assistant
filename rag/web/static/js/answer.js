@@ -1,23 +1,41 @@
-// A question with its answer on the left and what proves it on the right.
+// A question with its answer on the left, and on the right the pages it was taken from.
 
 import { h, plural, smooth, toast } from "./dom.js";
-import { colourOf } from "./library.js";
+import { colourOf, lying } from "./library.js";
 
 const heading = (question, searched) => [
   h("h2", { class: "question" }, question),
   searched && searched !== question && h("p", { class: "searched" }, `Understood as: ${searched}`),
 ];
 
-/** A finished answer. `open(source, {section, marks})` opens a document; `again` writes a new answer. */
+/** "… cites [1], but passage [2] matches it", with the numbers as links. */
+const linked = (text, name) => text.split(/((?<=cites |passage |\[\d+, |, )\[?\d+(?:, \d+)*\])/).flatMap((part, i) => (i % 2
+  ? part.match(/\d+/g).map((n) => h("a", { class: "cite", href: `#${name}-${n}`, "aria-label": `Passage ${n}` }, n)) : part));
+
+/** Passages of one document belong on one sheet, under one tab. */
+function byDocument(passages) {
+  const sheets = new Map();
+  for (const p of passages) sheets.set(p.source, [...(sheets.get(p.source) ?? []), p]);
+  return [...sheets.values()];
+}
+
+/** A finished answer. `open(source, {section, page, marks})` opens a document; `again` writes a new answer. */
 export function turnView(turn, { open, again }) {
+  const show = (p) => open(p.source, { section: p.section, page: p.page, marks: p.marks });
   const answer = h("div", { class: "answer" }, h("div", { class: "prose", html: turn.html }));
+  for (const link of answer.querySelectorAll(".cite")) {
+    link.setAttribute("aria-label", link.classList.contains("doubt") ? `Passage ${link.textContent}, which may not prove this` : `Passage ${link.textContent}`);
+    if (link.classList.contains("doubt")) link.title = "This passage may not prove the sentence";
+  }
+  if (turn.issues.length) {
+    answer.append(h("section", { class: "caution" }, h("h3", {}, turn.verdict), h("ul", {}, turn.issues.map((i) => h("li", {}, linked(i, turn.name))))));
+  }
   if (turn.rules.length) {
-    answer.append(h("section", { class: "rules" },
-      h("b", {}, "This rule has an exception, so check it yourself"), h("p", {}, "The model often draws the wrong conclusion from one."),
-      turn.rules.map((r) => h("blockquote", {}, r.text, " ", h("a", { class: "cite", href: `#${turn.name}-${r.n}` }, r.n)))));
+    answer.append(h("section", { class: "caution" }, h("h3", {}, "This rule has an exception, so check it yourself"), h("p", {}, "The model often draws the wrong conclusion from one."),
+      turn.rules.map((r) => h("blockquote", {}, r.text, " ", h("a", { class: "cite", href: `#${turn.name}-${r.n}`, "aria-label": `Passage ${r.n}` }, r.n)))));
   }
   const copy = h("button", {
-    type: "button", class: "quiet", onclick: async () => {
+    type: "button", class: "plain", onclick: async () => {
       try {
         await navigator.clipboard.writeText(turn.text);
         copy.textContent = "Copied";
@@ -28,27 +46,24 @@ export function turnView(turn, { open, again }) {
     },
   }, "Copy");
   answer.append(h("div", { class: "foot" },
-    turn.verdict && (turn.issues.length
-      ? h("details", { class: "verdict bad" }, h("summary", {}, turn.verdict), h("ul", {}, turn.issues.map((i) => h("li", {}, i))))
-      : h("span", { class: "verdict good" }, turn.verdict)),
-    turn.took && h("details", {}, h("summary", {}, turn.took), h("ul", {}, turn.details.map((d) => h("li", {}, d)))),
-    h("span", { class: "actions" }, copy, again && h("button", { type: "button", class: "quiet again", onclick: again }, "Write a new answer"))));
+    turn.verdict && !turn.issues.length && h("p", { class: "proven" }, turn.verdict),
+    copy, again && h("button", { type: "button", class: "plain", onclick: again }, "Write a new answer"),
+    turn.took && h("details", {}, h("summary", {}, turn.took), h("ul", {}, turn.details.map((d) => h("li", {}, d))))));
 
-  const card = (p) => {
-    const show = () => open(p.source, { section: p.section, page: p.page, marks: p.marks });
-    return h("article", { class: `proof ${colourOf(p.source)}`, id: `${turn.name}-${p.n}` },
-      h("header", {}, h("span", { class: "tab" }, p.n), h("span", {}, h("b", {}, p.title), h("small", {}, p.place))),
+  const sheet = (passages) => h("article", { class: `sheet ${colourOf(passages[0].source)}` },
+    h("h3", {}, h("button", { type: "button", class: "tab", title: `Open ${passages[0].title}`, onclick: () => open(passages[0].source) }, passages[0].title)),
+    h("div", { class: "page" }, passages.map((p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
+      h("p", { class: "place" }, h("span", { class: "number" }, p.n), p.place),
       h("div", { class: "quote", html: p.html }),
-      h("button", { type: "button", class: "quiet", onclick: show }, "Read it in the document"));
-  };
+      !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
+      h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document")))));
   const others = turn.others.length > 0 && h("details", { class: "others" },
-    h("summary", {}, plural(turn.others.length, turn.cited.length ? "other passage" : "passage"), " it read"),
-    h("ul", {}, turn.others.map((p) => h("li", { id: `${turn.name}-${p.n}` },
-      h("button", { type: "button", onclick: () => open(p.source, { section: p.section, page: p.page, marks: [] }) },
-        h("i", { class: `tick ${colourOf(p.source)}` }), h("span", {}, h("b", {}, p.title), h("small", {}, p.place)))))));
+    h("summary", {}, turn.cited.length ? `${plural(turn.others.length, "more passage")} it read` : `${plural(turn.others.length, "passage")} it read`),
+    h("ul", {}, byDocument(turn.others).map((passages) => h("li", {}, lying(passages[0].source, passages[0].title),
+      h("ul", {}, passages.map((p) => h("li", { id: `${turn.name}-${p.n}` }, h("button", { type: "button", class: "plain read", onclick: () => show(p) }, p.place || "Beginning"))))))));
 
   return h("article", { class: "turn", id: turn.name }, heading(turn.question, turn.searched),
-    h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, turn.cited.map(card), others)));
+    h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, byDocument(turn.cited).map(sheet), others)));
 }
 
 /** An answer while it is written. */
@@ -72,39 +87,51 @@ export function draftView(question) {
         prose.innerHTML = message.html; // made safe by the server
         status.textContent = "Writing the answer";
       } else if (message.kind === "reading") {
-        status.textContent = "Reading";
-        beside.replaceChildren(h("p", { class: "reading" }, `Reading ${plural(message.passages, "passage")}`),
-          ...message.documents.map((d) => h("div", { class: `pulled ${colourOf(d.source)}` }, h("b", {}, d.title),
-            h("small", {}, d.places.slice(0, 4).join("; "), d.places.length > 4 && " and more"))));
+        status.textContent = `Reading ${plural(message.passages, "passage")}`;
+        beside.replaceChildren(...message.documents.map((d, i) => {
+          const pulled = lying(d.source, d.title, d.places.slice(0, 4).join(", ") + (d.places.length > 4 ? " and more" : ""));
+          pulled.classList.add("pulled");
+          pulled.style.setProperty("--i", i);
+          return pulled;
+        }));
       }
     },
     fail(text, retry) {
       clearInterval(timer);
-      line.replaceWith(h("div", { class: "failed" }, h("p", {}, text), h("button", { type: "button", onclick: retry }, "Try again")));
+      line.replaceWith(h("div", { class: "caution", role: "alert" }, h("p", {}, text), h("button", { type: "button", class: "outlined", onclick: retry }, "Try again")));
     },
     end() { clearInterval(timer); },
   };
 }
 
-/** Clicking or pointing at a citation number leads to its passage. */
+/** Clicking a citation number leads to its passage: next to the answer, or in the document when one is open. */
 export function linkCitations(turns) {
-  const cardOf = (event) => {
+  const passageOf = (event) => {
     const link = event.target.closest?.("a.cite");
     return link && document.getElementById(link.getAttribute("href").slice(1));
   };
   turns.addEventListener("click", (event) => {
     if (!event.target.closest?.("a.cite")) return;
     event.preventDefault();
-    const card = cardOf(event);
-    if (!card) return;
-    const folded = card.closest("details");
+    const passage = passageOf(event);
+    if (!passage) return;
+    if (document.body.classList.contains("beside")) {
+      passage.querySelector(".read")?.click();
+      return;
+    }
+    const folded = passage.closest("details");
     if (folded) folded.open = true;
     for (const old of turns.querySelectorAll(".found")) old.classList.remove("found");
-    void card.offsetWidth; // restarts the animation when the same number is clicked again
-    card.classList.add("found");
-    card.scrollIntoView({ block: "nearest", behavior: smooth() });
+    void passage.offsetWidth; // restarts the animation when the same number is clicked again
+    passage.classList.add("found");
+    passage.scrollIntoView({ block: "nearest", behavior: smooth() });
   });
   for (const [type, on] of [["mouseover", true], ["mouseout", false], ["focusin", true], ["focusout", false]]) {
-    turns.addEventListener(type, (event) => cardOf(event)?.classList.toggle("pointed", on));
+    turns.addEventListener(type, (event) => passageOf(event)?.classList.toggle("pointed", on));
   }
+}
+
+/** The pages stay in view next to a long answer, but only where all of them fit: otherwise the last ones couldn't be reached. */
+export function keepInView(turns, room) {
+  for (const evidence of turns.querySelectorAll(".evidence")) evidence.classList.toggle("stays", evidence.offsetHeight < room);
 }

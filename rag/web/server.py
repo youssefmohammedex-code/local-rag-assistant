@@ -48,6 +48,7 @@ HEADERS = {
                                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cross-origin-resource-policy": "same-origin",
 }
+_KINDS = {".pdf": "PDF", ".docx": "Word", ".html": "Web", ".htm": "Web", ".md": "Notes", ".txt": "Text"}  # on the binders
 _BAD_NAME = re.compile(r'[<>:"|?*\\/\x00-\x1f]')
 
 
@@ -109,7 +110,7 @@ class DocChat:
         models = self._models[1] or [settings.llm_model]
         job = self.job
         return {
-            "library": [{"source": s, "name": pretty_source(s), "passages": passages[s]} for s in sorted(passages, key=lambda s: pretty_source(s).lower())],
+            "library": [{"source": s, "name": pretty_source(s), "passages": passages[s], "kind": _KINDS[Path(s).suffix.lower()]} for s in sorted(passages, key=lambda s: pretty_source(s).lower())],
             "pending": len(on_disk - set(passages) - self.unreadable), "missing": len(set(passages) - on_disk), "indexing": self.indexing,
             "models": models, "model": settings.llm_model if settings.llm_model in models else models[0],
             "passages": {name: self.pipeline.default_k(name) for name in MODES}, "mode": settings.answer_mode,
@@ -247,7 +248,7 @@ def turn_json(turn: Turn, index: int) -> dict:
     claims = {n: [c.claim for c in turn.checks if n in c.cited and c.status == "supported"] for n in cited}
     return {
         "name": name, "question": turn.question, "searched": turn.searched, "saved": turn.saved, "took": turn.took, "details": turn.details,
-        "html": answer_html(without_citations(turn.answer) if turn.refused else turn.answer, name), "text": turn.answer,
+        "html": answer_html(without_citations(turn.answer), name) if turn.refused else answer_html(turn.answer, name, turn.checks), "text": turn.answer,
         "cited": [passage_json(turn.hits, n, claims[n]) for n in cited],
         "others": [passage_json(turn.hits, n, []) for n in range(1, len(turn.hits) + 1) if n not in cited],
         "verdict": ui.verdict(turn.checks) if turn.checks else "", "good": all(c.status == "supported" for c in turn.checks),
