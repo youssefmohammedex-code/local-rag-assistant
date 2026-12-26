@@ -2,11 +2,16 @@
 
 ## Unreleased
 
-- **A new interface that shows the proof:** each answer stands next to the passages it cites, with the sentences that back it highlighted, and clicking a citation number jumps to its passage. While the model writes, you see what it is reading.
+- **DocChat is now a web app of its own,** written by hand in HTML, CSS and JavaScript. Start it with `python -m rag serve`; Docker starts it too. The Streamlit app is still there (`streamlit run app.py`).
+- **Read a document where it proves an answer:** every document is a binder on a shelf, in its own colour. Click it to read it, or open it from an answer at the highlighted sentences.
+- **Conversations are saved,** on your computer only, and an answer is finished even when you close the page meanwhile.
+- **Drop documents anywhere on the page** to add them.
+- **Two seconds faster to start answering on Windows:** connecting to Ollama as `localhost` tried an address first where it doesn't listen. The default is now `127.0.0.1`.
+- **Answers next to their proof:** each answer stands next to the passages it cites, with the sentences that back it highlighted, and clicking a citation number jumps to its passage. While the model writes, you see what it is reading.
 - **A start page of your own:** the library as binders on a shelf, and example questions about sections your documents really have, instead of the same three for everyone.
 - **Calmer answers:** when the documents don't say, the answer no longer gets a citation warning and a list of sources that prove nothing. Times, token counts and corrections are one click away.
-- Light and dark theme, and a layout for phones. "Clear conversation" is now "New conversation", and "Rebuild from scratch" moved to the search settings as "Rebuild the index".
-- Needs Streamlit 1.51 or newer.
+- Light and dark theme, and a layout for phones.
+- The Streamlit app needs Streamlit 1.51 or newer.
 
 ## 1.13.3 (2026-12-26)
 

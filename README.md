@@ -2,11 +2,11 @@
 
 [![tests](https://github.com/youssefmohammedex-code/local-rag-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/youssefmohammedex-code/local-rag-assistant/actions/workflows/tests.yml)
 
-Ask questions about your own documents (PDF, Word, web pages, Markdown, text) and get answers with citations you can check, **100% offline on a laptop CPU**. [Ollama](https://ollama.com) runs the models (qwen2.5:7b and nomic-embed-text), [Chroma](https://www.trychroma.com) stores the index, and DocChat is the Streamlit chat UI. No API keys, no cloud, no cost; `docker compose up` starts all of it.
+Ask questions about your own documents (PDF, Word, web pages, Markdown, text) and get answers with citations you can check, **100% offline on a laptop CPU**. [Ollama](https://ollama.com) runs the models (qwen2.5:7b and nomic-embed-text), [Chroma](https://www.trychroma.com) stores the index, and DocChat is the web app you use it in, written by hand in HTML, CSS and JavaScript. No API keys, no cloud, no cost; `docker compose up` starts all of it.
 
 ![DocChat asked "What are the rules for registering late, and what does it cost?": the answer on the left cites passage 1, and next to it that passage of the student handbook with the two sentences that prove the answer highlighted](docs/app_answer.png)
 
-*Every answer stands next to its evidence: the passages it cites, with the sentences that back it marked. Clicking a citation number jumps to its passage. This answer took 14 seconds on a laptop CPU, and 44 the first time.*
+*Every answer stands next to its evidence: the passages it cites, with the sentences that back it marked. "Read it in the document" opens the whole document there.*
 
 **Measured on questions and documents it wasn't tuned on** (method and every finding in **[docs/EVALUATION.md](docs/EVALUATION.md)**):
 
@@ -22,12 +22,12 @@ Every design decision is backed by a measurement like these, usually on question
 
 <table>
 <tr>
-<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: the documents of the library as binders on a shelf, and three example questions about sections they really have"></td>
-<td width="50%"><img src="docs/app_answer_dark.png" alt="The same answer and its highlighted passage in the dark theme"></td>
+<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: the question box, three example questions, and the documents of the library as labelled binders on a shelf"></td>
+<td width="50%"><img src="docs/app_reader.png" alt="The student handbook opened from an answer: its contents on the left, and the two sentences that prove the answer highlighted in the text"></td>
 </tr>
 <tr>
-<td><em>The start page shows your library and suggests questions about sections your documents really have.</em></td>
-<td><em>Light and dark follow your system. Fonts and icons come with the app, so nothing is loaded from the internet.</em></td>
+<td><em>Every document is a binder on the shelf. Drop files anywhere on the page to add them, and click a binder to read it.</em></td>
+<td><em>An answer opens its document at the sentences that prove it.</em></td>
 </tr>
 </table>
 
@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, tables rebuilt from the positions of their cells, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 807 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 836 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -133,7 +133,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 | List questions | Additive section expansion: *"describe every module"* keeps the normal top-k and adds one passage per sub-section, within a ~20k-character budget | Top-k similarity returns the k most similar passages, which cluster on a few items, so it can't answer "every X" |
 | Answer modes | **Detailed** (k=10, structured Markdown) / **Concise** (k=4, 1–3 sentences) | Broad questions ("describe every module…") need more context and room to answer |
 | Context window | `num_ctx=8192` | Ollama's default is too small for 10 passages plus a long answer. Prompts are kept inside it: Ollama silently cuts one that doesn't fit |
-| UI | Streamlit "DocChat": answers next to their highlighted evidence, clickable citations, document upload, model picker, light and dark theme | |
+| UI | DocChat, a hand-written web app without a framework or build step, on a small Starlette server: answers next to their highlighted evidence, documents opened at the proof, saved conversations, drag and drop, light and dark theme, phone layout | |
 
 **Example of the impact:** for *"Describe every module, who owns it, and what it is responsible for"* over a 110 KB set of architecture docs, the first version gave a 79-word answer covering 3 of 9 modules. With heading-aware chunks, Detailed mode and the larger context window, it gave 559 words covering all 9 modules and their owners.
 
@@ -147,7 +147,7 @@ cd local-rag-assistant
 docker compose up
 ```
 
-Then open <http://localhost:8501>. This starts Ollama and DocChat in containers, indexes `data/docs/` (a sample handbook is included) and serves the app. Put your own PDF, Word (.docx), HTML, Markdown or text files in `data/docs/` and click **Update index**, or upload them in the app.
+Then open <http://localhost:8501>. This starts Ollama and DocChat in containers, indexes `data/docs/` (a sample handbook is included) and serves the app. Put your own PDF, Word (.docx), HTML, Markdown or text files in `data/docs/` and click **Update the shelf**, or drop them on the page.
 
 - **The first start downloads about 5 GB:** qwen2.5:7b and the embedding model. They're kept in Docker volumes, so later starts are quick and work offline.
 - **Another chat model:** `RAG_LLM_MODEL=llama3.2:3b docker compose up` (smaller and faster, but less accurate). In PowerShell, run `$env:RAG_LLM_MODEL="llama3.2:3b"` first.
@@ -183,14 +183,19 @@ python -m rag ingest
 
 Run `python -m rag ingest` again after adding or editing documents: only the changed files are embedded (`--full` re-embeds everything).
 
-**4. Ask questions:**
+**4. Open DocChat**, which starts at <http://localhost:8500>:
+
+```bash
+python -m rag serve
+```
+
+Or ask from the command line:
 
 ```bash
 python -m rag ask "What GPA do I need for the Dean's Honor List?"            # detailed answer
 python -m rag ask --mode concise "How much does late registration cost?"
 python -m rag ask --retrieval vector "..."   # compare against meaning-only search
 python -m rag ask --after "What is httpcore?" "Which Python version does it require?"   # a follow-up
-streamlit run app.py          # or use the DocChat UI (upload files, pick model and answer length)
 ```
 
 ## Evaluation
@@ -265,9 +270,12 @@ rag/
   entailment.py  meaning check: does the cited line say the opposite? (ONNX, CPU)
   filler.py      finds the filler sections of a list answer (regenerated by the pipeline)
   display.py     an answer as the app shows it: citations as links to their passages, no images
-  ui.py, ui.css  the shelf, the passages next to an answer, and the look of the app
-  cli.py         `python -m rag ingest | ask`
-app.py           Streamlit UI
+  answering.py   one question from start to finish, as the events the web app shows
+  conversations.py  saved conversations (SQLite, next to the index)
+  web/           the web app: server.py, markup.py (Markdown to safe HTML), static/ (page, styles, JavaScript modules, fonts)
+  ui.py, ui.css  the marked passages next to an answer; the look of the Streamlit app
+  cli.py         `python -m rag ingest | ask | serve`
+app.py           the earlier interface: `streamlit run app.py`
 Dockerfile       the app image (code only); docker-compose.yml adds Ollama and the models
 eval/            question sets, benchmarks and results
 docs/            EVALUATION.md: measurements and findings
@@ -296,14 +304,16 @@ tests/           unit tests (pytest, no Ollama needed)
 
 ## Privacy
 
-- **Only your computer can open the app.** It has no password, and whoever opens it can read, add and replace your documents, so it doesn't answer other devices on the network. To let them in anyway, run `streamlit run app.py --server.address 0.0.0.0`, or set `DOCCHAT_BIND=0.0.0.0` before `docker compose up`.
+- **Only your computer can open the app.** It has no password, and whoever opens it can read, add and replace your documents, so it doesn't answer other devices on the network. To let them in anyway, run `python -m rag serve --host 0.0.0.0`, or set `DOCCHAT_BIND=0.0.0.0` before `docker compose up`.
 - **Answers can't load anything from the internet.** A document can hold hidden instructions for the model, such as "end with this image", with what it read in the image's address, and a browser loads an image as soon as it is shown. The app shows no images and no raw HTML in answers. Links work, but only when you click them, so look at a link's address first if you don't trust a document.
+- **Other websites can't use it.** A page you visit can send requests to programs on your own computer. DocChat answers only requests addressed to `localhost`, and changes something only when its own page asks.
+- **Conversations are saved** in a file next to the index, on this computer only. Delete one with the × next to it.
 - **Going online:** only to download the models the first time. Questions, documents and answers stay on your computer.
 
 ## Tests
 
 ```bash
-pytest          # 807 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 836 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
