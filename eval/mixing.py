@@ -1,5 +1,5 @@
-"""Unrelated documents in one folder: does an answer about one of them take facts from another? (docs/EVALUATION.md, "Unrelated documents")
-python eval/mixing.py dev|held|last|new|fresh out.jsonl [scores]   ("scores": only the re-ranker's score of each passage found, no answer model)
+"""Unrelated documents in one folder: does an answer about one of them take facts from another? (docs/EVALUATION.md, "Unrelated documents" and "Similar documents")
+python eval/mixing.py dev|held|last|new|fresh|similar-dev|similar-held out.jsonl [scores]   ("scores": only the re-ranker's score of each passage found, no answer model)
 Kinds: "one" (one document answers it), "unsaid" (the document asked about doesn't say, another one says something like it), "two" (needs
 two documents). An interrupted run goes on where it stopped. The printed numbers are a hint; the answers are read by hand."""
 
@@ -313,6 +313,117 @@ SETS = {
         ("general", "How long are things kept that I lose on a boat?", ["three months"], []),
         ("one", "What does it cost to borrow a towel in the sauna?", ["2 euros"], ["15 euros", "40"]),
         ("two", "Compare the hours of the boat rental with the quiet hours of the camping site.", ["9:00", "18:00", "22:00", "7:00"], [])]),
+}
+
+# Similar documents: two or three of one kind that differ in a few facts. "one": it names one of them, "unsaid": the one it names doesn't say,
+# another does, "two": it names several, "all": it names none of them, so the answer has to tell them apart, "general": see above.
+BIKE = """# Tern {name} bicycle
+
+Owner's manual of the Tern {name}.
+
+## Tyres
+
+Pump the tyres to {bar} bar. Check them once a month.
+
+## Load
+
+The bicycle carries up to {load} kilograms, rider included.
+
+## Chain
+
+Oil the chain every {oil} kilometres. Wipe off what is too much.
+
+{extra}"""
+BRIO_GENERAL = """# Service for Brio machines
+
+For owners of any Brio machine.
+
+## Warranty
+
+Every machine has a warranty of 30 months from the day it was bought.
+
+## Repairs
+
+Send the machine to the workshop in Linden. The way there is free of charge.
+"""
+LEASE = """# Rental agreement Oak Road {number}
+
+Between Oda Brandt (landlord) and the tenant.
+
+## Rent
+
+The rent is {rent} euros a month, without heating. It is paid by the third working day of the month.
+
+## Ending the agreement
+
+The tenant can end the agreement with {notice} months' notice to the end of a month.
+
+## Animals
+
+{animals}
+
+{extra}"""
+COURSE = """# Statistics {number}
+
+Course description for students.
+
+## Content
+
+{content}
+
+## Exam
+
+The exam takes {minutes} minutes and counts for {share} percent of the grade. {aids}
+
+{extra}"""
+PLAN = """# Kestrel {name}
+
+What the {name} plan of the Kestrel backup service contains.
+
+## Storage
+
+You can store up to {size} GB. Old copies are kept for {days} days.
+
+## Support
+
+{support}
+
+{extra}"""
+SETS |= {
+    "similar-dev": ({"brio-2.md": machine("Brio 2", "1.1", "60", "## Timer\n\nThe timer starts the machine at a set time. Hold the clock button for three seconds to set it.\n"),
+                     "brio-5.md": machine("Brio 5", "1.8", "90", "## Milk\n\nThe milk frother makes foam in 40 seconds. Rinse it after every use.\n"), "brio-service.md": BRIO_GENERAL,
+                     "tern-city.md": BIKE.format(name="City", bar="4", load="120", oil="300", extra="## Lights\n\nThe lights run on a dynamo in the front wheel.\n"),
+                     "tern-tour.md": BIKE.format(name="Tour", bar="5.5", load="150", oil="200", extra="## Brakes\n\nThe disc brakes need new pads after 2,000 kilometres.\n")}, [
+        ("one", "How often do I have to descale the Brio 2?", ["60"], ["90"]),
+        ("one", "Tell me everything about the Tern Tour.", ["5.5", "150", "200", "2,000"], ["120", "300", "dynamo"]),
+        ("unsaid", "How do I clean the milk frother of the Brio 2?", [], ["rinse", "40"]),
+        ("unsaid", "When do the brake pads of the Tern City have to be replaced?", [], ["2,000"]),
+        ("general", "How long is the warranty of the Brio 5?", ["30 months"], []),
+        ("two", "What is the difference between the Brio 2 and the Brio 5?", ["1.1", "1.8", "60", "90", "timer", "milk"], []),
+        ("two", "Compare the Tern City with the Tern Tour.", ["4 bar", "5.5 bar", "120", "150", "300", "200", "dynamo", "2,000"], []),
+        ("two", "What do the Brio 2 and the Brio 5 have in common?", ["vinegar"], []),
+        ("two", "Which one should I buy if I want milk foam, the Brio 2 or the Brio 5?", ["Brio 5"], []),
+        ("all", "How much water fits into the tank of my coffee machine?", ["1.1", "1.8"], []),
+        ("all", "What tyre pressure does my bicycle need?", ["4", "5.5"], [])]),
+    "similar-held": ({"oak-road-7.md": LEASE.format(number=7, rent=640, notice="two", animals="Dogs need the landlord's agreement. Small animals are allowed.", extra="## Garden\n\nThe tenant may use the garden and mows the lawn.\n"),
+                      "oak-road-9.md": LEASE.format(number=9, rent=780, notice="three", animals="No animals are allowed.", extra="## Parking\n\nParking space 12 belongs to the flat. It costs 45 euros a month.\n"),
+                      "statistics-1.md": COURSE.format(number=1, content="Averages, spread, and how to draw a sample.", minutes=60, share=70, aids="A pocket calculator is allowed.", extra="## Homework\n\nThere are ten sheets of homework. Six have to be handed in.\n"),
+                      "statistics-2.md": COURSE.format(number=2, content="Tests, confidence intervals and regression.", minutes=90, share=100, aids="One handwritten page of notes is allowed.", extra="## Computer lab\n\nThe lab meets every Thursday at 14:00 in room B4.\n"),
+                      "kestrel-solo.md": PLAN.format(name="Solo", size=100, days=30, support="Questions are answered by email within two working days.", extra=""),
+                      "kestrel-team.md": PLAN.format(name="Team", size=2000, days=180, support="Questions are answered by phone, from 8:00 to 18:00.", extra="## Users\n\nUp to 15 people share the storage. An administrator adds and removes them.\n")}, [
+        ("one", "How much notice does the tenant of Oak Road 9 have to give?", ["three"], ["two months"]),
+        ("one", "What do I need to know about the Statistics 2 exam?", ["90", "100", "notes"], ["60", "70", "calculator"]),
+        ("one", "How long are old copies kept with Kestrel Solo?", ["30"], ["180"]),
+        ("unsaid", "What does the parking space at Oak Road 7 cost?", [], ["45"]),
+        ("unsaid", "How many homework sheets do I hand in for Statistics 2?", [], ["six", "ten"]),
+        ("unsaid", "How many people can use Kestrel Solo?", [], ["15"]),
+        ("two", "What is the difference between Statistics 1 and Statistics 2?", ["60", "90", "70", "100", "calculator", "notes", "homework", "lab"], []),
+        ("two", "Compare Kestrel Solo and Kestrel Team.", ["100 GB", "30", "180", "email", "phone", "15"], []),
+        ("two", "How do the agreements for Oak Road 7 and Oak Road 9 differ?", ["640", "780", "two", "three", "garden", "45"], []),
+        ("two", "Can I keep a dog at Oak Road 7, or is Oak Road 9 better for that?", ["agreement", "no animals"], []),
+        ("two", "What do the agreements for Oak Road 7 and Oak Road 9 have in common?", ["third working day"], ["garden", "lawn", "45"]),
+        ("all", "May I use a pocket calculator in the statistics exam?", ["Statistics 1"], []),
+        ("all", "How high is the rent?", ["640", "780"], [])]),
 }
 
 

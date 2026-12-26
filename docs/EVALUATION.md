@@ -2065,5 +2065,27 @@ below it with their source, chosen by the re-ranker and copied by code.
 - **Tried and dropped: leaving out what scores far below the best passage.** On the public questions it looked perfect, with no answer lost at any limit. But they all have one topic. In "What is the notice period, and may a child with a fever come?" the document with the notice period
   scores 10 points below the best passage, like an unrelated one.
 
-**Not covered:** questions that name no title word ("What happens if I am late?"); documents without a telling title or file name; an answer that says it found nothing in other words than "I don't know" gets no quotes; and mix-ups between two documents that are both about the question (the
-model says that both coffee machines have a milk frother).
+**Not covered:** questions that name no title word ("What happens if I am late?"); documents without a telling title or file name; an answer that says it found nothing in other words than "I don't know" gets no quotes. Two documents that are both about the question: next section.
+
+### Similar documents
+
+Two manuals of one maker, two rental agreements, two plans of one service: their passages read almost the same, and the model gives one the facts of the other. "How do I clean the milk frother of the Brio 2?" got "rinse it after every use", but only the Brio 5 has one. "What is the difference between Statistics 1 and Statistics 2?" got "both have a computer lab". The rule above doesn't help, because all of them are about "Brio".
+
+`eval/mixing.py similar-dev` and `similar-held` ask 24 questions about 10 such documents and a general one; the answers are in `eval/results/mixing_answers.jsonl`, read by hand. An answer that leaves out a difference it was asked for counts as wrong.
+
+**What was built** (`rag/similar.py`): two documents are of one kind when their titles differ in one word or number (else their file names) and they have the same headings or mostly the same words.
+
+- The question names one of them: the passages of the other are left out, unless that one mentions it or the question compares. After "I don't know", its closest sentence is quoted with its source.
+- It names several, or none: the prompt lists the sections that only one of them has ("Milk: in brio-5, not in brio-2").
+- It asks what they have in common: such sections are not shown at all. Telling the model that they are no part of the answer didn't help.
+
+| Questions, right answers | Before | Now |
+|---|---|---|
+| Development | 6 of 11 | 11 of 11 |
+| Held out, run once | 9 of 13 | 11 of 13 |
+
+- **Held out:** the two courses no longer share a computer lab, and the comparison of two flats no longer forgets the garden. Two answers are still wrong. Asked what the flats have in common, the answer no longer gives both a garden, but calls the rents "the same: 640 and 780 euros". The comparison of two plans leaves out how long copies are kept, before and now.
+- The three held-out questions about something the named document doesn't say were right before too; in the development set both were wrong. So the gain there is less certain than the table suggests.
+- **Public documents:** in 5 sets with 2 to 9 documents each, no two are of one kind, so nothing changes for them. "arborist" and "npmcli config" have such titles and are told apart by their headings.
+
+**Not covered:** documents of one kind with differently built titles ("Brio 2" and "Manual for the Brio 5 Plus"); a difference inside a section that both have, which the note doesn't list; and questions about one of them that also hold a word such as "other", "than" or "better", where all are shown.
