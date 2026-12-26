@@ -2,8 +2,8 @@
 
 import * as api from "./api.js";
 import { draftView, keepInView, linkCitations, turnView } from "./answer.js";
-import { $, h, plural, smooth, toast, transition } from "./dom.js";
-import { filterShelf, outOfStep, showLibrary } from "./library.js";
+import { $, h, smooth, toast, transition } from "./dom.js";
+import { outOfStep, showLibrary } from "./library.js";
 import { closeDocument, openDocument } from "./reader.js";
 
 let state = null; // what the server last said about the library, conversations and models
@@ -79,10 +79,12 @@ function show() {
   const empty = !ready && !adding.length;
   $("first").hidden = !empty;
   $("home-slot").hidden = $("add").hidden = empty;
+  $("headline").classList.toggle("sr", !empty); // the question box says it already
   $("headline").textContent = ready || adding.length ? "Ask your documents" : "Put your first document on the shelf";
   $("lead").textContent = ready || adding.length ? "" : "Drop PDFs, Word files, web pages, Markdown or text anywhere on this page, or choose them here. They stay on this computer.";
   $("lead").hidden = !$("lead").textContent;
-  $("starters").replaceChildren(...(adding.length ? [] : state.starters).map((q) => h("li", {}, h("button", { type: "button", onclick: () => ask(q) }, q))));
+  $("starters").replaceChildren(...state.starters.map((q) => h("li", {}, h("button", { type: "button", onclick: () => ask(q) }, q))));
+  $("try").hidden = !$("starters").childElementCount;
   showPast();
   showNotice();
   showSettings();
@@ -90,7 +92,7 @@ function show() {
   box.placeholder = !ready ? "Add a document first" : home ? "What do you want to know?" : "Ask a follow-up, or something new";
   const busy = Boolean(writing || state.writing);
   $("send").hidden = busy;
-  $("send").disabled = !ready || !box.value.trim();
+  $("send").disabled = !ready;
   $("stop").hidden = !busy;
 }
 
@@ -112,7 +114,7 @@ function linkTo(c, ...inside) {
 
 function showPast() {
   $("recent").hidden = !state.conversations.length;
-  $("recent-list").replaceChildren(...state.conversations.slice(0, 4).map((c) => h("li", {}, linkTo(c, h("span", {}, c.title), h("small", {}, when(c.updated))))));
+  $("recent-list").replaceChildren(...state.conversations.slice(0, 3).map((c) => h("li", {}, linkTo(c, h("span", {}, c.title), h("small", {}, when(c.updated))))));
   $("conversations-button").hidden = !state.conversations.length;
   const days = new Map();
   for (const c of state.conversations) days.set(when(c.updated), [...(days.get(when(c.updated)) ?? []), c]);
@@ -219,7 +221,8 @@ async function ask(question, fresh = false) {
   show();
   showTurns();
   $("turns").append(view.node);
-  view.node.scrollIntoView({ block: "start", behavior: smooth() });
+  if (turns.length) view.node.scrollIntoView({ block: "start", behavior: smooth() });
+  else scrollTo(0, 0);
 
   let finished = null;
   let failure = "";
@@ -267,7 +270,7 @@ function fit() {
     box.style.height = "auto";
     box.style.height = `${box.scrollHeight}px`;
   }
-  $("send").disabled = box.disabled || !box.value.trim();
+  $("composer").classList.toggle("long", box.value.length > 70); // a long question in smaller type
 }
 box.addEventListener("input", fit);
 box.addEventListener("keydown", (e) => {
@@ -276,7 +279,7 @@ box.addEventListener("keydown", (e) => {
     ask(box.value);
   }
 });
-$("composer").addEventListener("submit", (e) => { e.preventDefault(); ask(box.value); });
+$("composer").addEventListener("submit", (e) => { e.preventDefault(); box.focus(); ask(box.value); });
 $("stop").addEventListener("click", async () => {
   $("stop").disabled = true;
   try {
@@ -349,10 +352,6 @@ addEventListener("drop", (e) => {
 
 for (const link of document.querySelectorAll("[data-home]")) link.addEventListener("click", (e) => { e.preventDefault(); go(null); });
 for (const button of document.querySelectorAll("[data-add]")) button.addEventListener("click", () => { $("documents-panel").hidePopover(); pickFiles(); });
-$("find").addEventListener("input", () => {
-  if (!$("find").value) $("count").textContent = plural(state.library.length, "document");
-  filterShelf();
-});
 addEventListener("popstate", () => go(location.pathname.match(/^\/c\/([0-9a-f]{32})$/)?.[1] ?? null, { push: false }));
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.querySelector(":popover-open") && !e.target.closest("select, input[type=search]")) closeDocument();

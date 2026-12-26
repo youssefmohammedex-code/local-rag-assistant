@@ -1,10 +1,10 @@
 // A question with its answer on the left, and on the right the pages it was taken from.
 
 import { h, plural, smooth, toast } from "./dom.js";
-import { colourOf, lying } from "./library.js";
+import { lying, paint } from "./library.js";
 
 const heading = (question, searched) => [
-  h("h2", { class: "question" }, question),
+  h("h2", { class: question.length > 110 ? "question long" : "question" }, question),
   searched && searched !== question && h("p", { class: "searched" }, `Understood as: ${searched}`),
 ];
 
@@ -46,17 +46,17 @@ export function turnView(turn, { open, again }) {
     },
   }, "Copy");
   answer.append(h("div", { class: "foot" },
-    turn.verdict && !turn.issues.length && h("p", { class: "proven" }, turn.verdict),
+    turn.verdict && !turn.issues.length && h("p", {}, turn.verdict),
     copy, again && h("button", { type: "button", class: "plain", onclick: again }, "Write a new answer"),
     turn.took && h("details", {}, h("summary", {}, turn.took), h("ul", {}, turn.details.map((d) => h("li", {}, d))))));
 
-  const sheet = (passages) => h("article", { class: `sheet ${colourOf(passages[0].source)}` },
+  const sheet = (passages) => paint(h("article", { class: "sheet" },
     h("h3", {}, h("button", { type: "button", class: "tab", title: `Open ${passages[0].title}`, onclick: () => open(passages[0].source) }, passages[0].title)),
     h("div", { class: "page" }, passages.map((p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
       h("p", { class: "place" }, h("span", { class: "number" }, p.n), p.place),
       h("div", { class: "quote", html: p.html }),
       !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
-      h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document")))));
+      h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document"))))), passages[0].source);
   const others = turn.others.length > 0 && h("details", { class: "others" },
     h("summary", {}, turn.cited.length ? `${plural(turn.others.length, "more passage")} it read` : `${plural(turn.others.length, "passage")} it read`),
     h("ul", {}, byDocument(turn.others).map((passages) => h("li", {}, lying(passages[0].source, passages[0].title),

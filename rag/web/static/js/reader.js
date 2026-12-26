@@ -1,8 +1,8 @@
-// An opened binder: the whole document, at the passage that proves an answer. It stands beside the answer where there is room.
+// An opened book: the whole document, at the passage that proves an answer. It stands beside the answer where there is room.
 
 import { getDocument } from "./api.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
-import { colourOf } from "./library.js";
+import { paint } from "./library.js";
 
 const panel = $("reader");
 let cameFrom = null; // gets the focus back when the document is closed
@@ -28,7 +28,7 @@ export async function openDocument(source, { section, page, marks = [], from } =
   const wasOpen = !panel.hidden;
   const turn = document.activeElement?.closest?.(".turn");
   if (!wasOpen) cameFrom = document.activeElement;
-  if (from) from.style.viewTransitionName = "binder";
+  if (from) from.style.viewTransitionName = "book";
   build(doc);
   await transition(() => {
     if (from) from.style.viewTransitionName = "";
@@ -74,14 +74,11 @@ function build(doc) {
     contents.value = "";
   });
   const next = h("button", { type: "button", class: "outlined", id: "next-proof", hidden: true, onclick: () => { at = (at + 1) % proofs.length; reveal(proofs[at], smooth()); } });
+  text.prepend(h("div", { class: "title" }, h("h2", {}, doc.title), h("small", {}, doc.source)));
   const paper = h("div", { class: "paper" },
-    h("header", {},
-      h("div", { class: "title" }, h("h2", {}, doc.title), h("small", {}, doc.source)),
-      h("button", { type: "button", class: "outlined", onclick: closeDocument }, "Close"),
-      h("div", { class: "tools" }, contents.childElementCount > 3 && contents, next)),
+    h("header", {}, contents.childElementCount > 3 && contents, next, h("button", { type: "button", class: "outlined close", onclick: closeDocument }, "Close")),
     text);
-  panel.className = `reader ${colourOf(doc.source)}`;
-  panel.replaceChildren(h("div", { class: "cover", "aria-hidden": "true" }, h("i", { class: "ring" }), h("i", { class: "ring" })), paper);
+  paint(panel, doc.source).replaceChildren(h("div", { class: "cover", "aria-hidden": "true" }, h("span", { class: doc.title.length > 40 && "long" }, doc.title)), paper);
   current = { source: doc.source, parts, paper, text };
 }
 

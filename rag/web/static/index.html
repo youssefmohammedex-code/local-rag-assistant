@@ -14,7 +14,7 @@
   <a class="skip" href="#question">Skip to the question box</a>
 
   <header class="bar frame">
-    <a class="wordmark" href="/" data-home><i></i><span>DocChat</span></a>
+    <a class="wordmark" href="/" data-home>DocChat</a>
     <nav aria-label="DocChat">
       <button type="button" class="only-conversation" data-home>New<span class="wide"> question</span></button>
       <button type="button" class="only-conversation" popovertarget="documents-panel">Documents</button>
@@ -25,28 +25,31 @@
 
   <main>
     <div class="home" id="home">
-      <section class="wall" aria-label="Your documents">
-        <div class="wall-head frame">
+      <section class="asking frame">
+        <h1 id="headline"></h1>
+        <p class="lead" id="lead"></p>
+        <button type="button" class="solid" id="first" data-add hidden>Choose files</button>
+        <div id="home-slot"></div>
+        <div class="below" id="below">
+          <section id="try">
+            <h2>You could ask</h2>
+            <ul id="starters"></ul>
+          </section>
+          <section id="recent" hidden>
+            <h2>You asked before</h2>
+            <ul id="recent-list"></ul>
+          </section>
+        </div>
+      </section>
+      <section class="library" aria-label="Your documents">
+        <div class="tools frame">
           <p id="count" role="status"></p>
           <label class="find" id="find-box" hidden><span class="sr">Find a document</span><input type="search" id="find" placeholder="Find a document"></label>
-          <p class="notice" id="notice" hidden></p>
-          <button type="button" class="add" id="add" data-add>Add documents</button>
+          <p id="notice" hidden></p>
+          <button type="button" class="plain" id="add" data-add>Add documents</button>
         </div>
-        <ul class="shelf" id="shelf"></ul>
+        <div class="shelf" id="shelf"></div>
       </section>
-      <div class="desk frame">
-        <section class="asking">
-          <h1 id="headline"></h1>
-          <p class="lead" id="lead"></p>
-          <button type="button" class="first" id="first" data-add hidden>Choose files</button>
-          <div id="home-slot"></div>
-          <ul class="starters" id="starters" aria-label="Questions to start with"></ul>
-        </section>
-        <section class="recent" id="recent" hidden>
-          <h2>Earlier questions</h2>
-          <ul id="recent-list"></ul>
-        </section>
-      </div>
     </div>
 
     <div class="turns frame" id="turns"></div>
@@ -61,8 +64,8 @@
       <label><input type="radio" name="mode" value="detailed"><span>Detailed</span></label>
       <label><input type="radio" name="mode" value="concise"><span>Concise</span></label>
     </fieldset>
-    <button type="submit" class="send" id="send">Ask</button>
-    <button type="button" class="send stop" id="stop" hidden>Stop</button>
+    <button type="submit" class="solid" id="send">Ask</button>
+    <button type="button" class="solid" id="stop" hidden>Stop</button>
   </form>
 
   <aside class="reader" id="reader" aria-label="Opened document" tabindex="-1" hidden></aside>

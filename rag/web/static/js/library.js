@@ -1,13 +1,40 @@
-// The library: every document is a binder with a colour of its own, on the shelf and wherever else it turns up.
+// The library: every document is a book with a colour of its own, on the shelf and wherever else it turns up.
 
 import { $, h, plural } from "./dom.js";
 
-const COLOURS = 6; // .c0 to .c5 in app.css
+const SPECTRUM = ["#43307f", "#26479c", "#1c75ae", "#12806f", "#3f8a3c", "#94ab2b", "#e3ab22", "#ea8326", "#c93d22", "#ad2146", "#742352"];
+const GONE = [91, 97, 102]; // for a document that has left the library
+const NARROWEST = 27; // pixels of a spine whose title can still be read
 const MANY = 18; // from here on they can be searched by name
 let colours = new Map();
-let settled = false; // the binders slide onto the shelf once, when the page opens
+let spines = []; // {name, node} of every document, in the order of the shelf
+let coming = [];
+let settled = false; // the books slide onto the shelf once, when the page opens
 
-export const colourOf = (source) => `c${colours.get(source) ?? 4}`; // 4: grey, for a document that has left the library
+// ---------- colours ----------
+
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** The colour at `t` (0 to 1) of the spectrum. */
+function colourAt(t) {
+  const place = t * (SPECTRUM.length - 1);
+  const i = Math.min(Math.floor(place), SPECTRUM.length - 2);
+  const [a, b] = [channels(SPECTRUM[i]), channels(SPECTRUM[i + 1])];
+  return a.map((v, k) => Math.round(v + (b[k] - v) * (place - i)));
+}
+
+const light = (rgb) => rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+
+/** Gives `node` the colour of a document (--b), and black or white for text on it (--on), whichever is easier to read. */
+export function paint(node, source) {
+  const rgb = colours.get(source) ?? GONE;
+  node.style.setProperty("--b", `rgb(${rgb.join(" ")})`);
+  node.style.setProperty("--on", light(rgb) > 0.179 ? "#000" : "#fff");
+  return node;
+}
+
+// ---------- the shelf ----------
 
 /** A long name without its middle: names often differ only at the end, by a year or a version. */
 function short(name, most) {
@@ -21,84 +48,75 @@ function short(name, most) {
   return text.length <= most ? text : `${name.slice(0, most - 6).trimEnd()}…${name.slice(-5).trimStart()}`;
 }
 
-/** Lower shelves with smaller binders when they don't fit on one: the question box below has to stay in sight. */
+const tooLong = (label) => label.scrollWidth > label.parentElement.clientWidth - 6 || label.scrollHeight > label.clientHeight + 1;
+
+/** Puts the books in as many rows as they need, with the titles in the largest size that suits nearly all of them. */
 function arrange() {
   const shelf = $("shelf");
-  const room = shelf.clientWidth - 2 * parseFloat(getComputedStyle(shelf).paddingLeft);
-  if (room <= 0) return;
-  shelf.classList.remove("many");
-  const taken = [...shelf.children].filter((item) => !item.hidden && !item.matches(".gap")).reduce((sum, item) => sum + item.offsetWidth, 0);
-  const slides = getComputedStyle(shelf).flexWrap === "nowrap"; // on a phone a few binders slide sideways instead
-  shelf.classList.toggle("many", shelf.children.length > MANY || (taken > room && !slides));
-  fitLabels();
-}
+  if (!shelf.clientWidth) return; // not laid out yet
+  const wanted = $("find").value.trim().toLowerCase();
+  const shown = spines.filter((s) => s.name.toLowerCase().includes(wanted));
+  const nodes = [...coming, ...shown.map((s) => s.node)];
+  if (!nodes.length && !spines.length) nodes.push(...Array.from({ length: 13 }, () => h("li", { class: "nothing" })));
+  const rows = Math.max(1, Math.ceil(nodes.length / Math.max(1, Math.floor(shelf.clientWidth / NARROWEST))));
+  const each = Math.ceil(nodes.length / rows);
+  const focused = document.activeElement;
+  shelf.replaceChildren(...Array.from({ length: rows }, (_, r) => h("ul", { class: "row", "aria-hidden": spines.length || coming.length ? undefined : "true" }, nodes.slice(r * each, (r + 1) * each))));
+  if (shelf.contains(focused)) focused.focus({ preventScroll: true });
+  if (wanted) $("count").textContent = shown.length ? `${plural(shown.length, "document")} found` : "No document with that name";
+  else $("count").textContent = spines.length ? plural(spines.length, "document") : "";
 
-/** Shortens the names that don't fit on their label. The whole name is in the tooltip and in what screen readers say. */
-function fitLabels() {
-  let labels = [...$("shelf").querySelectorAll("[data-name]:not([hidden]) .label > span")];
-  if (!labels[0]?.clientWidth) return; // not laid out yet
-  for (const label of labels) label.textContent = label.closest("[data-name]").dataset.name;
+  let labels = [...shelf.querySelectorAll(".name")];
+  for (const label of labels) label.textContent = label.dataset.name;
+  const sizes = [40, 36, 32, 29, 26, 23, 21, 19, 17, 15, 13.5];
+  const suits = (size, lines) => {
+    shelf.style.setProperty("--size", `${size}px`);
+    return labels.filter((label) => tooLong(label) || label.clientWidth > size * 1.2 * lines).length <= labels.length * 0.1;
+  };
+  if (!sizes.filter((size) => size >= 19).some((size) => suits(size, 1))) sizes.some((size) => suits(size, 3)); // one line each, unless that gets small
   for (const most of [60, 44, 34, 26, 20, 14]) { // all are measured before any is changed, so the page is laid out once per round
-    labels = labels.filter((label) => label.scrollWidth > label.parentElement.clientWidth || label.scrollHeight > label.clientHeight + 1);
-    for (const label of labels) label.textContent = short(label.closest("[data-name]").dataset.name, most);
+    labels = labels.filter(tooLong);
+    for (const label of labels) label.textContent = short(label.dataset.name, most);
   }
 }
+$("find").addEventListener("input", arrange);
+let measured = "";
+new ResizeObserver(([{ contentRect: { width, height } }]) => { // also when the stylesheet arrives after the page
+  const now = `${Math.round(width)} ${Math.round(height)}`;
+  if (now !== measured) requestAnimationFrame(arrange);
+  measured = now;
+}).observe($("shelf"));
+document.fonts.addEventListener("loadingdone", arrange);
 
-/** A binder lying on its side, so its title can be read. */
-export function lying(source, title, note, open) {
-  const label = h("span", { class: "label" }, h("b", {}, title), note && h("small", {}, note));
-  return open ? h("button", { type: "button", class: `lying ${colourOf(source)}`, onclick: open }, label) : h("div", { class: `lying ${colourOf(source)}` }, label);
+function book(d, i, kinds, open) {
+  const spine = h("button", { type: "button", class: "spine", title: d.name, "aria-label": `Open ${d.name}`, onclick: () => open(d.source, { from: spine }) },
+    h("span", { class: "name", "data-name": d.name }, d.name), kinds && h("small", {}, d.kind));
+  const node = paint(h("li", {}, spine), d.source);
+  // Thicker for longer documents. Heights differ a little, always the same for the same name.
+  node.style.setProperty("--w", Math.min(1.7, 0.85 + Math.sqrt(d.passages) * 0.07));
+  node.style.setProperty("--lower", [...d.name].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 997, 7) % 6);
+  node.style.setProperty("--i", Math.min(i, 40));
+  return { name: d.name, node };
 }
 
-function binder(d, i, kinds, open) {
-  const spine = h("button", { type: "button", class: `spine ${colourOf(d.source)}`, title: d.name, "aria-label": `Open ${d.name}`, onclick: () => open(d.source, { from: spine }) },
-    h("span", { class: "label" }, h("span", {}, d.name), kinds && h("small", {}, d.kind)), h("i", { class: "ring" }));
-  // Thicker for longer documents. Heights differ a little, always the same for the same name.
-  spine.style.setProperty("--w", Math.min(1.5, 1 + Math.sqrt(d.passages) * 0.045));
-  spine.style.setProperty("--lower", [...d.name].reduce((sum, c) => sum + c.codePointAt(0), 0) % 5);
-  spine.style.setProperty("--i", Math.min(i, 24));
-  return h("li", { "data-name": d.name }, spine);
+/** A book lying on its side: its title can be read without tilting your head. */
+export function lying(source, title, note, open) {
+  const inside = [h("b", {}, title), note && h("small", {}, note)];
+  return paint(open ? h("button", { type: "button", class: "lying", onclick: open }, inside) : h("div", { class: "lying" }, inside), source);
 }
 
 export function showLibrary(library, { open, waiting = [] }) {
-  colours = new Map(library.map((d, i) => [d.source, i % COLOURS]));
-  const many = library.length > MANY;
+  colours = new Map(library.map((d, i) => [d.source, colourAt((i + 0.5) / library.length)]));
   const kinds = new Set(library.map((d) => d.kind)).size > 1; // when all are the same kind, it needn't be said
   $("documents").replaceChildren(...library.map((d) => h("li", {}, lying(d.source, d.name, kinds && d.kind, () => { $("documents-panel").hidePopover(); open(d.source); }))));
-  $("count").textContent = library.length ? plural(library.length, "document") : "";
-  $("find-box").hidden = !many;
-  if (!many) $("find").value = "";
-
-  const shelf = $("shelf");
-  const coming = waiting.map((name) => h("li", {}, h("div", { class: "spine coming" }, h("span", { class: "label" }, h("span", {}, short(name, 48))))));
-  const empty = !library.length && !waiting.length
-    && h("li", { class: "gap", "aria-hidden": "true" }, Array.from({ length: 7 }, () => h("i")));
-  const at = shelf.scrollTop;
-  shelf.classList.toggle("settle", !settled && library.length > 0);
+  $("find-box").hidden = library.length <= MANY;
+  if ($("find-box").hidden) $("find").value = "";
+  spines = library.map((d, i) => book(d, i, kinds, open));
+  coming = waiting.map((name) => h("li", { class: "coming" }, h("div", { class: "spine" }, h("span", { class: "name", "data-name": name }, name))));
+  $("shelf").classList.toggle("settle", !settled && library.length > 0);
   settled ||= library.length > 0;
-  shelf.replaceChildren(...coming, ...library.map((d, i) => binder(d, i, kinds, open)), ...(empty ? [empty] : []));
-  shelf.scrollTop = at;
-  filterShelf();
-}
-
-/** Leaves only the binders whose name holds what was typed. */
-export function filterShelf() {
-  const wanted = $("find").value.trim().toLowerCase();
-  let shown = 0;
-  for (const item of $("shelf").querySelectorAll("li[data-name]")) {
-    item.hidden = !item.dataset.name.toLowerCase().includes(wanted);
-    shown += !item.hidden;
-  }
-  if (wanted) $("count").textContent = shown ? `${plural(shown, "document")} found` : "No document with that name";
   arrange();
 }
-
-let width = 0;
-new ResizeObserver(([{ contentRect }]) => { // also when the stylesheet arrives after the page
-  if (contentRect.width !== width) requestAnimationFrame(arrange);
-  width = contentRect.width;
-}).observe($("shelf"));
-document.fonts.addEventListener("loadingdone", arrange);
 
 /** What is out of step between the library and the folder on disk, in one sentence. */
 export function outOfStep({ pending, missing }) {

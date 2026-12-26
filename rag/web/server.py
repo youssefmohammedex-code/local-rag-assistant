@@ -48,7 +48,7 @@ HEADERS = {
                                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cross-origin-resource-policy": "same-origin",
 }
-_KINDS = {".pdf": "PDF", ".docx": "Word", ".html": "Web", ".htm": "Web", ".md": "Notes", ".txt": "Text"}  # on the binders
+_KINDS = {".pdf": "PDF", ".docx": "Word", ".html": "Web", ".htm": "Web", ".md": "Notes", ".txt": "Text"}  # on the books
 _BAD_NAME = re.compile(r'[<>:"|?*\\/\x00-\x1f]')
 
 
