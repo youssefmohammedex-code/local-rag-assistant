@@ -22,12 +22,12 @@ Every design decision is backed by a measurement like these, usually on question
 
 <table>
 <tr>
-<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: the question box, three example questions, and the documents of the library as labelled binders on a shelf"></td>
-<td width="50%"><img src="docs/app_reader.png" alt="The student handbook opened from an answer: its contents on the left, and the two sentences that prove the answer highlighted in the text"></td>
+<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: the documents of the library as labelled binders on a shelf, and below it the question box, three example questions and earlier questions"></td>
+<td width="50%"><img src="docs/app_reader.png" alt="The answer on the left and the student handbook opened next to it, scrolled to the two sentences that prove the answer, which are highlighted"></td>
 </tr>
 <tr>
 <td><em>Every document is a binder on the shelf. Drop files anywhere on the page to add them, and click a binder to read it.</em></td>
-<td><em>An answer opens its document at the sentences that prove it.</em></td>
+<td><em>An answer opens its document next to it, at the sentences that prove it.</em></td>
 </tr>
 </table>
 
@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, tables rebuilt from the positions of their cells, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 836 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 841 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -313,7 +313,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 836 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 841 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
