@@ -58,8 +58,9 @@ def _title_and_place(hit: Hit) -> tuple[str, str]:
     return title, place
 
 
-def _passage(hit: Hit, claims: list[str]) -> str:
-    """The passage's text around what backs `claims`, with that part marked."""
+def _passage(hit: Hit, claims: list[str], room: int = MAX_SHOWN) -> str:
+    """The passage's text around what backs `claims`, with that part marked: about `room` characters, or MAX_SHOWN where nothing backs them.
+    Long stretches between two marked parts are left out."""
     body = hit.text.split("\n\n", 1)[1] if hit.section and "\n\n" in hit.text else hit.text
     units: list[str] = []
     for unit in _units(body):
@@ -69,22 +70,31 @@ def _passage(hit: Hit, claims: list[str]) -> str:
             units.append(unit)
     backing = {_clean(u) for claim in claims for u in proof(claim, body)}
     marked = {i for i, u in enumerate(units) if _clean(u) in backing}
+    room = room if marked else MAX_SHOWN
     first, last = (min(marked), max(marked)) if marked else (0, 0)
+    skipped: set[int] = set()
+    for a, b in zip(sorted(marked), sorted(marked)[1:], strict=False):
+        if sum(len(u) for u in units[a + 1:b]) > room:
+            skipped.update(range(a + 1, b))
     size = sum(len(u) for u in units[first:last + 1])
-    while size < MAX_SHOWN and (first > 0 or last < len(units) - 1):  # what stands around it, as far as there is room
+    while size < room and (first > 0 or last < len(units) - 1):  # what stands around it, as far as there is room
         if last < len(units) - 1:
             last += 1
             size += len(units[last])
-        if first > 0 and size < MAX_SHOWN:
+        if first > 0 and size < room:
             first -= 1
             size += len(units[first])
     while last > first and last not in marked and _HEADING.match(_clean(units[last])):  # a heading without its text
         last -= 1
     lines: list[list[tuple[bool, str]]] = [[]]  # of (marked, text)
     for i in range(first, min(last + 1, len(units))):
+        if i in skipped:
+            if i - 1 not in skipped:
+                lines += [[(False, "…")], []]
+            continue
         text = units[i] if _NUMBERED.match(units[i]) else _clean(units[i])
-        if i not in marked and len(text) > MAX_SHOWN:
-            text = text[:MAX_SHOWN].rsplit(" ", 1)[0] + " …"
+        if i not in marked and len(text) > room:
+            text = text[:room].rsplit(" ", 1)[0] + " …"
         if own_line := bool(_LINE_START.match(units[i]) or "|" in units[i] or _HEADING.match(text)):
             lines.append([])
         if lines[-1] and lines[-1][-1][0] == (i in marked):  # sentences marked one after another get one mark

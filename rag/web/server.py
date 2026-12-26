@@ -44,6 +44,7 @@ MAX_UPLOAD = 200 * 1024 * 1024
 MAX_BODY = 1024 * 1024  # of a request with JSON
 DRAFT_EVERY = 0.1  # seconds between two states of an answer that is being written
 BEST = 2  # passages shown while the answer is written
+AROUND = 200  # characters of a passage next to its answer: what proves it, and a little around it
 LOCAL_NAMES = frozenset({"localhost", "127.0.0.1", "[::1]"})
 HEADERS = {
     "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -261,7 +262,7 @@ def report_messages(report: IngestReport, seconds: float) -> list[dict]:
 def passage_json(hits: list[Hit], n: int, claims: list[str]) -> dict:
     hit = hits[n - 1]
     title, place = ui._title_and_place(hit)
-    text = ui._passage(hit, claims)
+    text = ui._passage(hit, claims, AROUND)
     return {"n": n, "title": title, "place": place, "source": hit.source, "section": hit.section, "page": hit.page, "html": text,
             "marks": [html.unescape(m) for m in re.findall(r"<mark>(.*?)</mark>", text)]}
 

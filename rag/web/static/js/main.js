@@ -1,7 +1,7 @@
 // DocChat's page: what is shown, and what happens when something is clicked, typed or dropped.
 
 import * as api from "./api.js";
-import { draftView, keepInView, linkCitations, turnView } from "./answer.js";
+import { draftView, linkCitations, placeProofs, turnView } from "./answer.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
 import { outOfStep, showLibrary, showStarters } from "./library.js";
 import { closeDocument, openDocument } from "./reader.js";
@@ -98,6 +98,7 @@ function show() {
   $("stop").hidden = !busy;
 }
 
+const MANY = 12; // conversations, from where on they can be searched
 const DAY = 86400;
 function when(updated) {
   const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
@@ -119,8 +120,13 @@ function showPast() {
   const once = [...new Map(state.conversations.toReversed().map((c) => [c.title, c])).values()].sort((a, b) => b.updated - a.updated);
   $("recent-list").replaceChildren(...once.slice(0, 3).map((c) => h("li", {}, linkTo(c, h("span", {}, c.title), h("small", {}, when(c.updated))))));
   $("conversations-button").hidden = !state.conversations.length;
+  $("find-past-box").hidden = state.conversations.length <= MANY;
+  if ($("find-past-box").hidden) $("find-past").value = "";
+  const wanted = $("find-past").value.trim().toLowerCase();
+  const found = state.conversations.filter((c) => c.title.toLowerCase().includes(wanted));
+  $("none-past").hidden = found.length > 0;
   const days = new Map();
-  for (const c of state.conversations) days.set(when(c.updated), [...(days.get(when(c.updated)) ?? []), c]);
+  for (const c of found) days.set(when(c.updated), [...(days.get(when(c.updated)) ?? []), c]);
   $("past").replaceChildren(...[...days].map(([day, list]) => h("section", {}, h("h3", {}, day), h("ul", {}, list.map((c) => {
     const remove = h("button", { type: "button", class: "remove", "aria-label": `Delete the conversation “${c.title}”`, onclick: () => {
       if (!remove.classList.contains("sure")) { // the second click deletes
@@ -136,6 +142,8 @@ function showPast() {
   })))));
 }
 
+$("find-past").addEventListener("input", showPast);
+
 function showNotice() {
   const text = adding.length || state.indexing ? "" : outOfStep(state);
   $("notice").hidden = !text;
@@ -149,8 +157,14 @@ function showTurns() {
   settle();
 }
 
-const settle = () => keepInView($("turns"), innerHeight - $("dock").offsetHeight - 48);
+const settle = () => placeProofs($("turns"), innerHeight - $("dock").offsetHeight - 48);
 addEventListener("resize", settle);
+document.fonts.addEventListener("loadingdone", settle);
+let across = 0;
+new ResizeObserver(([{ contentRect: { width } }]) => { // a document was opened or closed next to the answers
+  if (width !== across) requestAnimationFrame(settle);
+  across = width;
+}).observe($("turns"));
 $("turns").addEventListener("toggle", settle, true); // unfolding something changes the height
 
 // ---------- conversations ----------

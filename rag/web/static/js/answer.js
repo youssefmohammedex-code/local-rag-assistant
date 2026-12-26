@@ -1,4 +1,4 @@
-// A question with its answer on the left, and on the right the pages it was taken from.
+// A question with its answer on the left, and on the right, level with each sentence, the passage that proves it.
 
 import { h, plural, smooth, toast } from "./dom.js";
 import { lying, paint } from "./library.js";
@@ -19,9 +19,9 @@ function byDocument(passages) {
   return [...sheets.values()];
 }
 
-/** An open book: its title on the cover, and below it passages on a tint of its colour. */
-const sheet = (passages, open, inside) => paint(h("article", { class: "sheet" },
-  h("h3", {}, h("button", { type: "button", class: "tab", title: `Open ${passages[0].title}`, onclick: () => open(passages[0].source) }, passages[0].title)),
+/** An open book: its title on the cover, and below it passages on a tint of its colour. `more`: the sheet above it is of the same book. */
+const sheet = (passages, open, inside, more = false) => paint(h("article", { class: more ? "sheet more" : "sheet" },
+  h("h3", { class: more && "sr" }, more ? passages[0].title : h("button", { type: "button", class: "tab", title: `Open ${passages[0].title}`, onclick: () => open(passages[0].source) }, passages[0].title)),
   h("div", { class: "page" }, passages.map(inside))), passages[0].source);
 
 /** A finished answer. `open(source, {section, page, marks})` opens a document; `again` writes a new answer. */
@@ -55,8 +55,15 @@ export function turnView(turn, { open, again }) {
     copy, again && h("button", { type: "button", class: "plain", onclick: again }, "Write a new answer"),
     turn.took && h("details", {}, h("summary", {}, turn.took), h("ul", {}, turn.details.map((d) => h("li", {}, d))))));
 
+  // In the order of the sentences they prove: a citation in doubt counts only where there is no other
+  const links = [...answer.querySelectorAll(".prose .cite")];
+  const firstUse = (p) => {
+    const own = links.filter((link) => link.hash === `#${turn.name}-${p.n}`);
+    return links.indexOf(own.find((link) => !link.classList.contains("doubt")) ?? own[0]);
+  };
+  const cited = turn.cited.map((p) => [firstUse(p), p]).sort(([a], [b]) => a - b).map(([, p]) => p);
   const proof = (p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
-    h("p", { class: "place" }, h("span", { class: "number" }, p.n), p.place),
+    h("p", { class: "place" }, h("a", { class: "number", href: `#${turn.name}`, "aria-label": `Passage ${p.n}: back to the sentence that cites it`, title: "Back to the sentence" }, p.n), h("span", {}, p.place)),
     h("div", { class: "quote", html: p.html }),
     !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
     h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document"));
@@ -66,7 +73,7 @@ export function turnView(turn, { open, again }) {
       h("ul", {}, passages.map((p) => h("li", { id: `${turn.name}-${p.n}` }, h("button", { type: "button", class: "plain read", onclick: () => show(p) }, p.place || "Beginning"))))))));
 
   return h("article", { class: "turn", id: turn.name }, heading(turn.question, turn.searched),
-    h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, byDocument(turn.cited).map((passages) => sheet(passages, open, proof)), others)));
+    h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, cited.map((p, i) => sheet([p], open, proof, cited[i - 1]?.source === p.source)), others)));
 }
 
 /** An answer while it is written. On a laptop that takes a while, so the best passages lie open to be read meanwhile.
@@ -113,16 +120,35 @@ export function draftView(question, { open, usual = 0 }) {
   };
 }
 
-/** Clicking a citation number leads to its passage: next to the answer, or in the document when one is open. */
+const flash = (nodes, turns) => {
+  for (const old of turns.querySelectorAll(".found")) old.classList.remove("found");
+  for (const node of nodes) {
+    void node.offsetWidth; // restarts the animation when the same number is clicked again
+    node.classList.add("found");
+  }
+  nodes[0].scrollIntoView({ block: "nearest", behavior: smooth() });
+};
+
+/** The citations of a passage in the answer, those in doubt last. */
+const citing = (passage) => [...passage.closest(".turn").querySelectorAll(`.answer .prose .cite[href="#${passage.id}"]`)]
+  .sort((a, b) => a.classList.contains("doubt") - b.classList.contains("doubt"));
+
+/** Citation numbers lead to their passage, next to the answer or in the document when one is open, and the passage's number leads back. */
 export function linkCitations(turns) {
-  const passageOf = (event) => {
-    const link = event.target.closest?.("a.cite");
-    return link && document.getElementById(link.getAttribute("href").slice(1));
-  };
+  const passageOf = (link) => link && document.getElementById(link.getAttribute("href").slice(1));
   turns.addEventListener("click", (event) => {
-    if (!event.target.closest?.("a.cite")) return;
+    const back = event.target.closest?.("a.number");
+    const link = event.target.closest?.("a.cite");
+    if (!back && !link) return;
     event.preventDefault();
-    const passage = passageOf(event);
+    if (back) {
+      const links = citing(back.closest(".passage"));
+      if (!links.length) return;
+      links[0].focus({ preventScroll: true });
+      flash(links, turns);
+      return;
+    }
+    const passage = passageOf(link);
     if (!passage) return;
     if (document.body.classList.contains("beside")) {
       passage.querySelector(".read")?.click();
@@ -130,17 +156,30 @@ export function linkCitations(turns) {
     }
     const folded = passage.closest("details");
     if (folded) folded.open = true;
-    for (const old of turns.querySelectorAll(".found")) old.classList.remove("found");
-    void passage.offsetWidth; // restarts the animation when the same number is clicked again
-    passage.classList.add("found");
-    passage.scrollIntoView({ block: "nearest", behavior: smooth() });
+    flash([passage], turns);
   });
   for (const [type, on] of [["mouseover", true], ["mouseout", false], ["focusin", true], ["focusout", false]]) {
-    turns.addEventListener(type, (event) => passageOf(event)?.classList.toggle("pointed", on));
+    turns.addEventListener(type, ({ target }) => {
+      passageOf(target.closest?.("a.cite"))?.classList.toggle("pointed", on);
+      const passage = target.closest?.(".passage[id]");
+      if (passage) for (const link of citing(passage)) link.classList.toggle("pointed", on);
+    });
   }
 }
 
-/** The pages stay in view next to a long answer, but only where all of them fit: otherwise the last ones couldn't be reached. */
-export function keepInView(turns, room) {
-  for (const evidence of turns.querySelectorAll(".evidence")) evidence.classList.toggle("stays", evidence.offsetHeight < room);
+/** Puts each passage level with the first sentence it proves, or below the passage before it. One that proves the whole answer
+    stays in view instead, where it fits in `room`. */
+export function placeProofs(turns, room) {
+  for (const evidence of turns.querySelectorAll(".turn:not(.draft) .evidence")) {
+    const sheets = [...evidence.querySelectorAll(":scope > .sheet")];
+    for (const sheet of sheets) sheet.style.marginTop = "";
+    evidence.classList.toggle("stays", sheets.length < 2 && evidence.offsetHeight < room);
+    const answer = evidence.previousElementSibling;
+    if (sheets.length < 2 || !evidence.offsetHeight || evidence.offsetTop !== answer.offsetTop) continue; // closed, or below the answer
+    for (const sheet of sheets) {
+      const block = citing(sheet.querySelector(".passage"))[0]?.closest("p, li, tr, blockquote, :is(h1, h2, h3, h4, h5, h6)");
+      const down = block ? block.getBoundingClientRect().top - sheet.getBoundingClientRect().top : 0;
+      if (down > 0) sheet.style.marginTop = `${Math.round(down)}px`;
+    }
+  }
 }

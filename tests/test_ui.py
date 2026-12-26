@@ -55,6 +55,16 @@ def test_a_numbered_heading_stays_whole():
     assert '<span class="line">6. Examinations</span>' in page and marked(page) == ["The exam counts for 40 percent of the grade."]
 
 
+def test_next_to_an_answer_only_what_proves_it_is_shown_and_a_little_around_it():
+    filler = [f"Sentence number {i} tells something else about the harbour." for i in range(20)]
+    hit = Hit("Rules\n\n" + " ".join(["The ferry leaves at nine.", *filler, "A bicycle costs 5 euros extra."]), "r.md", 1, .5, "Rules")
+    both = ui._passage(hit, ["The ferry leaves at nine", "A bicycle costs 5 euros extra"], 100)
+    assert marked(both) == ["The ferry leaves at nine.", "A bicycle costs 5 euros extra."] and both.count("…") == 1 and "Sentence" not in both
+    one = ui._passage(hit, ["A bicycle costs 5 euros extra"], 100)
+    assert marked(one) == ["A bicycle costs 5 euros extra."] and "Sentence number 19" in one and len(one) < 260
+    assert len(ui._passage(hit, [], 100)) > 400  # nothing proves it: enough to judge for yourself
+
+
 def test_a_sentence_no_passage_backs_marks_nothing():
     assert marked(evidence("Breakfast costs 80 dollars per person [1].")) == []
 

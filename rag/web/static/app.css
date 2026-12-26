@@ -133,7 +133,7 @@ main:has(.turn + .turn), main:has(.draft) { padding-bottom: 55vh; }
 
 .cite, .number { padding: .16em .5em; border-radius: 3px; background: var(--mark); color: var(--mark-ink); font: 650 1rem/1.4 var(--sans); font-variant-numeric: tabular-nums; text-decoration: none; }
 .prose .cite { font-size: .72em; vertical-align: .14em; }
-.cite:hover { background: var(--ink); color: var(--paper); }
+.number:hover, .cite:is(:hover, .pointed):not(.doubt) { background: var(--ink); color: var(--paper); }
 .cite.doubt { background: none; color: var(--alarm); box-shadow: inset 0 0 0 1.5px var(--alarm); }
 .cite.doubt::after { content: "?"; }
 .cite.doubt:hover { background: var(--alarm); color: var(--paper); }
@@ -157,16 +157,18 @@ main:has(.turn + .turn), main:has(.draft) { padding-bottom: 55vh; }
 summary { padding-block: .15rem; }
 summary:hover { color: var(--ink); }
 
-/* The books an answer comes from, open at the page: a cover in the document's colour, and its text on a tint of it */
-.evidence { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+/* The books an answer comes from, open at what proves it: a cover in the document's colour, and its text on a tint of it */
+.evidence { display: flex; flex-direction: column; gap: 1.5rem; }
+.sheet.more { margin-top: -.9rem; border-top: .5rem solid var(--b); } /* the next passage of the same book */
 .evidence.stays { position: sticky; top: 1.5rem; }
 .tab, .lying { display: block; width: 100%; padding: .8rem 1.3rem .9rem; border: 0; background: var(--b); color: var(--on); text-align: left; font: 400 1.35rem/1.2 var(--serif); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .tab:hover, button.lying:hover b { text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
 :is(.tab, .lying):focus-visible { outline-color: var(--on); outline-offset: -6px; }
 .page { padding: .5rem 1.3rem; background: color-mix(in srgb, var(--b) 11%, var(--paper)); }
 .passage { padding: .9rem 0 1rem; }
+.passage, .prose .cite { scroll-margin-block: 1.5rem 9.5rem; } /* clear of the question box */
 .place { display: flex; gap: .6rem; align-items: baseline; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.number { flex: none; font-size: .9rem; }
+.number { flex: none; min-width: 1.7rem; font-size: .9rem; text-align: center; }
 .quote { margin-top: .5rem; font-size: 1.06rem; line-height: 1.52; }
 .quote .line { display: block; }
 .quote .line + .line { margin-top: .3rem; }
@@ -257,6 +259,9 @@ summary:hover { color: var(--ink); }
 #past a:hover { text-decoration: underline; text-underline-offset: .22em; }
 #past [aria-current] { font-weight: 700; }
 .remove { flex: none; padding: .2rem .4rem; border: 0; border-radius: 3px; background: none; color: var(--soft); font-size: .95rem; }
+@media (hover: hover) { #past li:not(:hover, :focus-within) .remove { opacity: 0; } }
+#find-past-box { display: block; } #find-past { width: 100%; padding-block: .5rem; }
+#none-past { margin-top: 1.3rem; }
 .remove:hover { color: var(--alarm); text-decoration: underline; }
 .remove.sure { background: #b3261e; color: #fff; text-decoration: none; }
 .settings label { display: block; margin-top: 1.4rem; font-weight: 650; }
