@@ -2,7 +2,11 @@ chromadb>=0.5,<2
 ollama>=0.4
 pypdf>=4.0
 snowballstemmer>=2.2
-streamlit>=1.51  # a theme for light and one for dark
+# The web app (rag/web). Chroma and Streamlit install the first two anyway.
+starlette>=0.46,<2
+uvicorn>=0.30,<1
+markdown-it-py>=3
+streamlit>=1.51  # app.py, the earlier interface
 # Re-ranking (rag/rerank.py). Chroma already installs these; listed because the code uses them.
 onnxruntime>=1.17
 tokenizers>=0.15

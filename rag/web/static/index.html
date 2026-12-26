@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocChat</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/SourceSerif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <script type="module" src="/static/js/main.js"></script>
+</head>
+<body data-view="home">
+  <a class="skip" href="#question">Skip to the question box</a>
+
+  <aside class="side" id="side" aria-label="Conversations and documents">
+    <a class="wordmark" href="/" data-home><i></i>DocChat</a>
+    <button class="side-new" type="button" data-home>New conversation</button>
+    <div class="side-scroll">
+      <section>
+        <h2>Documents</h2>
+        <ul id="documents"></ul>
+        <button class="side-add" type="button" data-add>Add documents</button>
+      </section>
+      <section id="past-section" hidden>
+        <h2>Conversations</h2>
+        <ul id="past"></ul>
+      </section>
+    </div>
+    <p class="private">Everything stays on this computer.</p>
+  </aside>
+  <div class="shade" id="shade" hidden></div>
+
+  <main>
+    <div class="topbar">
+      <button type="button" id="menu" aria-expanded="false" aria-controls="side">Menu</button>
+      <a class="wordmark" href="/" data-home><i></i>DocChat</a>
+    </div>
+
+    <header class="intro" id="intro"></header>
+    <div class="turns" id="turns"></div>
+
+    <form class="composer" id="composer">
+      <div id="notice" class="notice" hidden></div>
+      <div class="box">
+        <label class="sr" for="question">Your question</label>
+        <textarea id="question" rows="1" maxlength="8000" placeholder="Ask a question about your documents"></textarea>
+        <div class="tools">
+          <fieldset class="length">
+            <legend class="sr">Length of the answer</legend>
+            <label><input type="radio" name="mode" value="detailed"><span>Detailed</span></label>
+            <label><input type="radio" name="mode" value="concise"><span>Concise</span></label>
+          </fieldset>
+          <button type="button" class="quiet" id="settings-button" popovertarget="settings">Settings</button>
+          <button type="submit" class="send" id="send">Ask</button>
+          <button type="button" class="send stop" id="stop" hidden>Stop</button>
+        </div>
+      </div>
+    </form>
+
+    <ul class="starters" id="starters" aria-label="Questions to start with"></ul>
+    <div class="shelf-wrap" id="shelf-wrap"><div class="shelf" id="shelf" role="list" aria-label="Your documents"></div></div>
+  </main>
+
+  <aside class="reader" id="reader" aria-label="Document" tabindex="-1" hidden></aside>
+
+  <div class="settings" id="settings" popover>
+    <h2>Settings</h2>
+    <label>Model <select id="model"></select><small>Any chat model installed in Ollama. Bigger ones are smarter but slower.</small></label>
+    <label>Passages to read <span class="range"><input type="range" id="top-k" min="1" max="20"><output id="top-k-value" for="top-k"></output></span>
+      <small>More passages give the model more to work with, but answers take longer.</small></label>
+    <label>Search by <select id="retrieval"><option value="hybrid">Words and meaning</option><option value="vector">Meaning only</option></select>
+      <small>With words, exact codes and names such as BR-05 are found too.</small></label>
+    <label class="check"><input type="checkbox" id="rerank"> <span>Sort results by a second model<small>Puts the best passages first. Takes about a second.</small></span></label>
+    <label>Appearance <select id="theme"><option value="">Same as this computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <button type="button" id="rebuild">Read all documents again</button>
+  </div>
+
+  <div class="drop" id="drop" hidden><p>Drop your documents to put them on the shelf</p></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <input type="file" id="files" multiple hidden>
+  <noscript><p class="noscript">DocChat needs JavaScript.</p></noscript>
+</body>
+</html>

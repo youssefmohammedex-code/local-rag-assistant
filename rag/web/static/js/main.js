@@ -1,0 +1,359 @@
+// DocChat's page: what is shown, and what happens when something is clicked, typed or dropped.
+
+import * as api from "./api.js";
+import { draftView, linkCitations, turnView } from "./answer.js";
+import { $, h, smooth, toast, transition } from "./dom.js";
+import { outOfStep, showLibrary } from "./library.js";
+import { closeDocument, openDocument } from "./reader.js";
+
+let state = null; // what the server last said about the library, conversations and models
+let conversation = null; // the open conversation's id
+let turns = [];
+let writing = null; // the answer being written on this page
+let adding = []; // names of the documents being read
+let visit = 0; // goes up when another conversation is opened, so late results of the one before are dropped
+
+const box = $("question");
+
+// ---------- settings, kept in this browser ----------
+
+const settings = (() => {
+  try { return JSON.parse(localStorage.getItem("settings")) ?? {}; } catch { return {}; }
+})();
+function setSetting(name, value) {
+  settings[name] = value;
+  try { localStorage.setItem("settings", JSON.stringify(settings)); } catch { /* storage is turned off: kept until the page closes */ }
+}
+const mode = () => settings.mode ?? state.mode;
+const model = () => (state.models.includes(settings.model) ? settings.model : state.model);
+
+function showSettings() {
+  for (const radio of document.querySelectorAll("input[name=mode]")) radio.checked = radio.value === mode();
+  $("model").replaceChildren(...state.models.map((m) => h("option", { value: m, selected: m === model() }, m)));
+  $("top-k").value = settings.top_k ?? state.passages[mode()];
+  $("top-k-value").textContent = $("top-k").value;
+  $("retrieval").value = settings.retrieval ?? state.retrieval;
+  $("rerank").checked = state.rerank && (settings.rerank ?? true);
+  $("rerank").disabled = !state.rerank;
+  $("theme").value = document.documentElement.dataset.theme ?? "";
+}
+
+for (const radio of document.querySelectorAll("input[name=mode]")) {
+  radio.addEventListener("change", () => { setSetting("mode", radio.value); setSetting("top_k", null); showSettings(); });
+}
+$("model").addEventListener("change", (e) => setSetting("model", e.target.value));
+$("top-k").addEventListener("input", (e) => {
+  $("top-k-value").textContent = e.target.value;
+  setSetting("top_k", Number(e.target.value) === state.passages[mode()] ? null : Number(e.target.value));
+});
+$("retrieval").addEventListener("change", (e) => setSetting("retrieval", e.target.value));
+$("rerank").addEventListener("change", (e) => setSetting("rerank", e.target.checked));
+$("theme").addEventListener("change", (e) => {
+  if (e.target.value) document.documentElement.dataset.theme = e.target.value;
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("theme", e.target.value); } catch { /* as above */ }
+});
+$("rebuild").addEventListener("click", () => { $("settings").hidePopover(); readDocuments([], true); });
+
+// ---------- what is shown ----------
+
+async function refresh() {
+  state = await api.getState();
+  show();
+}
+
+function show() {
+  const home = !conversation && !turns.length && !writing;
+  document.body.dataset.view = home ? "home" : "conversation";
+  showLibrary(state.library, { open: openDocument, add: () => $("files").click(), waiting: adding });
+  $("files").accept = state.supported.join(",");
+  showIntro();
+  $("starters").replaceChildren(...(adding.length ? [] : state.starters).map((q) => h("li", {}, h("button", { type: "button", onclick: () => ask(q) }, q))));
+  showPast();
+  showNotice();
+  showSettings();
+  const ready = state.library.length > 0;
+  box.disabled = !ready;
+  box.placeholder = !ready ? "Add a document first, then ask about it" : home ? "Ask a question about your documents" : "Ask a follow-up, or something new";
+  const busy = Boolean(writing || state.writing);
+  $("send").hidden = busy;
+  $("send").disabled = !ready || !box.value.trim();
+  $("stop").hidden = !busy;
+}
+
+function showIntro() {
+  $("intro").replaceChildren(...(state.library.length || adding.length
+    ? [h("h1", {}, "Ask your documents"), h("p", {}, "Answers come from your own files, with ", h("mark", {}, "the sentence that proves it"), " next to them.")]
+    : [h("h1", {}, "Put your first document on the shelf"),
+      h("p", {}, "Drop PDFs, Word files, web pages, Markdown or text anywhere on this page. They stay on this computer.")]));
+}
+
+function showPast() {
+  $("past-section").hidden = !state.conversations.length;
+  $("past").replaceChildren(...state.conversations.map((c) => {
+    const link = h("a", { href: `/c/${c.id}`, title: c.title, "aria-current": c.id === conversation ? "page" : undefined, onclick: (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      go(c.id);
+    } }, c.title);
+    const remove = h("button", { type: "button", class: "remove", "aria-label": `Delete the conversation “${c.title}”`, onclick: () => {
+      if (!remove.classList.contains("sure")) { // the second click deletes
+        remove.classList.add("sure");
+        remove.textContent = "Delete?";
+        remove.addEventListener("blur", () => { remove.classList.remove("sure"); remove.textContent = "×"; }, { once: true });
+        remove.focus();
+        return;
+      }
+      forget(c.id);
+    } }, "×");
+    return h("li", {}, link, c.id !== state.writing?.conversation && remove);
+  }));
+}
+
+function showNotice() {
+  const text = adding.length || state.indexing ? "" : outOfStep(state);
+  $("notice").hidden = !text;
+  $("notice").replaceChildren(h("span", {}, text), h("button", { type: "button", onclick: () => readDocuments() }, "Update the shelf"));
+}
+
+function showTurns() {
+  $("turns").replaceChildren(...turns.map((t, i) => turnView(t, {
+    open: openDocument, again: i === turns.length - 1 && !writing && (() => ask(t.question, true)),
+  })));
+}
+
+// ---------- conversations ----------
+
+async function go(id, { push = true } = {}) {
+  const mine = ++visit;
+  let loaded = [];
+  if (id) {
+    try {
+      ({ turns: loaded } = await api.getConversation(id));
+    } catch (error) {
+      toast("error", error.message);
+      return;
+    }
+    if (mine !== visit) return;
+  }
+  const elsewhere = !loaded.length && state.writing?.conversation !== id;
+  closeDocument();
+  closeMenu();
+  writing?.view.end();
+  writing = null; // the server keeps writing and saves the answer
+  conversation = elsewhere ? null : id;
+  turns = loaded;
+  if (push) history.pushState({}, "", conversation ? `/c/${conversation}` : "/");
+  document.title = turns.length ? `${turns[0].question} – DocChat` : "DocChat";
+  await transition(() => { showTurns(); show(); scrollTo(0, 0); });
+  try { await refresh(); } catch { /* the page already shows what it had */ }
+  if (state.writing) wait(mine);
+  if (!conversation && matchMedia("(hover: hover)").matches) box.focus();
+}
+
+/** An answer is being written that this page doesn't follow, after a reload for example: look again until it is there. */
+async function wait(mine) {
+  const { conversation: id, question } = state.writing;
+  let view = null;
+  if (id === conversation) {
+    view = draftView(question);
+    $("turns").append(view.node);
+  }
+  while (mine === visit && state.writing) {
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    if (mine !== visit || writing) break;
+    try { await refresh(); } catch { break; }
+  }
+  view?.end();
+  if (mine === visit && view && !writing) go(id, { push: false });
+}
+
+async function forget(id) {
+  try {
+    await api.deleteConversation(id);
+    if (id === conversation) await go(null);
+    else await refresh();
+  } catch (error) {
+    toast("error", error.message);
+  }
+}
+
+// ---------- asking ----------
+
+async function ask(question, fresh = false) {
+  question = question.trim();
+  if (!question || writing || state.writing || !state.library.length) return;
+  const mine = visit;
+  const view = draftView(question);
+  if (fresh) turns = turns.slice(0, -1);
+  writing = { view, question, stopping: new AbortController() };
+  const { signal } = writing.stopping;
+  box.value = "";
+  fit();
+  closeDocument();
+  showTurns();
+  $("turns").append(view.node);
+  show();
+  view.node.scrollIntoView({ block: "start", behavior: smooth() });
+
+  let finished = null;
+  let failure = "";
+  try {
+    const request = { conversation, question, fresh, mode: mode(), model: model(), top_k: settings.top_k ?? null,
+      retrieval: settings.retrieval ?? state.retrieval, rerank: $("rerank").checked };
+    for await (const message of api.ask(request, signal)) {
+      if (mine !== visit) return; // the reader went elsewhere; the server finishes the answer
+      if (message.kind === "started") {
+        if (!conversation) {
+          conversation = message.conversation;
+          history.pushState({}, "", `/c/${conversation}`);
+        }
+      } else if (message.kind === "done") finished = message.turn;
+      else if (message.kind === "error") failure = message.text;
+      else view.receive(message);
+    }
+  } catch (error) {
+    if (!signal.aborted) failure = error.message;
+  }
+  if (mine !== visit) return;
+  view.end();
+  writing = null;
+  if (finished) {
+    turns.push(finished);
+    document.title = `${turns[0].question} – DocChat`;
+    const at = scrollY;
+    showTurns();
+    scrollTo(0, at);
+    try { await refresh(); } catch { show(); }
+  } else if (failure) {
+    view.fail(failure, () => { view.node.remove(); ask(question, fresh); });
+    try { await refresh(); } catch { show(); }
+  } else { // stopped: the question goes back to where it was typed
+    if (!box.value) box.value = question;
+    fit();
+    const id = turns.length || fresh ? conversation : null;
+    await go(id, { push: id !== conversation });
+    box.focus();
+  }
+}
+
+function fit() {
+  if (!CSS.supports("field-sizing", "content")) {
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }
+  $("send").disabled = box.disabled || !box.value.trim();
+}
+box.addEventListener("input", fit);
+box.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    ask(box.value);
+  }
+});
+$("composer").addEventListener("submit", (e) => { e.preventDefault(); ask(box.value); });
+$("stop").addEventListener("click", async () => {
+  $("stop").disabled = true;
+  try {
+    await api.stop();
+    writing?.stopping.abort(); // the model only notices with its next word: don't wait for it
+  } catch (error) {
+    toast("error", error.message);
+  }
+  $("stop").disabled = false;
+});
+
+// ---------- adding documents ----------
+
+async function readDocuments(files = [], full = false) {
+  if (adding.length || state.indexing) {
+    toast("warning", "Your documents are already being read. Try again in a moment.");
+    return;
+  }
+  const readable = [];
+  for (const file of files) {
+    const known = state.supported.some((suffix) => file.name.toLowerCase().endsWith(suffix));
+    if (known) readable.push(file);
+    else toast("warning", `DocChat can't read ${file.name}. It reads ${state.supported.join(", ")}.`);
+  }
+  if (files.length && !readable.length) return;
+  adding = readable.length ? readable.map((f) => f.name.replace(/\.[^.]+$/, "")) : ["Reading"];
+  show();
+  try {
+    let saved = files.length ? 0 : 1;
+    for (const file of readable) {
+      try {
+        const { replaced } = await api.upload(file);
+        if (replaced) toast("success", `${file.name} was on the shelf already and is replaced by the new version.`);
+        saved++;
+      } catch (error) {
+        toast("error", error.message);
+      }
+    }
+    if (saved) for (const { kind, text } of (await api.updateIndex(full)).messages) toast(kind, text);
+  } catch (error) {
+    toast("error", error.message);
+  }
+  adding = [];
+  try { await refresh(); } catch { show(); }
+}
+
+$("files").addEventListener("change", () => {
+  const files = [...$("files").files];
+  $("files").value = ""; // so the same file can be picked again
+  if (files.length) readDocuments(files);
+});
+
+let inside = 0; // dragenter and dragleave also fire for every element on the way
+const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
+addEventListener("dragenter", (e) => { if (hasFiles(e)) { inside++; $("drop").hidden = false; } });
+addEventListener("dragleave", (e) => { if (hasFiles(e) && --inside <= 0) { inside = 0; $("drop").hidden = true; } });
+addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  inside = 0;
+  $("drop").hidden = true;
+  const files = [...e.dataTransfer.files];
+  if (files.length) readDocuments(files);
+});
+
+// ---------- the rest of the page ----------
+
+function closeMenu() {
+  document.body.classList.remove("menu-open");
+  $("shade").hidden = true;
+  $("menu").setAttribute("aria-expanded", "false");
+}
+$("menu").addEventListener("click", () => {
+  document.body.classList.add("menu-open");
+  $("shade").hidden = false;
+  $("menu").setAttribute("aria-expanded", "true");
+  $("side").querySelector("a").focus();
+});
+$("shade").addEventListener("click", closeMenu);
+
+for (const link of document.querySelectorAll("[data-home]")) link.addEventListener("click", (e) => { e.preventDefault(); go(null); });
+document.querySelector("[data-add]").addEventListener("click", () => { closeMenu(); $("files").click(); });
+$("documents").addEventListener("click", closeMenu);
+addEventListener("popstate", () => go(location.pathname.match(/^\/c\/([0-9a-f]{32})$/)?.[1] ?? null, { push: false }));
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("settings").matches(":popover-open")) {
+    if (document.body.classList.contains("menu-open")) closeMenu();
+    else closeDocument();
+  } else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.target.closest("input, textarea, select")) {
+    e.preventDefault();
+    box.focus();
+  }
+});
+linkCitations($("turns"));
+
+try {
+  await refresh();
+  const id = location.pathname.match(/^\/c\/([0-9a-f]{32})$/)?.[1];
+  if (id) await go(id, { push: false });
+  else if (state.writing) wait(visit);
+} catch (error) {
+  $("intro").replaceChildren(h("h1", {}, "DocChat can't open your library"), h("p", {}, error.message));
+}
+document.body.classList.add("ready");

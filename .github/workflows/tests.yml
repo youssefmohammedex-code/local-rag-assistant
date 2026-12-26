@@ -38,12 +38,17 @@ jobs:
       - name: Wait for DocChat
         run: |
           for i in $(seq 1 90); do
-            curl -fs http://localhost:8501/_stcore/health && exit 0
+            curl -fs http://localhost:8501/health && exit 0
             sleep 10
           done
           exit 1
       - name: The image holds code only, no documents or indexes
         run: docker run --rm local-rag-assistant sh -c 'ls -A /app && test ! -e /app/data'
+      - name: The page and its library
+        run: |
+          curl -fs http://localhost:8501/ | grep -q "<title>DocChat</title>"
+          curl -fs http://localhost:8501/api/state | grep -q student-handbook
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: elsewhere.example' http://localhost:8501/api/state)" = 403
       - name: Ask a question
         run: |
           docker compose exec -T app python -m rag ask --mode concise "How much does late registration cost?" | tee answer.txt

@@ -122,6 +122,11 @@ def report_sources(pipeline: RAGPipeline, answer: str, hits: list) -> None:
         print(f"  [{i}] {pretty_source(hit.source)} · {where}  (similarity {hit.score:.2f}, via {hit.via})")
 
 
+def cmd_serve(args) -> None:
+    from rag.web.server import serve
+    serve(args.host, args.port, not args.no_browser)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="rag", description="Local RAG assistant")
     parser.add_argument("--chunk-size", dest="chunk_size", type=int)
@@ -147,6 +152,12 @@ def main(argv: list[str] | None = None) -> None:
                      help="an earlier question of the conversation (repeat for more, oldest first); a follow-up "
                           "like \"Which Python version does it need?\" is then rewritten to say what \"it\" is")
     ask.set_defaults(func=cmd_ask)
+
+    web = sub.add_parser("serve", help="open DocChat in the browser")
+    web.add_argument("--port", type=int, default=8500)
+    web.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets other devices on your network in; there is no password")
+    web.add_argument("--no-browser", action="store_true", help="don't open the page by itself")
+    web.set_defaults(func=cmd_serve)
 
     args = parser.parse_args(argv)
     try:

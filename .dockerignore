@@ -3,6 +3,4 @@
 *
 !requirements-lock.txt
 !rag/
-!app.py
-!.streamlit/
 rag/**/__pycache__

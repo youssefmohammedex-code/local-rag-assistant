@@ -32,6 +32,7 @@ services:
         condition: service_completed_successfully
     environment:
       RAG_LLM_MODEL: ${RAG_LLM_MODEL:-qwen2.5:7b}
+      DOCCHAT_BIND: ${DOCCHAT_BIND:-127.0.0.1}
     ports:
       # Only this computer: the app has no password. DOCCHAT_BIND=0.0.0.0 lets others on your network in.
       - "${DOCCHAT_BIND:-127.0.0.1}:8501:8501"
