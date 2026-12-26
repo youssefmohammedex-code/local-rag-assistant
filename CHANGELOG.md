@@ -7,9 +7,9 @@
 - **Conversations are saved,** on your computer only, and an answer is finished even when you close the page meanwhile.
 - **Drop documents anywhere on the page** to add them.
 - **Two seconds faster to start answering on Windows:** connecting to Ollama as `localhost` tried an address first where it doesn't listen. The default is now `127.0.0.1`.
-- **Answers next to their proof:** each answer stands next to the passages it cites, with the sentences that back it highlighted, and clicking a citation number jumps to its passage. A citation that didn't pass the check is marked in the sentence itself. While the model writes, you see what it is reading.
+- **Answers next to their proof:** each answer stands next to the passages it cites, with the sentences that back it highlighted, and clicking a citation number jumps to its passage. A citation that didn't pass the check is marked in the sentence itself. While the model writes, the two best passages already lie open next to your question, so you can start reading, and the clock says how long answers usually take on your computer.
 - **Only what proves a sentence is highlighted:** a neighbouring line that shared a single word with the answer was marked as proof too.
-- **A start page of your own:** a question line, the library as a shelf of books, and example questions about sections your documents really have, instead of the same three for everyone.
+- **A start page of your own:** a question line, the library as a shelf of books, and example questions about sections your documents really have, instead of the same three for everyone. Point at one and its book steps forward.
 - **Calmer answers:** when the documents don't say, the answer no longer gets a citation warning and a list of sources that prove nothing. Times, token counts and corrections are one click away.
 - Light and dark theme, and a layout for phones.
 - The Streamlit app needs Streamlit 1.51 or newer.
