@@ -176,7 +176,7 @@ def test_the_library_and_a_document(web):
     client = web()
     state = client.get("/api/state").json()
     assert state["library"] == [{"source": "Hut.md", "name": "Hut", "passages": state["library"][0]["passages"], "kind": "Notes"}]
-    assert state["pending"] == 0 and state["starters"][0]["source"] == "Hut.md" and state["model"] in state["models"]
+    assert state["pending"] == 0 and state["starters"][0]["source"] == "Hut.md" and state["starters"][0]["title"] == "Hut" and state["model"] in state["models"]
     doc = client.get("/api/document", params={"source": "Hut.md"}).json()
     assert doc["title"] == "Hut" and [s["name"] for s in doc["sections"]][-2:] == ["Sleeping", "Meals"]
     assert "There are 40 beds in the hut." in doc["sections"][-2]["html"]

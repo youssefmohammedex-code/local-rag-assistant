@@ -110,7 +110,7 @@ class DocChat:
         self.stops = 0  # how often Stop was pressed
         self.unreadable: set[str] = set()  # files without text aren't "new" every time
         self.pages = PdfPages()
-        self._starters: tuple[str, dict[str, str]] = ("", {})
+        self._starters: tuple[str, list[ui.Starter]] = ("", [])
         self._models: tuple[float, list[str]] = (float("-inf"), [])
 
     # ---------- what the page shows ----------
@@ -128,14 +128,14 @@ class DocChat:
             "pending": len(on_disk - set(passages) - self.unreadable), "missing": len(set(passages) - on_disk), "indexing": self.indexing,
             "models": models, "model": settings.llm_model if settings.llm_model in models else models[0],
             "passages": {name: self.pipeline.default_k(name) for name in MODES}, "mode": settings.answer_mode,
-            "retrieval": settings.retrieval, "rerank": store.reranker is not None, "starters": [{"question": q, "source": s} for q, s in self.starters(sorted(passages)).items()],
+            "retrieval": settings.retrieval, "rerank": store.reranker is not None, "starters": [s._asdict() for s in self.starters(sorted(passages))],
             "conversations": self.conversations.all(), "supported": sorted(SUPPORTED_SUFFIXES),
             "writing": {"conversation": job.conversation, "question": job.question} if job and not job.stopped.is_set() else None,
         }
 
-    def starters(self, sources: list[str]) -> dict[str, str]:
+    def starters(self, sources: list[str]) -> list[ui.Starter]:
         if not sources:
-            return {}
+            return []
         fingerprint = self.pipeline.store.fingerprint()
         if self._starters[0] != fingerprint:
             self._starters = (fingerprint, ui.starters(self.pipeline.store, sources))

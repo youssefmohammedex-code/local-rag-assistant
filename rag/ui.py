@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 from rag.citations import CitationCheck, _units, proof
 from rag.display import CITATION
@@ -187,9 +188,16 @@ def shelf(passages: dict[str, int]) -> str:
     return f'<div class="shelf">{"".join(spines)}{more}</div>'
 
 
-def starters(store: VectorStore, sources: list[str], n: int = 3) -> dict[str, str]:
-    """Example questions about sections the documents really have, from as many documents as there are, each with its document."""
-    found: list[list[tuple[str, str]]] = []
+class Starter(NamedTuple):
+    question: str
+    topic: str  # the section it asks about
+    title: str  # the document's
+    source: str
+
+
+def starters(store: VectorStore, sources: list[str], n: int = 3) -> list[Starter]:
+    """Example questions about sections the documents really have, from as many documents as there are."""
+    found: list[list[Starter]] = []
     apart = max(1, len(sources) // n)  # neighbours are often alike: "Brio 2" and "Brio 5"
     for source in [s for start in range(apart) for s in sources[start::apart]][:12]:
         names: dict[str, str] = {}
@@ -200,13 +208,13 @@ def starters(store: VectorStore, sources: list[str], n: int = 3) -> dict[str, st
         if names:
             middle = list(names.items())
             middle = middle[len(middle) // 2:] + middle[:len(middle) // 2]  # the first sections are often about the document itself
-            found.append([(f"What does “{title}” say about {_in_a_sentence(name)}?", source) for name, title in middle])
-    picked: dict[str, tuple[str, str]] = {}  # by section, so that three manuals don't give the same question three times
+            found.append([Starter(f"What does “{title}” say about {_in_a_sentence(name)}?", name, title, source) for name, title in middle])
+    picked: dict[str, Starter] = {}  # by section, so that three manuals don't give the same question three times
     for i in range(n):
         for questions in found:
             if i < len(questions):
-                picked.setdefault(questions[i][0].rsplit("” say about ", 1)[1], questions[i])
-    return dict(list(picked.values())[:n])
+                picked.setdefault(_in_a_sentence(questions[i].topic), questions[i])
+    return list(picked.values())[:n]
 
 
 def _in_a_sentence(heading: str) -> str:

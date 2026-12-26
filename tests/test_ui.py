@@ -87,8 +87,10 @@ def test_example_questions_come_from_the_documents(pipeline):
         text = f"# {name}\n\n## Overview\nA text.\n\n## Opening times\nFrom 9 to 5.\n\n## Prices for {name}\nThey differ.\n"
         (pipeline.settings.docs_dir / f"{name}.md").write_text(text, encoding="utf-8")
     pipeline.ingest()
-    questions = ui.starters(pipeline.store, pipeline.store.sources())
+    starters = ui.starters(pipeline.store, pipeline.store.sources())
+    questions = [s.question for s in starters]
     assert "What does \u201cCanteen\u201d say about Prices for Canteen?" in questions
+    assert ("Prices for Canteen", "Canteen") in [(s.topic, s.title) for s in starters]
     assert sum("opening times" in q for q in questions) == 1 and not any("verview" in q for q in questions)
 
 
@@ -96,7 +98,7 @@ def test_example_questions_come_from_all_over_the_library(pipeline):
     for name in ("Atlas", "Atlas two", "Boat", "Boat two", "Canteen", "Canteen two"):
         (pipeline.settings.docs_dir / f"{name}.md").write_text(f"# {name}\n\n## Rules of {name}\nBe quiet at night.\n", encoding="utf-8")
     pipeline.ingest()
-    sources = ui.starters(pipeline.store, pipeline.store.sources()).values()
+    sources = [s.source for s in ui.starters(pipeline.store, pipeline.store.sources())]
     assert {s.split(".")[0].split(" ")[0] for s in sources} == {"Atlas", "Boat", "Canteen"}
 
 
