@@ -4,6 +4,7 @@
 
 - **DocChat is now a web app of its own,** written by hand in HTML, CSS and JavaScript. Start it with `python -m rag serve`; Docker starts it too. The Streamlit app is still there (`streamlit run app.py`).
 - **Read a document where it proves an answer:** every document is a book on a shelf, and its colour comes back wherever the document is quoted or opened. Click it to read it, or open it from an answer: it opens next to the answer, at the highlighted sentences. A large library can be searched by name.
+- **PDFs open as their real pages,** with the proof highlighted on the page itself: in columns, tables and turned pages too. Only a sentence that stands there letter by letter is marked, so a fine of 45 euros never proves one of 46. "Text" shows the words instead, to copy them or for a screen reader. This needs one new package: `pip install -r requirements.txt`.
 - **Conversations are saved,** on your computer only, and an answer is finished even when you close the page meanwhile.
 - **Drop documents anywhere on the page** to add them.
 - **Two seconds faster to start answering on Windows:** connecting to Ollama as `localhost` tried an address first where it doesn't listen. The default is now `127.0.0.1`.
