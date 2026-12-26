@@ -426,6 +426,140 @@ SETS |= {
         ("all", "How high is the rent?", ["640", "780"], [])]),
 }
 
+SWIM = """# Marlin swimming school
+
+Terms for the courses.
+
+## Courses
+
+A course has ten lessons of 45 minutes. A group has at most eight children.
+
+## Payment
+
+A course costs 95 euros. It is paid before the first lesson.
+
+## Missed lessons
+
+A missed lesson is not made up. The school does not refund missed lessons.
+
+## Equipment
+
+The school lends boards and goggles free of charge. It does not provide towels.
+"""
+PRINTER = """# Office printer Lumo 3
+
+How to use the printer on the second floor.
+
+## Paper
+
+The tray holds 250 sheets of A4. The printer cannot print on A3.
+
+## Scanning
+
+Scans are sent to your own email address as a PDF. The printer does not store scans.
+
+## Paper jams
+
+Open the rear door and pull the sheet out slowly. Close the door until it clicks.
+"""
+HIKE = """# Hut Falkenstein
+
+Information for guests of the mountain hut.
+
+## Arrival
+
+Guests arrive before 18:00. The hut is reached on foot in three hours from the car park.
+
+## Sleeping
+
+There are 40 beds in four rooms. Guests bring their own sleeping bag. The hut has no single rooms.
+
+## Meals
+
+Dinner is served at 18:30. There is no lunch.
+"""
+CLUB = """# Chess club Rook and Pawn
+
+Rules for members.
+
+## Club evenings
+
+The club meets on Wednesdays at 19:00 in the library.
+
+## Fees
+
+Members pay 60 euros a year. Pupils pay nothing.
+
+## Tournament
+
+The club tournament has seven rounds. A game that is lost by being late is not repeated.
+"""
+BACKUP = """# Sable backup tool
+
+Command line tool that copies folders.
+
+## Usage
+
+Run `sable copy <from> <to>`. Sable does not follow symbolic links.
+
+## Schedule
+
+`sable every 6h` repeats the copy every six hours. If no interval is given, it runs once a day.
+
+## Limits
+
+Sable does not encrypt the copies. A single file can have up to 4 GB.
+"""
+CANTEEN = """# Canteen at Mill Street
+
+Information for staff.
+
+## Opening times
+
+The canteen is open from 11:30 to 14:00, Monday to Friday.
+
+## Paying
+
+You pay with your staff card. The canteen does not accept cash.
+
+## Allergies
+
+Every dish shows its allergens on the menu. Ask the kitchen about nuts.
+"""
+# "unsaid": the documents don't say. "no": they do, and the answer is a no, which must not be taken for a refusal.
+SETS |= {
+    "refusal-dev": ({"swim.md": SWIM, "printer.md": PRINTER, "hut.md": HIKE}, [
+        ("unsaid", "Is there a discount for a second child at the swimming school?", [], []),
+        ("unsaid", "Who teaches the courses at the swimming school?", [], []),
+        ("unsaid", "How deep is the pool of the Marlin swimming school?", [], []),
+        ("unsaid", "Which toner does the Lumo 3 printer need?", [], []),
+        ("unsaid", "How many pages per minute does the office printer print?", [], []),
+        ("unsaid", "What does a night at the Falkenstein hut cost?", [], []),
+        ("unsaid", "Are dogs allowed in the mountain hut?", [], []),
+        ("unsaid", "Does the hut have showers with hot water?", [], []),
+        ("no", "Do I get money back for a missed swimming lesson?", ["not"], []),
+        ("no", "Does the swimming school give us towels?", ["not"], []),
+        ("no", "Can I find my old scans on the printer?", ["not"], []),
+        ("no", "Can the printer print on A3?", [], []),
+        ("no", "Can I book a single room in the hut?", ["no"], []),
+        ("no", "Is there lunch at the hut?", ["no"], [])]),
+    "refusal-held": ({"chess.md": CLUB, "sable.md": BACKUP, "canteen.md": CANTEEN}, [
+        ("unsaid", "Can guests play in the chess club's tournament?", [], []),
+        ("unsaid", "Who is the president of the chess club?", [], []),
+        ("unsaid", "How much time does each player have in a tournament game?", [], []),
+        ("unsaid", "On which operating systems does Sable run?", [], []),
+        ("unsaid", "How do I restore a folder with Sable?", [], []),
+        ("unsaid", "Does Sable compress the copies?", [], []),
+        ("unsaid", "What does a lunch in the canteen cost?", [], []),
+        ("unsaid", "Can I bring a visitor to the canteen?", [], []),
+        ("no", "Are the copies made by Sable encrypted?", ["not"], []),
+        ("no", "Does Sable follow symbolic links?", ["not"], []),
+        ("no", "Can I pay in cash at the canteen?", ["not"], []),
+        ("no", "Is a chess game repeated when I lose it by being late?", ["not"], []),
+        ("no", "Do pupils have to pay for the chess club?", [], []),
+        ("no", "Is the canteen open on Saturdays?", [], [])]),
+}
+
 
 def main(split, out, scores=False):
     files, questions = SETS[split]

@@ -1518,6 +1518,12 @@ All 5 refusals had the same cause: the passage wasn't among the 10. The question
 
 **Cost:** only after a refusal: 7-12 s for the keywords and 23-65 s for the second answer when it is a refusal too. The first answer stays on screen meanwhile. `RAG_SECOND_SEARCH=0` turns it off. List questions don't use it, because their answer follows the list the first search picked.
 
+**Refusals in the model's own words:** "The passages do not mention a deposit [1, 2]" didn't start with "I don't know", so it got no second search and no quotes from other documents. Coming out of the second search, it even counted as an answer found and replaced the first one. `is_refusal` now also accepts an answer whose every sentence says that the documents don't say. An answer with a fact in it stays an answer.
+- **Saved answers:** of 3,850 texts in `eval/results` that don't start with the standard sentence, it picks out 8, all of them refusals. All 8 come from questions about the made-up documents of `eval/mixing.py` and `eval/versions.py`.
+- **Real "no" answers are kept:** "The printer does not store scans [2]" is an answer. `eval/mixing.py refusal-dev` and `refusal-held` hold 12 such questions, 6 of them held out, and all 12 are told apart (`eval/results/refusal_answers.jsonl`).
+- **The gain is not measured on unseen questions.** Of the 8 held-out questions the documents don't answer, 6 got the standard sentence, so nothing changed for them. One answer listed unrelated facts and ended with "there is no information about whether visitors can be brought", which is not recognised: a useful partial answer looks the same. One was made up ("Sable does not compress the copies").
+- **Cost:** the time of a second search for each refusal that is newly recognised.
+
 **Left:** the 5 wrong or misleading answers. Two had the right passage and misread it: `smoothing` should go towards 0 for a steadier estimate, not 1, and hiding a dataclass field also needs `OPT_PASSTHROUGH_DATACLASS`.
 
 ### False warnings on right answers
