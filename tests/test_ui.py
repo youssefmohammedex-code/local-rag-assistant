@@ -82,6 +82,18 @@ def test_example_questions_come_from_the_documents(pipeline):
     assert sum("opening times" in q for q in questions) == 1 and not any("verview" in q for q in questions)
 
 
+def test_example_questions_come_from_all_over_the_library(pipeline):
+    for name in ("Atlas", "Atlas two", "Boat", "Boat two", "Canteen", "Canteen two"):
+        (pipeline.settings.docs_dir / f"{name}.md").write_text(f"# {name}\n\n## Rules of {name}\nBe quiet at night.\n", encoding="utf-8")
+    pipeline.ingest()
+    sources = ui.starters(pipeline.store, pipeline.store.sources()).values()
+    assert {s.split(".")[0].split(" ")[0] for s in sources} == {"Atlas", "Boat", "Canteen"}
+
+
+def test_a_quoted_line_is_shown_without_its_marker():
+    assert ui._clean("> **Note:** bring a towel.") == "Note: bring a towel." and ui._clean("Keep it > 5 degrees.") == "Keep it > 5 degrees."
+
+
 def test_the_verdict_counts_what_to_check():
     good = check_citations("There are no single rooms in the hut [1].", [HUT.text])
     bad = check_citations("There are no single rooms in the hut [1]. Breakfast costs 80 dollars per person [1].", [HUT.text])

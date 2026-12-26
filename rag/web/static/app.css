@@ -69,6 +69,8 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .below h2 { margin-bottom: .25rem; font-size: 1rem; font-weight: 400; color: var(--soft); }
 .below :is(button, a) { display: flex; gap: 1rem; justify-content: space-between; width: 100%; padding: .22rem 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; font: 400 1.15rem/1.4 var(--serif); }
 .below :is(button, a):hover { text-decoration: underline; text-underline-offset: .22em; }
+#starters button { justify-content: flex-start; gap: .75rem; }
+#starters button::before { content: ""; flex: none; width: .5rem; margin-block: .2rem; background: var(--b); }
 .below a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .below small { flex: none; font: 400 1rem/1.6 var(--sans); color: var(--soft); }
 
@@ -83,8 +85,9 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .row { flex: 1; min-height: clamp(190px, 30vh, 300px); display: flex; }
 .row + .row { border-top: 1.4rem solid transparent; }
 .row li { flex: var(--w, 1) 1 0; min-width: 0; max-width: 15rem; display: flex; margin-top: calc(10px + var(--lower, 0) * clamp(5px, 1.1vh, 12px)); }
-.spine { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 100%; padding: 1.1rem 0 .9rem; border: 0; background: linear-gradient(90deg, #0000 calc(100% - 1.5px), #0000002e 0) var(--b); color: var(--on); transition: translate .18s cubic-bezier(.2, .8, .3, 1); }
-button.spine:hover { translate: 0 -10px; box-shadow: 0 10px var(--b); }
+.spine { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 100%; padding: 1.1rem 0 .9rem; border: 0; background: linear-gradient(90deg, #0000 calc(100% - 1.5px), #0000002e 0) var(--b); color: var(--on); transition: translate .18s cubic-bezier(.2, .8, .3, 1), opacity .18s; }
+:is(button.spine:hover, .lifted .spine) { translate: 0 -10px; box-shadow: 0 10px var(--b); }
+.shelf:has(.lifted) li:not(.lifted) .spine { opacity: .25; }
 .spine:focus-visible { outline: 3px solid var(--on); outline-offset: -7px; }
 .name { flex: 1; min-height: 0; max-width: calc(100% - 6px); writing-mode: vertical-rl; align-self: center; font: 400 var(--size, 1.5rem)/1.12 var(--serif); letter-spacing: -.012em; text-align: left; text-wrap: balance; overflow: hidden; }
 .spine small { margin-top: .6rem; font-size: .8rem; line-height: 1.2; }
@@ -183,7 +186,6 @@ summary:hover { color: var(--ink); }
 .lying small { display: block; margin-top: .1rem; font: 400 .95rem/1.35 var(--sans); letter-spacing: 0; }
 .pulled { animation: pulled .4s cubic-bezier(.2, .8, .3, 1) backwards; animation-delay: calc(var(--i) * 70ms); }
 @keyframes pulled { from { translate: 60px 0; opacity: 0; } }
-.draft .evidence { gap: 0; }
 
 /* Below the last answer, and never further down than the bottom of the window */
 .dock { position: sticky; z-index: 5; bottom: 0; }

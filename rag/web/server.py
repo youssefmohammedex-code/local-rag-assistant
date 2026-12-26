@@ -42,6 +42,7 @@ STATIC = Path(__file__).with_name("static")
 MAX_UPLOAD = 200 * 1024 * 1024
 MAX_BODY = 1024 * 1024  # of a request with JSON
 DRAFT_EVERY = 0.1  # seconds between two states of an answer that is being written
+BEST = 2  # passages shown while the answer is written
 LOCAL_NAMES = frozenset({"localhost", "127.0.0.1", "[::1]"})
 HEADERS = {
     "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -50,6 +51,16 @@ HEADERS = {
 }
 _KINDS = {".pdf": "PDF", ".docx": "Word", ".html": "Web", ".htm": "Web", ".md": "Notes", ".txt": "Text"}  # on the books
 _BAD_NAME = re.compile(r'[<>:"|?*\\/\x00-\x1f]')
+
+
+def book_name(source: str) -> str:
+    """A file's name as a title: "student-handbook" becomes "Student handbook". Names with spaces, dates (2024-05) and codes (BR-05) stay as they are."""
+    name = pretty_source(source)
+    if " " in name:
+        return name
+    letter = r"[^\W\d_]"
+    words = re.sub(rf"_+|(?<={letter})-(?={letter})|(?<={letter}{{4}})-(?=\d)|(?<=\d)-(?={letter}{{4}})", " ", name).strip()
+    return words[:1].upper() + words[1:] if " " in words else name
 
 
 class Guard:
@@ -96,7 +107,7 @@ class DocChat:
         self.job: Job | None = None
         self.stops = 0  # how often Stop was pressed
         self.unreadable: set[str] = set()  # files without text aren't "new" every time
-        self._starters: tuple[str, list[str]] = ("", [])
+        self._starters: tuple[str, dict[str, str]] = ("", {})
         self._models: tuple[float, list[str]] = (float("-inf"), [])
 
     # ---------- what the page shows ----------
@@ -110,18 +121,18 @@ class DocChat:
         models = self._models[1] or [settings.llm_model]
         job = self.job
         return {
-            "library": [{"source": s, "name": pretty_source(s), "passages": passages[s], "kind": _KINDS[Path(s).suffix.lower()]} for s in sorted(passages, key=lambda s: pretty_source(s).lower())],
+            "library": [{"source": s, "name": book_name(s), "passages": passages[s], "kind": _KINDS[Path(s).suffix.lower()]} for s in sorted(passages, key=lambda s: book_name(s).lower())],
             "pending": len(on_disk - set(passages) - self.unreadable), "missing": len(set(passages) - on_disk), "indexing": self.indexing,
             "models": models, "model": settings.llm_model if settings.llm_model in models else models[0],
             "passages": {name: self.pipeline.default_k(name) for name in MODES}, "mode": settings.answer_mode,
-            "retrieval": settings.retrieval, "rerank": store.reranker is not None, "starters": self.starters(sorted(passages)),
+            "retrieval": settings.retrieval, "rerank": store.reranker is not None, "starters": [{"question": q, "source": s} for q, s in self.starters(sorted(passages)).items()],
             "conversations": self.conversations.all(), "supported": sorted(SUPPORTED_SUFFIXES),
             "writing": {"conversation": job.conversation, "question": job.question} if job and not job.stopped.is_set() else None,
         }
 
-    def starters(self, sources: list[str]) -> list[str]:
+    def starters(self, sources: list[str]) -> dict[str, str]:
         if not sources:
-            return []
+            return {}
         fingerprint = self.pipeline.store.fingerprint()
         if self._starters[0] != fingerprint:
             self._starters = (fingerprint, ui.starters(self.pipeline.store, sources))
@@ -132,7 +143,7 @@ class DocChat:
         if not parts:
             return None
         markdown = not source.lower().endswith((".pdf", ".txt"))
-        title = parts[0][0].split(" > ")[0] if parts[0][0] else pretty_source(source)
+        title = parts[0][0].split(" > ")[0] if parts[0][0] else book_name(source)
         return {"source": source, "title": title, "pdf": source.lower().endswith(".pdf"),
                 "sections": [{"section": section, "name": section.split(" > ")[-1], "depth": section.count(" > "), "page": page,
                               "html": document_html(text, markdown)} for section, page, text in parts]}
@@ -267,7 +278,8 @@ def event_json(event: Event, index: int) -> dict:
             sources.setdefault(title, hit.source)
             if place not in places.setdefault(title, []):
                 places[title].append(place)
-        return {"kind": "reading", "passages": len(event.hits), "documents": [{"title": t, "source": sources[t], "places": p} for t, p in places.items()]}
+        return {"kind": "reading", "passages": len(event.hits), "documents": [{"title": t, "source": sources[t], "places": p} for t, p in places.items()],
+                "best": [passage_json(event.hits, n, []) for n in range(1, min(BEST, len(event.hits)) + 1)]}
     if event.kind == "draft":
         return {"kind": "draft", "html": answer_html(event.text, f"t{index}")}
     return {"kind": event.kind, "text": event.text}

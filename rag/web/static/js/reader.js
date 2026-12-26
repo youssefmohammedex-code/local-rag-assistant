@@ -50,7 +50,7 @@ export function closeDocument() {
     current = null;
     document.body.classList.remove("beside");
     turn?.scrollIntoView({ block: "start" });
-    if (cameFrom?.isConnected) cameFrom.focus({ preventScroll: true }); // only now: next to an open document it is hidden
+    (cameFrom?.isConnected ? cameFrom : $("question")).focus({ preventScroll: true }); // only now: next to an open document it is hidden
   });
   globalThis.CSS?.highlights?.delete("proof");
 }

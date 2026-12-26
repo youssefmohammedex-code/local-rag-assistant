@@ -19,6 +19,7 @@ MAX_SHOWN = 420  # characters of a passage, unless the marked part is longer
 SPINE_COLOURS = 6  # .c0 to .c5 in ui.css
 
 _LINE_START = re.compile(r"^(?:#+|[-*+]|\d+\.)\s+")
+_QUOTED = re.compile(r"^(?:>\s*)+")
 _EMPHASIS = re.compile(r"\*\*|__|`")
 _HEADING = re.compile(r"^.{1,60}(?<![.!?:;,…])$")  # a short line without an end: a heading the passage runs on into
 _NUMBERED = re.compile(r"^\d+\. [^.|*`]{1,60}$")  # "6. Examinations" keeps its number
@@ -43,7 +44,7 @@ def plural(n: int, word: str) -> str:
 
 def _clean(unit: str) -> str:
     """A line or sentence of a passage without its Markdown."""
-    return " ".join(_EMPHASIS.sub("", _LINE_START.sub("", unit.strip())).replace("|", " ").split())
+    return " ".join(_EMPHASIS.sub("", _LINE_START.sub("", _QUOTED.sub("", unit.strip()))).replace("|", " ").split())
 
 
 def _title_and_place(hit: Hit) -> tuple[str, str]:
@@ -176,10 +177,11 @@ def shelf(passages: dict[str, int]) -> str:
     return f'<div class="shelf">{"".join(spines)}{more}</div>'
 
 
-def starters(store: VectorStore, sources: list[str], n: int = 3) -> list[str]:
-    """Example questions about sections the documents really have, from as many documents as there are."""
-    found: list[list[str]] = []
-    for source in sources[:12]:
+def starters(store: VectorStore, sources: list[str], n: int = 3) -> dict[str, str]:
+    """Example questions about sections the documents really have, from as many documents as there are, each with its document."""
+    found: list[list[tuple[str, str]]] = []
+    apart = max(1, len(sources) // n)  # neighbours are often alike: "Brio 2" and "Brio 5"
+    for source in [s for start in range(apart) for s in sources[start::apart]][:12]:
         names: dict[str, str] = {}
         for _, section in store.outline(source):
             path = section.split(" > ")
@@ -188,13 +190,13 @@ def starters(store: VectorStore, sources: list[str], n: int = 3) -> list[str]:
         if names:
             middle = list(names.items())
             middle = middle[len(middle) // 2:] + middle[:len(middle) // 2]  # the first sections are often about the document itself
-            found.append([f"What does “{title}” say about {_in_a_sentence(name)}?" for name, title in middle])
-    picked: dict[str, str] = {}  # by section, so that three manuals don't give the same question three times
+            found.append([(f"What does “{title}” say about {_in_a_sentence(name)}?", source) for name, title in middle])
+    picked: dict[str, tuple[str, str]] = {}  # by section, so that three manuals don't give the same question three times
     for i in range(n):
         for questions in found:
             if i < len(questions):
-                picked.setdefault(questions[i].rsplit("” say about ", 1)[1], questions[i])
-    return list(picked.values())[:n]
+                picked.setdefault(questions[i][0].rsplit("” say about ", 1)[1], questions[i])
+    return dict(list(picked.values())[:n])
 
 
 def _in_a_sentence(heading: str) -> str:

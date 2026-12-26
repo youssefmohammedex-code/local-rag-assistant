@@ -7,7 +7,7 @@ const GONE = [91, 97, 102]; // for a document that has left the library
 const NARROWEST = 27; // pixels of a spine whose title can still be read
 const MANY = 18; // from here on they can be searched by name
 let colours = new Map();
-let spines = []; // {name, node} of every document, in the order of the shelf
+let spines = []; // {name, source, node} of every document, in the order of the shelf
 let coming = [];
 let settled = false; // the books slide onto the shelf once, when the page opens
 
@@ -55,7 +55,7 @@ function arrange() {
   const shelf = $("shelf");
   if (!shelf.clientWidth) return; // not laid out yet
   const wanted = $("find").value.trim().toLowerCase();
-  const shown = spines.filter((s) => s.name.toLowerCase().includes(wanted));
+  const shown = spines.filter((s) => `${s.name}\n${s.source}`.toLowerCase().includes(wanted));
   const nodes = [...coming, ...shown.map((s) => s.node)];
   if (!nodes.length && !spines.length) nodes.push(...Array.from({ length: 13 }, () => h("li", { class: "nothing" })));
   const rows = Math.max(1, Math.ceil(nodes.length / Math.max(1, Math.floor(shelf.clientWidth / NARROWEST))));
@@ -88,15 +88,15 @@ new ResizeObserver(([{ contentRect: { width, height } }]) => { // also when the 
 }).observe($("shelf"));
 document.fonts.addEventListener("loadingdone", arrange);
 
-function book(d, i, kinds, open) {
+function book(d, i, kind, open) {
   const spine = h("button", { type: "button", class: "spine", title: d.name, "aria-label": `Open ${d.name}`, onclick: () => open(d.source, { from: spine }) },
-    h("span", { class: "name", "data-name": d.name }, d.name), kinds && h("small", {}, d.kind));
+    h("span", { class: "name", "data-name": d.name }, d.name), kind && h("small", {}, kind));
   const node = paint(h("li", {}, spine), d.source);
   // Thicker for longer documents. Heights differ a little, always the same for the same name.
   node.style.setProperty("--w", Math.min(1.7, 0.85 + Math.sqrt(d.passages) * 0.07));
   node.style.setProperty("--lower", [...d.name].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 997, 7) % 6);
   node.style.setProperty("--i", Math.min(i, 40));
-  return { name: d.name, node };
+  return { name: d.name, source: d.source, node };
 }
 
 /** A book lying on its side: its title can be read without tilting your head. */
@@ -107,15 +107,27 @@ export function lying(source, title, note, open) {
 
 export function showLibrary(library, { open, waiting = [] }) {
   colours = new Map(library.map((d, i) => [d.source, colourAt((i + 0.5) / library.length)]));
-  const kinds = new Set(library.map((d) => d.kind)).size > 1; // when all are the same kind, it needn't be said
-  $("documents").replaceChildren(...library.map((d) => h("li", {}, lying(d.source, d.name, kinds && d.kind, () => { $("documents-panel").hidePopover(); open(d.source); }))));
+  const kinds = library.map((d) => d.kind);
+  const usual = kinds.find((kind) => kinds.filter((k) => k === kind).length > kinds.length / 2); // only what differs from most is worth saying
+  const kindOf = (d) => d.kind !== usual && d.kind;
+  $("documents").replaceChildren(...library.map((d) => h("li", {}, lying(d.source, d.name, kindOf(d), () => { $("documents-panel").hidePopover(); open(d.source); }))));
   $("find-box").hidden = library.length <= MANY;
   if ($("find-box").hidden) $("find").value = "";
-  spines = library.map((d, i) => book(d, i, kinds, open));
+  spines = library.map((d, i) => book(d, i, kindOf(d), open));
   coming = waiting.map((name) => h("li", { class: "coming" }, h("div", { class: "spine" }, h("span", { class: "name", "data-name": name }, name))));
   $("shelf").classList.toggle("settle", !settled && library.length > 0);
   settled ||= library.length > 0;
   arrange();
+}
+
+/** Example questions, each with the colour of its book, which steps forward while you point at the question. */
+export function showStarters(starters, ask) {
+  $("starters").replaceChildren(...starters.map(({ question, source }) => {
+    const button = h("button", { type: "button", onclick: () => ask(question) }, h("span", {}, question));
+    const lift = (on) => spines.find((s) => s.source === source)?.node.classList.toggle("lifted", on);
+    for (const [type, on] of [["mouseenter", true], ["mouseleave", false], ["focus", true], ["blur", false]]) button.addEventListener(type, () => lift(on));
+    return paint(h("li", {}, button), source);
+  }));
 }
 
 /** What is out of step between the library and the folder on disk, in one sentence. */

@@ -3,7 +3,7 @@
 import * as api from "./api.js";
 import { draftView, keepInView, linkCitations, turnView } from "./answer.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
-import { outOfStep, showLibrary } from "./library.js";
+import { outOfStep, showLibrary, showStarters } from "./library.js";
 import { closeDocument, openDocument } from "./reader.js";
 
 let state = null; // what the server last said about the library, conversations and models
@@ -83,7 +83,7 @@ function show() {
   $("headline").textContent = ready || adding.length ? "Ask your documents" : "Put your first document on the shelf";
   $("lead").textContent = ready || adding.length ? "" : "Drop PDFs, Word files, web pages, Markdown or text anywhere on this page, or choose them here. They stay on this computer.";
   $("lead").hidden = !$("lead").textContent;
-  $("starters").replaceChildren(...state.starters.map((q) => h("li", {}, h("button", { type: "button", onclick: () => ask(q) }, q))));
+  showStarters(state.starters, ask);
   $("try").hidden = !$("starters").childElementCount;
   showPast();
   showNotice();
@@ -114,7 +114,8 @@ function linkTo(c, ...inside) {
 
 function showPast() {
   $("recent").hidden = !state.conversations.length;
-  $("recent-list").replaceChildren(...state.conversations.slice(0, 3).map((c) => h("li", {}, linkTo(c, h("span", {}, c.title), h("small", {}, when(c.updated))))));
+  const once = [...new Map(state.conversations.toReversed().map((c) => [c.title, c])).values()].sort((a, b) => b.updated - a.updated);
+  $("recent-list").replaceChildren(...once.slice(0, 3).map((c) => h("li", {}, linkTo(c, h("span", {}, c.title), h("small", {}, when(c.updated))))));
   $("conversations-button").hidden = !state.conversations.length;
   const days = new Map();
   for (const c of state.conversations) days.set(when(c.updated), [...(days.get(when(c.updated)) ?? []), c]);
@@ -184,7 +185,7 @@ async function wait(mine) {
   const { conversation: id, question } = state.writing;
   let view = null;
   if (id === conversation) {
-    view = draftView(question);
+    view = draftView(question, { open: openDocument });
     $("turns").append(view.node);
   }
   while (mine === visit && state.writing) {
@@ -208,11 +209,18 @@ async function forget(id) {
 
 // ---------- asking ----------
 
+/** How long answers take on this computer: the middle one of the last times, once there are three. */
+function usualTime() {
+  const times = [...(settings.times ?? [])].sort((a, b) => a - b);
+  return times.length > 2 ? times[times.length >> 1] : 0;
+}
+
 async function ask(question, fresh = false) {
   question = question.trim();
   if (!question || writing || state.writing || !state.library.length) return;
   const mine = visit;
-  const view = draftView(question);
+  const asked = performance.now();
+  const view = draftView(question, { open: openDocument, usual: usualTime() });
   if (fresh) turns = turns.slice(0, -1);
   writing = { view, question, stopping: new AbortController() };
   const { signal } = writing.stopping;
@@ -248,6 +256,7 @@ async function ask(question, fresh = false) {
   writing = null;
   if (finished) {
     turns.push(finished);
+    if (!finished.saved) setSetting("times", [...(settings.times ?? []), Math.round((performance.now() - asked) / 1000)].slice(-9));
     document.title = `${turns[0].question} – DocChat`;
     const at = scrollY;
     showTurns();

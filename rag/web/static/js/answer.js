@@ -19,6 +19,11 @@ function byDocument(passages) {
   return [...sheets.values()];
 }
 
+/** An open book: its title on the cover, and below it passages on a tint of its colour. */
+const sheet = (passages, open, inside) => paint(h("article", { class: "sheet" },
+  h("h3", {}, h("button", { type: "button", class: "tab", title: `Open ${passages[0].title}`, onclick: () => open(passages[0].source) }, passages[0].title)),
+  h("div", { class: "page" }, passages.map(inside))), passages[0].source);
+
 /** A finished answer. `open(source, {section, page, marks})` opens a document; `again` writes a new answer. */
 export function turnView(turn, { open, again }) {
   const show = (p) => open(p.source, { section: p.section, page: p.page, marks: p.marks });
@@ -50,24 +55,23 @@ export function turnView(turn, { open, again }) {
     copy, again && h("button", { type: "button", class: "plain", onclick: again }, "Write a new answer"),
     turn.took && h("details", {}, h("summary", {}, turn.took), h("ul", {}, turn.details.map((d) => h("li", {}, d))))));
 
-  const sheet = (passages) => paint(h("article", { class: "sheet" },
-    h("h3", {}, h("button", { type: "button", class: "tab", title: `Open ${passages[0].title}`, onclick: () => open(passages[0].source) }, passages[0].title)),
-    h("div", { class: "page" }, passages.map((p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
-      h("p", { class: "place" }, h("span", { class: "number" }, p.n), p.place),
-      h("div", { class: "quote", html: p.html }),
-      !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
-      h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document"))))), passages[0].source);
+  const proof = (p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
+    h("p", { class: "place" }, h("span", { class: "number" }, p.n), p.place),
+    h("div", { class: "quote", html: p.html }),
+    !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
+    h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document"));
   const others = turn.others.length > 0 && h("details", { class: "others" },
     h("summary", {}, turn.cited.length ? `${plural(turn.others.length, "more passage")} it read` : `${plural(turn.others.length, "passage")} it read`),
     h("ul", {}, byDocument(turn.others).map((passages) => h("li", {}, lying(passages[0].source, passages[0].title),
       h("ul", {}, passages.map((p) => h("li", { id: `${turn.name}-${p.n}` }, h("button", { type: "button", class: "plain read", onclick: () => show(p) }, p.place || "Beginning"))))))));
 
   return h("article", { class: "turn", id: turn.name }, heading(turn.question, turn.searched),
-    h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, byDocument(turn.cited).map(sheet), others)));
+    h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, byDocument(turn.cited).map((passages) => sheet(passages, open, proof)), others)));
 }
 
-/** An answer while it is written. */
-export function draftView(question) {
+/** An answer while it is written. On a laptop that takes a while, so the best passages lie open to be read meanwhile.
+    `usual`: the seconds an answer takes most of the time, or 0. */
+export function draftView(question, { open, usual = 0 }) {
   const top = h("div", {}, heading(question));
   const prose = h("div", { class: "prose" });
   const status = h("span", { role: "status" }, "Looking at your question");
@@ -76,7 +80,10 @@ export function draftView(question) {
   const line = h("p", { class: "working" }, h("i", { class: "pen" }), status, clock);
   const node = h("article", { class: "turn draft" }, top, h("div", { class: "spread" }, h("div", { class: "answer" }, prose, line), beside));
   const start = performance.now();
-  const timer = setInterval(() => { clock.textContent = `${Math.round((performance.now() - start) / 1000)} s`; }, 1000);
+  const timer = setInterval(() => { 
+    const seconds = Math.round((performance.now() - start) / 1000);
+    clock.textContent = `${seconds} s${usual >= 10 && seconds <= usual ? ` of about ${usual}` : ""}`;
+  }, 1000);
 
   return {
     node,
@@ -88,8 +95,10 @@ export function draftView(question) {
         status.textContent = "Writing the answer";
       } else if (message.kind === "reading") {
         status.textContent = `Reading ${plural(message.passages, "passage")}`;
-        beside.replaceChildren(...message.documents.map((d, i) => {
-          const pulled = lying(d.source, d.title, d.places.slice(0, 4).join(", ") + (d.places.length > 4 ? " and more" : ""));
+        const opened = byDocument(message.best).map((passages) => sheet(passages, open, (p) => h("section", { class: "passage" },
+          h("p", { class: "place" }, p.place), h("div", { class: "quote", html: p.html }))));
+        const closed = message.documents.filter((d) => !message.best.some((p) => p.source === d.source));
+        beside.replaceChildren(...[...opened, closed.length && h("div", { class: "pile" }, closed.map((d) => lying(d.source, d.title)))].filter(Boolean).map((pulled, i) => {
           pulled.classList.add("pulled");
           pulled.style.setProperty("--i", i);
           return pulled;

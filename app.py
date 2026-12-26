@@ -201,7 +201,7 @@ question = st.chat_input("Ask a question about your documents", disabled=not ind
 
 @st.cache_data(show_spinner=False)
 def starter_questions(fingerprint: str, _store, sources: list[str]) -> list[str]:
-    return ui.starters(_store, sources)
+    return list(ui.starters(_store, sources))
 
 
 start_page = st.empty()  # emptied as soon as a question is asked

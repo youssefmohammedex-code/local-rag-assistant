@@ -14,7 +14,7 @@ from rag.citations import check_citations
 from rag.conversations import MAX_TITLE
 from rag.loaders import SUPPORTED_SUFFIXES
 from rag.web.markup import answer_html, document_html
-from rag.web.server import _KINDS, STATIC, create_app, serve
+from rag.web.server import _KINDS, STATIC, book_name, create_app, serve
 
 PAGE = {"x-docchat": "1"}  # the header the page sends
 ASK = {"mode": "detailed", "retrieval": "hybrid"}
@@ -65,6 +65,7 @@ def test_an_answer_comes_with_the_sentence_that_proves_it(web):
     assert kinds[0] == "started" and "reading" in kinds and kinds[-1] == "done"
     reading = next(m for m in messages if m["kind"] == "reading")
     assert reading["documents"][0]["title"] == "Hut" and reading["documents"][0]["source"] == "Hut.md"
+    assert 1 <= len(reading["best"]) <= 2 and all(p["source"] == "Hut.md" and p["html"] and not p["marks"] for p in reading["best"])  # to read meanwhile
     turn = messages[-1]["turn"]
     n = turn["cited"][0]["n"]  # a wrong number is corrected, so it can differ from the model's
     assert f'<a class="cite" href="#t0-{n}">{n}</a>' in turn["html"]
@@ -175,7 +176,7 @@ def test_the_library_and_a_document(web):
     client = web()
     state = client.get("/api/state").json()
     assert state["library"] == [{"source": "Hut.md", "name": "Hut", "passages": state["library"][0]["passages"], "kind": "Notes"}]
-    assert state["pending"] == 0 and state["starters"] and state["model"] in state["models"]
+    assert state["pending"] == 0 and state["starters"][0]["source"] == "Hut.md" and state["model"] in state["models"]
     doc = client.get("/api/document", params={"source": "Hut.md"}).json()
     assert doc["title"] == "Hut" and [s["name"] for s in doc["sections"]][-2:] == ["Sleeping", "Meals"]
     assert "There are 40 beds in the hut." in doc["sections"][-2]["html"]
@@ -312,3 +313,10 @@ def test_docker_lets_only_this_computer_in_unless_told_otherwise(pipeline, monke
     assert [status("127.0.0.1"), status("0.0.0.0", "127.0.0.1"), status("0.0.0.0", "0.0.0.0"), status("0.0.0.0")] == [403, 403, 200, 200]
     compose = (Path(__file__).parent.parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "DOCCHAT_BIND: ${DOCCHAT_BIND:-127.0.0.1}" in compose
+
+
+@pytest.mark.parametrize("source, name", [
+    ("sample/student-handbook.md", "Student handbook"), ("price_list.txt", "Price list"), ("report-2024-05.pdf", "Report 2024-05"),
+    ("2024-05.md", "2024-05"), ("BR-05.md", "BR-05"), ("KX-102.pdf", "KX-102"), ("Tern-City guide.md", "Tern-City guide"), ("hut.md", "hut"), ("_.md", "_")])
+def test_file_names_become_titles_but_codes_and_dates_stay(source, name):
+    assert book_name(source) == name
