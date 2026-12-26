@@ -4,9 +4,9 @@
 
 Ask questions about your own documents (PDF, Word, web pages, Markdown, text) and get answers with citations you can check, **100% offline on a laptop CPU**. [Ollama](https://ollama.com) runs the models (qwen2.5:7b and nomic-embed-text), [Chroma](https://www.trychroma.com) stores the index, and DocChat is the Streamlit chat UI. No API keys, no cloud, no cost; `docker compose up` starts all of it.
 
-![DocChat answering "What changed in httpcore 1.0.0?" from a PDF with hybrid search and re-ranking, with citations, a passing citation check, the cited source passages, and the saved answer returned when the question is asked again](docs/demo.gif)
+![DocChat asked "What are the rules for registering late, and what does it cost?": the answer on the left cites passage 1, and next to it that passage of the student handbook with the two sentences that prove the answer highlighted](docs/app_answer.png)
 
-*A question answered from httpcore's PDF documentation: every claim cites a passage, the citation check passes, and the cited passages are highlighted in Sources. Asked again, the saved answer comes back without calling the model. Generation is sped up; the real answer took 117 s on a laptop CPU.*
+*Every answer stands next to its evidence: the passages it cites, with the sentences that back it marked. Clicking a citation number jumps to its passage. This answer took 14 seconds on a laptop CPU, and 44 the first time.*
 
 **Measured on questions and documents it wasn't tuned on** (method and every finding in **[docs/EVALUATION.md](docs/EVALUATION.md)**):
 
@@ -22,12 +22,12 @@ Every design decision is backed by a measurement like these, usually on question
 
 <table>
 <tr>
-<td width="50%"><img src="docs/demo_followup.gif" alt="DocChat asked &quot;Does Rich work in Jupyter notebooks?&quot; and then &quot;What is the minimum Python version?&quot;; the follow-up is searched as a standalone question about Rich and answered: Python 3.8 or later"></td>
-<td width="50%"><img src="docs/demo_refusal.gif" alt="DocChat asked &quot;What scholarships does the university offer?&quot; about the sample student handbook and lab rules, answering that the documents don't say, with 0 of 10 retrieved passages cited"></td>
+<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: the documents of the library as binders on a shelf, and three example questions about sections they really have"></td>
+<td width="50%"><img src="docs/app_answer_dark.png" alt="The same answer and its highlighted passage in the dark theme"></td>
 </tr>
 <tr>
-<td><em>Follow-ups: "What is the minimum Python version?" after a question about Rich is searched with what it refers to, shown under the question (generation sped up 12x; the real answers took 118 s and 70 s).</em></td>
-<td><em>When the documents don't have the answer, it says so instead of inventing one (generation sped up 3x).</em></td>
+<td><em>The start page shows your library and suggests questions about sections your documents really have.</em></td>
+<td><em>Light and dark follow your system. Fonts and icons come with the app, so nothing is loaded from the internet.</em></td>
 </tr>
 </table>
 
@@ -43,7 +43,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, tables rebuilt from the positions of their cells, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 792 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 807 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -133,7 +133,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 | List questions | Additive section expansion: *"describe every module"* keeps the normal top-k and adds one passage per sub-section, within a ~20k-character budget | Top-k similarity returns the k most similar passages, which cluster on a few items, so it can't answer "every X" |
 | Answer modes | **Detailed** (k=10, structured Markdown) / **Concise** (k=4, 1–3 sentences) | Broad questions ("describe every module…") need more context and room to answer |
 | Context window | `num_ctx=8192` | Ollama's default is too small for 10 passages plus a long answer. Prompts are kept inside it: Ollama silently cuts one that doesn't fit |
-| UI | Streamlit "DocChat": streaming answers, citation badges, source cards with match scores, document upload, model picker | |
+| UI | Streamlit "DocChat": answers next to their highlighted evidence, clickable citations, document upload, model picker, light and dark theme | |
 
 **Example of the impact:** for *"Describe every module, who owns it, and what it is responsible for"* over a 110 KB set of architecture docs, the first version gave a 79-word answer covering 3 of 9 modules. With heading-aware chunks, Detailed mode and the larger context window, it gave 559 words covering all 9 modules and their owners.
 
@@ -264,9 +264,10 @@ rag/
   citations.py   checks each cited sentence against the passages it cites
   entailment.py  meaning check: does the cited line say the opposite? (ONNX, CPU)
   filler.py      finds the filler sections of a list answer (regenerated by the pipeline)
-  display.py     an answer as the app shows it: citation badges, no images
+  display.py     an answer as the app shows it: citations as links to their passages, no images
+  ui.py, ui.css  the shelf, the passages next to an answer, and the look of the app
   cli.py         `python -m rag ingest | ask`
-app.py           Streamlit chat UI
+app.py           Streamlit UI
 Dockerfile       the app image (code only); docker-compose.yml adds Ollama and the models
 eval/            question sets, benchmarks and results
 docs/            EVALUATION.md: measurements and findings
@@ -302,7 +303,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 792 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 807 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
