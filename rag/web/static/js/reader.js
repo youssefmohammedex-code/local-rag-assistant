@@ -1,30 +1,36 @@
 // An opened book: the whole document, at the passage that proves an answer. It stands beside the answer where there is room.
+// A PDF shows its real pages, or its text: that can be copied, and read by a screen reader.
 
-import { getDocument } from "./api.js";
+import { getDocument, getProof, pagePicture } from "./api.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
 import { paint } from "./library.js";
 
 const panel = $("reader");
 let cameFrom = null; // gets the focus back when the document is closed
 let latest = 0;
-let current = null; // {source, parts, paper} of the open document
-let proofs = []; // the ranges marked in it
+let current = null; // {doc, parts, paper, text, leaves} of the open document
+let asText = false; // PDFs are shown as text instead of pages
+let place = {}; // where the document was opened: {section, page, marks}
+let proofs = []; // what is marked in it: ranges of the text, or groups of boxes on the pages
 let at = 0;
 
 export async function openDocument(source, { section, page, marks = [], from } = {}) {
   const request = ++latest;
-  if (current?.source === source && !panel.hidden) { // the same document, at another place
-    find({ section, page, marks }, smooth());
-    return;
-  }
-  let doc;
+  let doc = current?.doc;
+  const same = doc?.source === source && !panel.hidden; // the same document, at another place
+  let places;
   try {
-    doc = await getDocument(source);
+    [doc, places] = await Promise.all([same ? doc : getDocument(source), marks.length && source.toLowerCase().endsWith(".pdf") ? getProof(source, page, marks).catch(() => []) : []]);
   } catch (error) {
     toast("error", error.message);
     return;
   }
   if (request !== latest) return; // another one was opened meanwhile
+  place = { section, page, marks, places };
+  if (same) {
+    showPlace(smooth());
+    return;
+  }
   const wasOpen = !panel.hidden;
   const turn = document.activeElement?.closest?.(".turn");
   if (!wasOpen) cameFrom = document.activeElement;
@@ -35,7 +41,7 @@ export async function openDocument(source, { section, page, marks = [], from } =
     panel.hidden = false;
     document.body.classList.add("beside");
     current.paper.style.setProperty("--head", `${current.paper.firstElementChild.offsetHeight}px`); // long titles take two lines
-    find({ section, page, marks }, "auto");
+    showPlace("auto");
     panel.focus({ preventScroll: true }); // only now: what is hidden can't have the focus
     if (!wasOpen) turn?.scrollIntoView({ block: "start" }); // the answer got narrower, so it moved
   });
@@ -69,18 +75,69 @@ function build(doc) {
     if (s.name && s.name !== doc.title) contents.append(h("option", { value: i }, `${"\u2003".repeat(Math.max(0, s.depth - 1))}${s.name}`));
     return { ...s, node };
   });
-  contents.addEventListener("change", () => {
-    if (contents.value) parts[contents.value].node.scrollIntoView({ behavior: smooth(), block: "start" });
+  contents.addEventListener("change", async () => {
+    const part = parts[contents.value];
     contents.value = "";
+    if (!part) return;
+    if (text.hidden) {
+      const [heading] = await getProof(doc.source, part.page, [part.name]).catch(() => []);
+      if (current?.doc === doc && text.hidden) goTo(heading?.page ?? part.page, heading?.boxes[0][1]);
+    } else part.node.scrollIntoView({ behavior: smooth(), block: "start" });
   });
   const next = h("button", { type: "button", class: "outlined", id: "next-proof", hidden: true, onclick: () => { at = (at + 1) % proofs.length; reveal(proofs[at], smooth()); } });
   text.prepend(h("div", { class: "title" }, h("h2", {}, doc.title), h("small", {}, doc.source)));
+  const leaves = doc.pages && h("div", { class: "leaves" }, doc.pages.map(([width, height], i) => leaf(doc, i + 1, width / height)));
+  const choice = (label, value) => h("button", { type: "button", "data-text": String(value), onclick: () => choose(value) }, label);
   const paper = h("div", { class: "paper" },
-    h("header", {}, contents.childElementCount > 3 && contents, next, h("button", { type: "button", class: "outlined close", onclick: closeDocument }, "Close")),
-    text);
+    h("header", {}, doc.pages && h("div", { class: "choice", role: "group", "aria-label": "Show the document as" }, choice("Pages", false), choice("Text", true)), contents.childElementCount > 3 && contents, next, h("button", { type: "button", class: "outlined close", onclick: closeDocument }, "Close")),
+    leaves, text);
   paint(panel, doc.source).replaceChildren(h("div", { class: "cover", "aria-hidden": "true" }, h("span", { class: doc.title.length > 40 && "long" }, doc.title)), paper);
-  current = { source: doc.source, parts, paper, text };
+  current = { doc, parts, paper, text, leaves };
 }
+
+const inPages = () => Boolean(current.leaves) && !asText;
+
+/** Pages or text, at the page that was being read. */
+function choose(value) {
+  const { paper, text, leaves, parts } = current;
+  if (value === leaves.hidden) return;
+  const line = paper.getBoundingClientRect().top + paper.clientHeight / 2;
+  const above = (node) => node.getBoundingClientRect().top < line;
+  const page = leaves.hidden ? parts.findLast((p) => above(p.node))?.page ?? 1 : [...leaves.children].findLastIndex(above) + 1;
+  asText = value;
+  showPlace("auto", true);
+  if (place.marks.length && page === place.page) return; // the proof is on it, and in view
+  if (text.hidden) goTo(page, 0, "auto");
+  else parts.find((p) => p.page >= page)?.node.scrollIntoView({ block: "start" });
+}
+
+/** A place on a page of the PDF; `share` is how far down it. */
+function goTo(page, share = 0, behavior = smooth()) {
+  const { paper, leaves } = current;
+  const box = leaves.children[page - 1].firstChild.getBoundingClientRect();
+  paper.scrollTo({ top: box.top + box.height * share - paper.getBoundingClientRect().top + paper.scrollTop - paper.firstElementChild.offsetHeight - 24, behavior });
+}
+
+/** One page as a picture, which is only fetched when it is about to be seen. */
+function leaf(doc, number, ratio) {
+  const node = h("figure", { class: "leaf" }, h("div", { class: "sheet-of-paper" }), h("figcaption", {}, `Page ${number}`));
+  node.firstChild.style.aspectRatio = ratio;
+  nearby.observe(node);
+  node.draw = () => {
+    const width = Math.round(node.firstChild.clientWidth * devicePixelRatio);
+    const picture = h("img", { alt: `Page ${number} of ${doc.title}. Its words are under “Text”.`, src: pagePicture(doc.source, number, width, doc.version) });
+    picture.addEventListener("error", () => picture.replaceWith(h("p", { class: "small" }, "This page can't be drawn. Its words are under “Text”.")), { once: true });
+    node.firstChild.prepend(picture);
+  };
+  return node;
+}
+const nearby = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    nearby.unobserve(target);
+    target.draw();
+  }
+}, { rootMargin: "100% 0px" });
 
 // ---------- finding the passage again ----------
 
@@ -119,14 +176,34 @@ function rangesOf(root, marks) {
   return ranges;
 }
 
-function find({ section, page, marks }, behavior) {
-  const { parts, paper, text } = current;
+/** Marks the proof and brings it into view. `chosen`: the reader picked pages or text, so that is what they get. */
+function showPlace(behavior, chosen = false) {
+  const { section, page, marks, places } = place;
+  const { parts, paper, text, leaves } = current;
   const highlights = globalThis.CSS?.highlights;
   highlights?.delete("proof");
+  for (const old of paper.querySelectorAll(".marker")) old.remove();
   proofs = [];
   at = 0;
+  // A sentence that can't be found on the pages, such as a table's row put together from two of them, is marked in the text
+  const pages = inPages() && (chosen || !marks.length || places.length > 0);
+  if (leaves) leaves.hidden = !pages;
+  text.hidden = pages;
+  for (const button of paper.querySelectorAll(".choice button")) button.setAttribute("aria-pressed", String((button.dataset.text === "true") !== pages));
   if (section === undefined && page === undefined) paper.scrollTo({ top: 0, behavior });
-  else {
+  else if (pages) {
+    proofs = places.map((found) => {
+      const markers = found.boxes.map(([left, top, width, height]) => {
+        const marker = h("i", { class: "marker" });
+        for (const [side, share] of Object.entries({ left, top, width, height })) marker.style[side] = `${share * 100}%`;
+        return marker;
+      });
+      leaves.children[found.page - 1].firstChild.append(...markers);
+      return markers[0];
+    });
+    const target = proofs[0] ?? leaves.children[page - 1];
+    if (target) reveal(target, behavior);
+  } else {
     const named = parts.filter((p) => p.section === section && p.section);
     const part = named.find((p) => p.page === page) ?? named[0] ?? parts.find((p) => p.page === page);
     if (part) proofs = rangesOf(part.node, marks);

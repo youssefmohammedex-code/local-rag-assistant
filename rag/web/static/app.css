@@ -206,6 +206,18 @@ summary:hover { color: var(--ink); }
 .paper > header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: .5rem .7rem; padding: .9rem clamp(1.1rem, 3vw, 3rem); background: var(--paper); }
 .paper > header select { flex: 0 1 auto; min-width: 0; max-width: 19rem; padding: .42rem .6rem; border: 0; border-radius: 3px; background: var(--wash); }
 .paper .close { margin-left: auto; }
+@media (max-width: 760px) { .paper .choice { order: -2; } .paper .choice ~ .close { order: -1; } }
+.choice { display: flex; border-radius: 3px; background: var(--wash); }
+.choice button { padding: .4rem .8rem; border: 0; border-radius: 3px; background: none; }
+.choice button:hover { text-decoration: underline; text-underline-offset: .3em; }
+.choice [aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
+.leaves { min-height: 100%; padding: 1.4rem clamp(.8rem, 2vw, 2rem) 30vh; background: var(--wash); }
+.leaf { max-width: 60rem; margin: 0 auto 1.6rem; scroll-margin-top: calc(var(--head, 4rem) + 1rem); }
+.leaf figcaption { margin-top: .4rem; font-size: .95rem; color: var(--soft); }
+.sheet-of-paper { position: relative; background: #fff; color: #585a5e; }
+.sheet-of-paper img { display: block; width: 100%; height: 100%; }
+.sheet-of-paper .small { padding: 2rem; color: inherit; }
+.marker { position: absolute; background: var(--mark); mix-blend-mode: multiply; }
 .text { max-width: 48rem; padding: 1.2rem clamp(1.1rem, 3vw, 3rem) 45vh; }
 .title { margin-bottom: 2.2rem; }
 .title h2 { font: 400 clamp(1.7rem, 2.7vw, 2.6rem)/1.12 var(--serif); letter-spacing: -.024em; overflow-wrap: anywhere; text-wrap: balance; }

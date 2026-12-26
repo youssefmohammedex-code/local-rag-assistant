@@ -24,6 +24,9 @@ export const getState = () => json("/api/state");
 export const getConversation = (id) => json(`/api/conversations/${id}`);
 export const deleteConversation = (id) => json(`/api/conversations/${id}`, { method: "DELETE" });
 export const getDocument = (source) => json(`/api/document?source=${encodeURIComponent(source)}`);
+/** Where sentences stand on the pages of a PDF: [{page, boxes: [[left, top, width, height], …]}, …], as shares of the page. */
+export const getProof = async (source, page, marks) => (await post("/api/proof", { source, page, marks })).places;
+export const pagePicture = (source, page, width, version) => `/api/page?source=${encodeURIComponent(source)}&page=${page}&width=${width}&v=${version}`;
 export const upload = (file) => json(`/api/documents/${encodeURIComponent(file.name)}`, { method: "PUT", body: file });
 export const updateIndex = (full = false) => post("/api/index", { full });
 export const stop = () => post("/api/stop");
