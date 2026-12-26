@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **A new interface that shows the proof:** each answer stands next to the passages it cites, with the sentences that back it highlighted, and clicking a citation number jumps to its passage. While the model writes, you see what it is reading.
+- **A start page of your own:** the library as binders on a shelf, and example questions about sections your documents really have, instead of the same three for everyone.
+- **Calmer answers:** when the documents don't say, the answer no longer gets a citation warning and a list of sources that prove nothing. Times, token counts and corrections are one click away.
+- Light and dark theme, and a layout for phones. "Clear conversation" is now "New conversation", and "Rebuild from scratch" moved to the search settings as "Rebuild the index".
+- Needs Streamlit 1.51 or newer.
+
 ## 1.13.3 (2026-12-26)
 
 - **Only your computer can open the app.** It has no password, and it used to answer every device on the same network: with the firewall open for Python, anyone on the Wi-Fi could read, add and replace your documents. To let others in on purpose: `streamlit run app.py --server.address 0.0.0.0`, or `DOCCHAT_BIND=0.0.0.0` with Docker.

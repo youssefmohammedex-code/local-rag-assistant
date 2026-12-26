@@ -1,0 +1,97 @@
+/* DocChat. White paper, a ring binder's green, and highlighter yellow for one thing only: what proves an answer. */
+:root {
+  /* light-dark() follows the color-scheme Streamlit sets on the page, so a change of theme needs no rerun */
+  --ink: light-dark(#16211d, #e6eee9); --soft: light-dark(#55645d, #a3b3ab); --line: light-dark(#d3ddd7, #36463e); --tint: light-dark(#f0f5f2, #212e28);
+  --green: light-dark(#1d6b50, #6cc7a1); --red: light-dark(#a8321f, #f0917f); --shelf: light-dark(#17392e, #3f7a65);
+  --mark: light-dark(#ffe95c, #f3dc5a); --mark-ink: #16211d; --stroke: light-dark(#fff09a, #5f5415);
+  --serif: "Source Serif", "Source Serif 4", Georgia, serif;
+}
+#MainMenu, footer { visibility: hidden; }
+.stMainBlockContainer, [data-testid="stBottomBlockContainer"] { max-width: 1160px; padding-left: 2rem; padding-right: 2rem; }
+.stMainBlockContainer { padding-top: 3.25rem; }
+
+/* Sidebar */
+.wordmark { display: flex; align-items: center; gap: .6rem; font: 650 1.6rem/1 var(--serif); letter-spacing: -.015em; }
+.wordmark i { position: relative; width: 1.35rem; height: 1.65rem; background: #fff; border-radius: 2px 7px 2px 2px; flex: none; }
+.wordmark i::after { content: ""; position: absolute; left: -3px; right: 3px; top: .62rem; height: .5rem; background: #ffe14d; }
+.private { margin: .5rem 0 0; font-size: .84rem; opacity: .78; }
+.stHtml ul.docs { list-style: none; margin: 0; padding: 0; max-height: 38vh; overflow-y: auto; font-size: .9rem; }
+.stHtml .docs li { display: flex; justify-content: space-between; gap: .75rem; padding: .34rem 0; margin: 0; }
+.docs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs small { opacity: .65; font-variant-numeric: tabular-nums; font-size: .8rem; }
+
+/* Start page */
+.start h1 { font: 600 clamp(2.1rem, 4.6vw, 3.4rem)/1.05 var(--serif); letter-spacing: -.028em; margin: 0 0 .8rem; padding: 0; color: var(--ink); text-wrap: balance; }
+.start p { font-size: 1.08rem; line-height: 1.55; color: var(--soft); max-width: 34rem; margin: 0; }
+.start mark { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 60% / 100% 78%; color: var(--mark-ink); padding: 0 .15em; }
+.shelf { display: flex; align-items: flex-end; gap: 3px; margin: 1.6rem 0 .4rem; padding: 0 .75rem; border-bottom: 9px solid var(--shelf); overflow-x: auto; overflow-y: hidden; }
+.shelf p { margin: 0 0 .8rem 1rem; color: var(--soft); white-space: nowrap; }
+.spine { position: relative; flex: none; border-radius: 3px 3px 0 0; color: #fff; display: flex; justify-content: center; padding: .7rem 0 2.2rem; box-sizing: border-box; }
+.spine span { writing-mode: vertical-rl; transform: rotate(180deg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: .92rem; line-height: 1.2; text-align: right; }
+.spine::after { content: ""; position: absolute; bottom: .65rem; width: 1.05rem; height: 1.05rem; border-radius: 50%; border: 2px solid currentColor; opacity: .75; box-sizing: border-box; }
+.spine.empty { width: 58px; height: 206px; border: 2px dashed var(--line); border-bottom: 0; color: var(--soft); }
+.spine.empty + .empty { height: 224px; opacity: .6; } .spine.empty + .empty + .empty { height: 215px; opacity: .3; }
+.c0 { background: #1f6b52; } .c1 { background: #24476b; } .c2 { background: #8a2f3a; } .c3 { background: #d9a520; color: #221a05; } .c4 { background: #47535c; } .c5 { background: #5b7f2f; }
+
+/* A question and its answer */
+[class*="st-key-turn-"] { padding-bottom: 2.2rem; }
+[class*="st-key-turn-"]:not(.st-key-turn-0) { border-top: 1px solid var(--line); padding-top: 2.4rem; }
+.question { font: 600 1.75rem/1.22 var(--serif); letter-spacing: -.018em; margin: 0; color: var(--ink); max-width: 24em; overflow-wrap: anywhere; text-wrap: pretty; }
+.searched { margin: .45rem 0 0; color: var(--soft); font-size: .92rem; }
+[class*="st-key-answer-"] [data-testid="stMarkdownContainer"] { max-width: 42rem; line-height: 1.65; font-size: 1.04rem; }
+[class*="st-key-answer-"] h1, [class*="st-key-answer-"] h2, [class*="st-key-answer-"] h3, [class*="st-key-answer-"] h4 { font: 650 1.18rem/1.35 var(--serif); padding: 1rem 0 .25rem; letter-spacing: -.005em; }
+
+/* Citation numbers, in the answer and on their passage */
+.tab, [class*="st-key-answer-"] a[href^="#t"] {
+  display: inline-block; min-width: 1.45em; padding: 0 .35em; box-sizing: border-box; text-align: center; font-size: .8em; font-weight: 700; line-height: 1.5;
+  background: var(--mark); color: var(--mark-ink) !important; border-radius: 2px; text-decoration: none !important; font-variant-numeric: tabular-nums;
+}
+[class*="st-key-answer-"] a[href^="#t"]:hover { outline: 2px solid var(--green); }
+[class*="st-key-answer-"] a[href^="#t"]:focus-visible, summary:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+
+.evidence { font-size: .9rem; line-height: 1.5; color: var(--ink); }
+.proof { padding: 0 0 1.25rem 1.1rem; border-left: 3px solid var(--line); scroll-margin-top: 5rem; }
+.proof:last-of-type { padding-bottom: .2rem; }
+.proof header, .others li { display: flex; gap: .55rem; align-items: baseline; }
+.proof header { margin-bottom: .4rem; }
+.evidence b { font-weight: 650; overflow-wrap: anywhere; }
+.evidence small { display: block; color: var(--soft); font-size: .84rem; overflow-wrap: anywhere; }
+.proof p { margin: 0; overflow-wrap: anywhere; color: var(--soft); }
+.proof .line { display: block; margin-top: .2rem; }
+.proof mark { background: var(--stroke); color: var(--ink); padding: .06em 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.proof:target { border-left-color: var(--green); animation: found .9s ease-out; }
+@keyframes found { from { background: var(--mark); } to { background: transparent; } }
+.others { margin-top: 1rem; }
+.others .tab { background: var(--tint); color: var(--soft) !important; flex: none; }
+.stHtml .others ul, .stHtml .reading ul { list-style: none; margin: .7rem 0 0; padding: 0; }
+.stHtml .others li, .stHtml .reading li { margin: 0 0 .6rem; }
+summary { cursor: pointer; color: var(--soft); }
+summary:hover { color: var(--ink); }
+.reading { border-left: 3px solid var(--mark); padding-left: 1.1rem; }
+.reading p { margin: 0; color: var(--soft); }
+
+.footnote { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; font-size: .88rem; color: var(--soft); margin-top: .3rem; }
+.footnote ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+.good::before, .check::before { display: inline-block; margin-right: .4rem; font-weight: 800; }
+.good { color: var(--green); } .good::before { content: "\2713"; }
+.check { color: var(--red); font-weight: 600; } .check::before { content: "!"; }
+.rules { border-left: 3px solid var(--red); padding: .1rem 0 .1rem 1.1rem; font-size: .94rem; max-width: 42rem; color: var(--ink); }
+.rules p { margin: .1rem 0 .5rem; color: var(--soft); }
+.rules blockquote { margin: .3rem 0 0; padding: 0; border: 0; font-family: var(--serif); }
+
+/* Example questions: lines to pick from, not boxes */
+[class*="st-key-starter-"] button { justify-content: flex-start; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: .45rem .1rem; background: none; }
+[class*="st-key-starter-"] button > div { justify-content: flex-start; }
+[class*="st-key-starter-"] button p { font: 500 1.1rem/1.4 var(--serif); }
+[class*="st-key-starter-"] button:hover { border-bottom-color: var(--green); color: var(--green); }
+
+/* The passages stay beside a long answer and scroll on their own, so many of them don't push the question away */
+@media (min-width: 761px) {
+  .stColumn:has(.evidence) { position: sticky; top: 3.75rem; align-self: flex-start; max-height: max(18rem, calc(100vh - 19rem)); overflow-y: auto; scrollbar-width: thin;
+    padding-bottom: 1.75rem; mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent); }
+}
+@media (max-width: 760px) {
+  .stMainBlockContainer, [data-testid="stBottomBlockContainer"] { padding-left: 1rem; padding-right: 1rem; }
+  .question { font-size: 1.4rem; }
+}
+@media (prefers-reduced-motion: reduce) { .proof:target { animation: none; } }

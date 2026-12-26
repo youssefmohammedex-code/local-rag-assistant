@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import re
 import warnings
+from collections import Counter
 from dataclasses import dataclass, replace
 
 import chromadb
@@ -144,10 +145,13 @@ class VectorStore:
 
     def sources(self) -> list[str]:
         """Distinct document paths currently in the index."""
+        return sorted(self.passages_by_source())
+
+    def passages_by_source(self) -> dict[str, int]:
+        """How many passages each document in the index has."""
         if self.count() == 0:
-            return []
-        metadatas = self._collection.get(include=["metadatas"])["metadatas"]
-        return sorted({m["source"] for m in metadatas})
+            return {}
+        return dict(Counter(str(m["source"]) for m in self._collection.get(include=["metadatas"])["metadatas"]))
 
     def reset(self) -> None:
         for name in (self.name, f"{self.name}_entries"):

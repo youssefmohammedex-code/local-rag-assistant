@@ -11,16 +11,17 @@ ROOT = Path(__file__).parent.parent
 
 
 @pytest.mark.parametrize("answer,expected", [
-    ("Late fees are $50 [3].", "Late fees are $50 :violet-badge[3]."),
-    ("Both say so [1, 12].", "Both say so :violet-badge[1] :violet-badge[12]."),
-    ("The steps:[2]", "The steps: :violet-badge[2]"),
-    ("Read `sys.argv[1]` first [4].", "Read `sys.argv[1]` first :violet-badge[4]."),
-    ("```python\nx = rows[0]\n``` [2]", "```python\nx = rows[0]\n``` :violet-badge[2]"),
+    ("Late fees are $50 [3].", "Late fees are $50 [3](#t0-3)."),
+    ("Both say so [1, 12].", "Both say so [1](#t0-1) [12](#t0-12)."),
+    ("The steps:[2]", "The steps:[2](#t0-2)"),
+    ("Great![2]", "Great! [2](#t0-2)"),  # not an image
+    ("Read `sys.argv[1]` first [4].", "Read `sys.argv[1]` first [4](#t0-4)."),
+    ("```python\nx = rows[0]\n``` [2]", "```python\nx = rows[0]\n``` [2](#t0-2)"),
     ("```python\nx = rows[0]", "```python\nx = rows[0]"),  # still being written
     ("See [the guide](https://example.org).", "See [the guide](https://example.org)."),
 ])
-def test_citations_become_badges_outside_code(answer, expected):
-    assert shown(answer) == expected
+def test_citations_become_links_to_their_passages_outside_code(answer, expected):
+    assert shown(answer, "t0") == expected
 
 
 @pytest.mark.parametrize("answer", [
