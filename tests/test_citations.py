@@ -2,7 +2,7 @@
 
 import pytest
 
-from rag.citations import check_citations, claims, issues, summary, word_forms
+from rag.citations import check_citations, claims, issues, proof, summary, word_forms
 
 PASSAGES = [
     "Guide > Requirements\n\nPython 3.8+ is required. The package depends on h11 and certifi.",
@@ -271,3 +271,13 @@ def test_an_opening_about_the_documents_is_not_part_of_the_claim():
     page = ["Work > Rules\nNever repair live circuits alone."]
     assert _status("Based on the provided documents, never repair circuits [1].", page) == [("supported", None)]
     assert _status("According to passage 1, never repair circuits [1].", page) == [("supported", None)]
+
+
+def test_only_the_lines_that_prove_a_sentence_are_its_proof():
+    ferry = ("Dogs\nDogs are allowed on the outer deck only, and must be kept on a lead at all times.\nDelays\n"
+             "If the ferry leaves more than 60 minutes late, half of the fare is paid back within 14 days.")
+    assert proof("You may take your dog on the ferry Aurora, but it must be on the outer deck and kept on a lead at all times", ferry) == [
+        "Dogs are allowed on the outer deck only, and must be kept on a lead at all times."]
+    # A line that holds a fact of the sentence stays, however few words it adds
+    price = "Members borrow up to ten books at the same time from the main library.\nThe loan period is 21 days."
+    assert proof("Members borrow up to ten books at the same time from the main library for 21 days", price) == price.split("\n")

@@ -7,7 +7,7 @@ import html
 import re
 from pathlib import Path
 
-from rag.citations import CitationCheck, _units, best_span
+from rag.citations import CitationCheck, _units, proof
 from rag.display import CITATION
 from rag.loaders import pretty_source
 from rag.store import Hit, VectorStore
@@ -66,7 +66,7 @@ def _passage(hit: Hit, claims: list[str]) -> str:
             units[-1] += f" {unit}"
         elif not _TABLE_LINE.match(unit):
             units.append(unit)
-    backing = {_clean(u) for claim in claims for u in best_span(claim, [body]).split("\n")}
+    backing = {_clean(u) for claim in claims for u in proof(claim, body)}
     marked = {i for i, u in enumerate(units) if _clean(u) in backing}
     first, last = (min(marked), max(marked)) if marked else (0, 0)
     size = sum(len(u) for u in units[first:last + 1])
@@ -138,6 +138,8 @@ def reading(hits: list[Hit]) -> str:
 def verdict(checks: list[CitationCheck]) -> str:
     """The citation check in one sentence."""
     wrong = sum(c.status != "supported" for c in checks)
+    if len(checks) == wrong == 1:
+        return "Check the cited sentence yourself"
     if wrong:
         return f"Check {wrong} of {plural(len(checks), 'cited sentence')} yourself"
     if len(checks) == 1:

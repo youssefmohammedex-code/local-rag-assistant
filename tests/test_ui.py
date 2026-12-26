@@ -88,6 +88,7 @@ def test_the_verdict_counts_what_to_check():
     assert ui.verdict(good) == "The cited sentence matches its passage"
     assert ui.verdict(good * 2).startswith("Both cited") and ui.verdict(good * 3).startswith("All 3 cited")
     assert ui.verdict(bad) == "Check 1 of 2 cited sentences yourself"
+    assert ui.verdict([c for c in bad if c.status != "supported"]) == "Check the cited sentence yourself"
 
 
 class FakeLLM:

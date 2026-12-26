@@ -34,6 +34,7 @@ from functools import lru_cache
 
 from rag.bm25 import identifiers
 
+LITTLE = 0.2  # a line that adds less than this share of a sentence's words to its proof isn't part of it
 SUPPORTED = 0.5  # share of a sentence's content words a passage must contain to support it
 MISCITED_MARGIN = 0.2  # how much better another passage must be to call a citation wrong
 LONE_FIX = 0.75  # the only passage that supports a miscited sentence is its source from this score on
@@ -356,6 +357,13 @@ def summary(checks: list[CitationCheck]) -> str:
     return f"{ok} of {len(checks)} cited sentences match their passage" + (f" · {issues} to check" if issues else "")
 
 
+def places(answer: str, checks: list[CitationCheck]) -> list[tuple[int, int, CitationCheck]]:
+    """(line, column just after it, check) for the last citation of every sentence that didn't check out."""
+    found = _claims(answer)
+    return [(found[c.index].line, found[c.index].spans[-1][1], c) for c in checks
+            if c.status != "supported" and 0 <= c.index < len(found) and found[c.index].spans]
+
+
 def issues(checks: list[CitationCheck]) -> list[str]:
     """A readable line per citation that didn't check out."""
     lines = []
@@ -397,6 +405,27 @@ def best_span(claim: str, texts: list[str]) -> str:
                 if best_key is None or key > best_key:
                     best, best_key = span, key
     return best
+
+
+def proof(claim: str, text: str) -> list[str]:
+    """The lines or sentences of `text` that prove `claim`: best_span without the lines at its ends that
+    share next to nothing with the claim ("the ferry leaves late" for a sentence on dogs on a ferry)."""
+    words = content_words(claim)
+    lines = best_span(claim, [text]).split("\n")
+
+    def adds_little(line: str, others: list[str]) -> bool:
+        here, elsewhere = all_forms(content_words(line)), all_forms(content_words("\n".join(others)))
+        new = {w for w in words if _known(w, here) and not _known(w, elsewhere)}
+        return len(new) < LITTLE * len(words) and not any(_is_code(w) for w in new)
+
+    while len(lines) > 1:
+        if adds_little(lines[-1], lines[:-1]):
+            lines.pop()
+        elif adds_little(lines[0], lines[1:]):
+            lines.pop(0)
+        else:
+            break
+    return lines
 
 
 def segments(passage: str, section: str, paths: set[str] | frozenset[str]) -> list[tuple[str | None, str]]:
