@@ -41,6 +41,45 @@ def test_what_counts_as_a_refusal():
     assert not is_refusal(f"Part 3 does [1].\n\n{REFUSAL}") and not is_refusal("") and not is_refusal("I don't know why.")
 
 
+@pytest.mark.parametrize("answer", [
+    "- The passages do not mention a deposit for a tent [1, 2, 3].",
+    "The passages do not provide specific information about how long lost items are kept. [1][2][3]",
+    "The rental agreement for Oak Road 7 does not specify the cost of a parking space. [6, 7]",
+    "- The homework of Statistics 2 is not mentioned in the provided passages [5-8]. Therefore, I don't know based on the provided documents.",
+    "There is no specific discount mentioned in the documents. Please contact the school.",
+    "- There is no mention of a discount [1, 2]. The information provided only covers the group size and the cost of a course.",
+    "The passages don\u2019t say who teaches the course.\n\nThere is no information about the teachers.",
+    "The passages do not mention a tent.\n\nClose, but from documents that never mention \u201ctent\u201d:\n- *Pool*: \u201cA locker costs 2 euros.\u201d",
+])
+def test_a_refusal_in_other_words(answer):
+    assert is_refusal(answer)
+
+
+@pytest.mark.parametrize("answer", [
+    "The printer does not store scans [2].",
+    "There is no lunch at the hut [1].",
+    "orjson does not provide functionality for writing to files. [1] The passages mention bytes, but do not include any information about files. [5]",
+    "If no interval is given, it runs once a day [1].",
+    "When the port is not specified in the document, 8080 is used [2].",
+    "The passages do not mention a deposit, but the key costs 15 euros [1].",
+    "The passages do not mention a deposit. A lost key costs 15 euros [1].",
+    "A lost key costs 15 euros [1]. The passages do not mention a deposit.",
+    "The passages only mention a deposit of 15 euros [1].",
+    "The rules do not say. You should ask the caretaker in room 12 [3].",
+    "# Deposit",
+])
+def test_an_answer_with_a_fact_is_no_refusal(answer):
+    assert not is_refusal(answer)
+
+
+def test_a_refusal_in_other_words_starts_a_second_search_and_never_ends_one(library):
+    reworded = "The passages do not mention redirects [1]."
+    library._llm = FakeLLM(reworded, FOUND)
+    assert "does not handle redirects" in library.answer("Will it follow a 301?").text
+    library._llm = FakeLLM(REFUSAL, reworded)
+    assert library.answer("Will it follow a 301?").text == REFUSAL  # before, the reworded one counted as an answer found
+
+
 def test_a_refusal_is_answered_from_passages_not_seen_before(library):
     library._llm = FakeLLM(REFUSAL, FOUND)
     first = {h.id for h in library.retrieve("Will it follow a 301?")}

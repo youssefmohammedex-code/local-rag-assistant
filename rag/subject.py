@@ -14,6 +14,7 @@ from rag.bm25 import tokenize
 from rag.changes import _sentences
 from rag.loaders import pretty_source
 from rag.rerank import RerankUnavailable
+from rag.second_search import CLOSE_NOTE
 from rag.similar import KIND_WORDS, MAX_TITLE_WORDS, others_of_its_kind
 from rag.store import Hit, VectorStore
 from rag.versions import _opening, bare_title
@@ -68,7 +69,7 @@ def not_used_note(question: str, hits: list[Hit], kept: list[Hit], store: Vector
     subjects = _subjects(question, hits, store)
     names = list(others_of_its_kind(question, hits, store).values()) or [w for w in re.findall(r"\w+", question) if subjects & set(tokenize(w))]
     asked = " or ".join(dict.fromkeys(f"“{w}”" for w in names))
-    return f"\n\nClose, but from documents that never mention {asked}:\n" + "\n".join(quotes)
+    return f"\n\n{CLOSE_NOTE} {asked}:\n" + "\n".join(quotes)
 
 
 def _closest_sentence(question: str, hit: Hit, store: VectorStore) -> str:
