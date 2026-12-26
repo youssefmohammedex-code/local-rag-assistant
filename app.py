@@ -189,7 +189,7 @@ with library:
                  help="Reads new and edited files and drops removed ones, also when you changed them outside the app."):
         reindex(pipeline, "Updating the index (about 1 s per 5 new passages)")
     if passages:
-        rows = "".join(f'<li title="{html.escape(s)}, {ui.plural(passages[s], 'passage')}"><span>{html.escape(pretty_source(s))}</span><small>{passages[s]:,}</small></li>'
+        rows = "".join(f'<li title="{html.escape(s)}, {ui.plural(passages[s], "passage")}"><span>{html.escape(pretty_source(s))}</span><small>{passages[s]:,}</small></li>'
                        for s in sorted(passages, key=lambda s: pretty_source(s).lower()))
         st.html(f'<ul class="docs">{rows}</ul>')
 
