@@ -6,7 +6,10 @@
 - **When the documents don't say,** the answer shows where it looked, so you can check for yourself.
 - **Shorter examples on the start page:** a topic and its document, such as "Descaling, Brio 2 coffee machine", instead of three questions of the same form.
 - **More room on phones:** the box for the next question takes one line until you use it, and the keyboard goes away when you ask.
-- A passage that proves nothing no longer has a yellow number: yellow means proven.
+- **Open a book and keep asking:** a document opened from the start page no longer covers the question and the shelf. It stands beside them, and its place on the shelf stays empty until you close it.
+- **Conversations show their documents:** a small bar in the colours of the books that proved the answers, on the start page and in the list.
+- **Where you are in a document:** the list of sections says which section or page you are reading.
+- A passage that proves nothing no longer has a yellow number: yellow means proven. A sentence too short to be checked has a grey one.
 - A saved answer comes so fast that it stopped the page on its way to the new question. It now gets there.
 
 ## 1.14.0 (2026-12-26)
