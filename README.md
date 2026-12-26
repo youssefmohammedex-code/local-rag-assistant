@@ -22,11 +22,11 @@ Every design decision is backed by a measurement like these, usually on question
 
 <table>
 <tr>
-<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: the documents of the library as labelled binders on a shelf, and below it the question box, three example questions and earlier questions"></td>
+<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: a large question line on top, three example questions and earlier questions below it, and the documents of the library as a row of coloured book spines filling the rest of the page"></td>
 <td width="50%"><img src="docs/app_reader.png" alt="The answer on the left and the student handbook opened next to it, scrolled to the two sentences that prove the answer, which are highlighted"></td>
 </tr>
 <tr>
-<td><em>Every document is a binder on the shelf. Drop files anywhere on the page to add them, and click a binder to read it.</em></td>
+<td><em>Every document is a book on the shelf, and its colour comes back wherever it is quoted. Drop files anywhere on the page to add them, and click a book to read it.</em></td>
 <td><em>An answer opens its document next to it, at the sentences that prove it.</em></td>
 </tr>
 </table>
