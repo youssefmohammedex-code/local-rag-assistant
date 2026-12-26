@@ -29,7 +29,8 @@ def _env_int(name: str, default: int | None) -> int | None:
 class Settings:
     docs_dir: Path = field(default_factory=lambda: Path(os.getenv("RAG_DOCS_DIR", ROOT / "data" / "docs")))
     db_dir: Path = field(default_factory=lambda: Path(os.getenv("RAG_DB_DIR", ROOT / "data" / "chroma")))
-    ollama_host: str = field(default_factory=lambda: os.getenv("OLLAMA_HOST", "http://localhost:11434"))
+    # Not "localhost": Windows tries that over IPv6 first, where Ollama doesn't listen, and loses 2 s on every new connection.
+    ollama_host: str = field(default_factory=lambda: os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"))
     embed_model: str = field(default_factory=lambda: os.getenv("RAG_EMBED_MODEL", "nomic-embed-text"))
     llm_model: str = field(default_factory=lambda: os.getenv("RAG_LLM_MODEL", "qwen2.5:7b"))
     chunk_size: int = field(default_factory=lambda: _env_int("RAG_CHUNK_SIZE", 1000))

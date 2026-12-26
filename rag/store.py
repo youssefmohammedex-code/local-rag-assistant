@@ -368,6 +368,8 @@ class VectorStore:
                 about[part] = (int(meta["page"]), own)
         out = []
         order = sorted(pieces)
+        if not order:  # not in the index
+            return []
         for part, after in zip(order, [*order[1:], None], strict=True):
             page, own = about[part]
             whole = ""
