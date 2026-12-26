@@ -22,7 +22,7 @@ Every design decision is backed by a measurement like these, usually on question
 
 <table>
 <tr>
-<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: a large question line on top, three example questions and earlier questions below it, and the documents of the library as a row of coloured book spines filling the rest of the page"></td>
+<td width="50%"><img src="docs/app_start.png" alt="The start page of DocChat: a large question line on top, three topics to ask about and earlier questions below it, and the documents of the library as a row of coloured book spines filling the rest of the page"></td>
 <td width="50%"><img src="docs/app_reader.png" alt="The answer on the left and the student handbook opened next to it, scrolled to the two sentences that prove the answer, which are highlighted"></td>
 </tr>
 <tr>
