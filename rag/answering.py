@@ -49,6 +49,11 @@ class Turn:
     def to_dict(self) -> dict:
         return dataclasses.asdict(self)
 
+    def proving(self) -> list[str]:
+        """The documents that back what the answer says, in its order."""
+        return list(dict.fromkeys(self.hits[n - 1].source for check in self.checks if check.status == "supported"
+                                  for n in check.cited if 1 <= n <= len(self.hits)))
+
 
 @dataclass(frozen=True)
 class Event:

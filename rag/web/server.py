@@ -276,7 +276,7 @@ def turn_json(turn: Turn, index: int) -> dict:
         "html": answer_html(without_citations(turn.answer), name) if turn.refused else answer_html(turn.answer, name, turn.checks), "text": turn.answer,
         "cited": [passage_json(turn.hits, n, claims[n]) for n in cited],
         "others": [passage_json(turn.hits, n, []) for n in range(1, len(turn.hits) + 1) if n not in cited],
-        "verdict": ui.verdict(turn.checks) if turn.checks else "", "good": all(c.status == "supported" for c in turn.checks),
+        "books": turn.proving(), "verdict": ui.verdict(turn.checks) if turn.checks else "", "good": all(c.status == "supported" for c in turn.checks),
         "issues": citations.issues(turn.checks), "rules": [{"n": n, "text": rule} for n, rule in turn.rules],
     }
 

@@ -12,7 +12,8 @@ from rag.answering import Turn
 
 MAX_TITLE = 80
 _TABLES = ("CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, updated REAL NOT NULL)",
-           "CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, data TEXT NOT NULL)")
+           "CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, data TEXT NOT NULL)",
+           "CREATE TABLE IF NOT EXISTS books (conversation TEXT PRIMARY KEY, sources TEXT NOT NULL)")
 
 
 class Conversations:
@@ -34,9 +35,17 @@ class Conversations:
             db.close()
 
     def all(self) -> list[dict]:
-        """The latest first."""
-        rows = self._run(("SELECT id, title, updated FROM conversations ORDER BY updated DESC, rowid DESC", ()))
-        return [{"id": i, "title": title, "updated": updated} for i, title, updated in rows]
+        """The latest first, each with the documents its answers were proven by."""
+        rows = self._run(("SELECT id, title, updated, sources FROM conversations LEFT JOIN books ON conversation = id "
+                          "ORDER BY updated DESC, conversations.rowid DESC", ()))
+        return [{"id": i, "title": title, "updated": updated, "books": self._books(i) if books is None else json.loads(books)}
+                for i, title, updated, books in rows]
+
+    def _books(self, conversation: str) -> list[str]:
+        """Works out the documents of a conversation from its answers, and keeps them, so that a long list needs no answers read."""
+        books = list(dict.fromkeys(source for turn in self.turns(conversation) for source in turn.proving()))
+        self._run(("INSERT OR REPLACE INTO books SELECT id, ? FROM conversations WHERE id = ?", (json.dumps(books, ensure_ascii=False), conversation)))
+        return books
 
     def turns(self, conversation: str) -> list[Turn]:
         rows = self._run(("SELECT data FROM turns WHERE conversation = ? ORDER BY id", (conversation,)))
@@ -47,12 +56,14 @@ class Conversations:
         title = " ".join(turn.question.split())
         title = title if len(title) <= MAX_TITLE else title[:MAX_TITLE].rsplit(" ", 1)[0] + "…"
         drop = [("DELETE FROM turns WHERE id = (SELECT MAX(id) FROM turns WHERE conversation = ?)", (conversation,))] if replace else []
-        self._run(*drop, ("INSERT INTO conversations VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET updated = excluded.updated",
+        self._run(*drop, ("DELETE FROM books WHERE conversation = ?", (conversation,)),
+                  ("INSERT INTO conversations VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET updated = excluded.updated",
                    (conversation, title, time.time())),
                   ("INSERT INTO turns (conversation, data) VALUES (?, ?)", (conversation, json.dumps(turn.to_dict(), ensure_ascii=False))))
 
     def delete(self, conversation: str) -> None:
-        self._run(("DELETE FROM turns WHERE conversation = ?", (conversation,)), ("DELETE FROM conversations WHERE id = ?", (conversation,)))
+        self._run(("DELETE FROM turns WHERE conversation = ?", (conversation,)), ("DELETE FROM books WHERE conversation = ?", (conversation,)),
+                  ("DELETE FROM conversations WHERE id = ?", (conversation,)))
 
 
 def new_id() -> str:

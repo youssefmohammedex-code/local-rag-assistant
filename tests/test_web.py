@@ -88,6 +88,22 @@ def test_a_conversation_is_saved_and_a_follow_up_belongs_to_it(web):
     assert client.get("/api/state").json()["conversations"] == [] and client.get(f"/api/conversations/{name}").json()["turns"] == []
 
 
+def test_a_conversation_knows_the_documents_that_prove_it(web):
+    client = web("There are 40 beds in the hut [1].", "Tractors are repaired behind the old barn [1].")
+
+    def books():
+        return [c["books"] for c in client.get("/api/state").json()["conversations"]]
+
+    messages = ask(client, "How many beds are there?")
+    name = messages[0]["conversation"]
+    assert messages[-1]["turn"]["books"] == ["Hut.md"]
+    assert books() == [["Hut.md"]] and books() == [["Hut.md"]]
+    ask(client, "How many beds are there?", conversation=name, fresh=True)  # the new answer says something the document doesn't
+    assert books() == [[]]
+    client.delete(f"/api/conversations/{name}")
+    assert books() == []
+
+
 def test_the_same_question_gets_the_saved_answer_until_a_new_one_is_wanted(web):
     client = web("There are 40 beds [1].", "The hut has 40 beds [1].")
     ask(client, "How many beds are there?")
