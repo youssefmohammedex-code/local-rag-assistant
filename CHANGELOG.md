@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.13.3 (2026-12-26)
 
 - **Only your computer can open the app.** It has no password, and it used to answer every device on the same network: with the firewall open for Python, anyone on the Wi-Fi could read, add and replace your documents. To let others in on purpose: `streamlit run app.py --server.address 0.0.0.0`, or `DOCCHAT_BIND=0.0.0.0` with Docker.
 - **Answers can't load anything from the internet.** A document with hidden instructions could make the model end an answer with an image whose address held text from your other documents, and the browser sent it by loading the image. Images and raw HTML in answers are no longer shown; links still work when clicked.
