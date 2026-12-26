@@ -9,6 +9,7 @@ const MANY = 18; // from here on they can be searched by name
 let colours = new Map();
 let spines = []; // {name, source, node} of every document, in the order of the shelf
 let coming = [];
+let up = new Set(); // the documents whose books stand up from the ledge
 let settled = false; // the books slide onto the shelf once, when the page opens
 
 // ---------- colours ----------
@@ -99,6 +100,23 @@ function book(d, i, kind, open) {
   return { name: d.name, source: d.source, node };
 }
 
+/** Beside a conversation the shelf has sunk to the edge of the window, and the books that prove an answer stand up.
+    A shortcut for the mouse only: "Documents" in the bar leads to the same books. */
+function showLedge(open) {
+  $("ledge").replaceChildren(...spines.map(({ name, source, node }) => {
+    const top = paint(h("li", { title: name, onclick: () => (top.offsetWidth < 24 ? $("documents-panel").showPopover() : open(source)) }, h("i")), source);
+    for (const size of ["--w", "--lower"]) top.style.setProperty(size, node.style.getPropertyValue(size));
+    return top;
+  }));
+  standUp(up);
+}
+
+/** Lets the books of these documents stand up from the ledge. */
+export function standUp(sources) {
+  up = new Set(sources);
+  [...$("ledge").children].forEach((top, i) => top.classList.toggle("up", up.has(spines[i].source)));
+}
+
 /** A book lying on its side: its title can be read without tilting your head. */
 export function lying(source, title, note, open) {
   const inside = [h("b", {}, title), note && h("small", {}, note)];
@@ -118,12 +136,13 @@ export function showLibrary(library, { open, waiting = [] }) {
   $("shelf").classList.toggle("settle", !settled && library.length > 0);
   settled ||= library.length > 0;
   arrange();
+  showLedge(open);
 }
 
 /** Example questions, each with the colour of its book, which steps forward while you point at the question. */
 export function showStarters(starters, ask) {
-  $("starters").replaceChildren(...starters.map(({ question, source }) => {
-    const button = h("button", { type: "button", onclick: () => ask(question) }, h("span", {}, question));
+  $("starters").replaceChildren(...starters.map(({ question, topic, title, source }) => {
+    const button = h("button", { type: "button", title: question, onclick: () => ask(question) }, h("span", {}, topic), " ", h("small", {}, title));
     const lift = (on) => spines.find((s) => s.source === source)?.node.classList.toggle("lifted", on);
     for (const [type, on] of [["mouseenter", true], ["mouseleave", false], ["focus", true], ["blur", false]]) button.addEventListener(type, () => lift(on));
     return paint(h("li", {}, button), source);

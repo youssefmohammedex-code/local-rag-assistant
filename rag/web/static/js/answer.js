@@ -62,18 +62,23 @@ export function turnView(turn, { open, again }) {
     return links.indexOf(own.find((link) => !link.classList.contains("doubt")) ?? own[0]);
   };
   const cited = turn.cited.map((p) => [firstUse(p), p]).sort(([a], [b]) => a - b).map(([, p]) => p);
+  const proves = (p) => links.some((link) => link.hash === `#${turn.name}-${p.n}` && !link.classList.contains("doubt"));
   const proof = (p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
-    h("p", { class: "place" }, h("a", { class: "number", href: `#${turn.name}`, "aria-label": `Passage ${p.n}: back to the sentence that cites it`, title: "Back to the sentence" }, p.n), h("span", {}, p.place)),
+    h("p", { class: "place" }, h("a", { class: proves(p) ? "number" : "number doubt", href: `#${turn.name}`, "aria-label": `Passage ${p.n}: back to the sentence that cites it`, title: "Back to the sentence" }, p.n), h("span", {}, p.place)),
     h("div", { class: "quote", html: p.html }),
     !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
     h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document"));
-  const others = turn.others.length > 0 && h("details", { class: "others" },
+  const read = byDocument(turn.others);
+  // Without any proof, where it looked is all there is to go on
+  const others = turn.others.length > 0 && h("details", { class: "others", open: !cited.length && read.length < 5 },
     h("summary", {}, turn.cited.length ? `${plural(turn.others.length, "more passage")} it read` : `${plural(turn.others.length, "passage")} it read`),
-    h("ul", {}, byDocument(turn.others).map((passages) => h("li", {}, lying(passages[0].source, passages[0].title),
+    h("ul", {}, read.map((passages) => h("li", {}, lying(passages[0].source, passages[0].title),
       h("ul", {}, passages.map((p) => h("li", { id: `${turn.name}-${p.n}` }, h("button", { type: "button", class: "plain read", onclick: () => show(p) }, p.place || "Beginning"))))))));
 
-  return h("article", { class: "turn", id: turn.name }, heading(turn.question, turn.searched),
+  const node = h("article", { class: "turn", id: turn.name }, heading(turn.question, turn.searched),
     h("div", { class: "spread" }, answer, h("aside", { class: "evidence", "aria-label": "Where the answer comes from" }, cited.map((p, i) => sheet([p], open, proof, cited[i - 1]?.source === p.source)), others)));
+  node.books = cited.filter(proves).map((p) => p.source); // they stand up from the ledge
+  return node;
 }
 
 /** An answer while it is written. On a laptop that takes a while, so the best passages lie open to be read meanwhile.
@@ -102,6 +107,7 @@ export function draftView(question, { open, usual = 0 }) {
         status.textContent = "Writing the answer";
       } else if (message.kind === "reading") {
         status.textContent = `Reading ${plural(message.passages, "passage")}`;
+        node.books = message.documents.map((d) => d.source);
         const opened = byDocument(message.best).map((passages) => sheet(passages, open, (p) => h("section", { class: "passage" },
           h("p", { class: "place" }, p.place), h("div", { class: "quote", html: p.html }))));
         const closed = message.documents.filter((d) => !message.best.some((p) => p.source === d.source));

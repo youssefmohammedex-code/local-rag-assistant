@@ -3,7 +3,7 @@
 import * as api from "./api.js";
 import { draftView, linkCitations, placeProofs, turnView } from "./answer.js";
 import { $, h, smooth, toast, transition } from "./dom.js";
-import { outOfStep, showLibrary, showStarters } from "./library.js";
+import { outOfStep, showLibrary, showStarters, standUp } from "./library.js";
 import { closeDocument, openDocument } from "./reader.js";
 
 let state = null; // what the server last said about the library, conversations and models
@@ -68,7 +68,7 @@ function show() {
   const home = !conversation && !turns.length && !writing && !failed;
   document.body.dataset.view = home ? "home" : "conversation";
   $("home").hidden = !home;
-  $("turns").hidden = $("dock").hidden = home;
+  $("turns").hidden = $("dock").hidden = $("ledge").hidden = home;
   const slot = $(home ? "home-slot" : "dock");
   if ($("composer").parentElement !== slot) { // the same box, on the desk or below the conversation
     const typing = document.activeElement === box;
@@ -91,7 +91,7 @@ function show() {
   showNotice();
   showSettings();
   box.disabled = !ready;
-  box.placeholder = !ready ? "Add a document first" : home ? "What do you want to know?" : "Ask a follow-up, or something new";
+  box.placeholder = !ready ? "Add a document first" : home ? "What do you want to know?" : "Ask a follow-up";
   const busy = Boolean(writing || state.writing);
   $("send").hidden = busy;
   $("send").disabled = !ready;
@@ -157,8 +157,19 @@ function showTurns() {
   settle();
 }
 
-const settle = () => placeProofs($("turns"), innerHeight - $("dock").offsetHeight - 48);
+function settle() {
+  placeProofs($("turns"), $("ledge").offsetTop - $("dock").offsetHeight - 48);
+  showBooks();
+}
 addEventListener("resize", settle);
+
+/** The books of the answer in view stand up from the ledge. */
+function showBooks() {
+  const inView = [...$("turns").children].findLast((turn) => turn.querySelector(".question").getBoundingClientRect().top < innerHeight / 2) ?? $("turns").firstElementChild;
+  standUp(inView?.books ?? []);
+}
+let looking = 0;
+addEventListener("scroll", () => { looking ||= requestAnimationFrame(() => { looking = 0; showBooks(); }); }, { passive: true });
 document.fonts.addEventListener("loadingdone", settle);
 let across = 0;
 new ResizeObserver(([{ contentRect: { width } }]) => { // a document was opened or closed next to the answers
@@ -244,11 +255,15 @@ async function ask(question, fresh = false) {
   const { signal } = writing.stopping;
   box.value = "";
   fit();
-  show();
-  showTurns();
-  $("turns").append(view.node);
-  if (turns.length) view.node.scrollIntoView({ block: "start", behavior: smooth() });
-  else scrollTo(0, 0);
+  const turnTo = () => {
+    show();
+    showTurns();
+    $("turns").append(view.node);
+    if (turns.length) view.node.scrollIntoView({ block: "start", behavior: smooth() });
+    else scrollTo(0, 0);
+  };
+  if (document.body.dataset.view === "home") await transition(turnTo, "updateCallbackDone"); // the shelf sinks to the edge of the window
+  else turnTo();
 
   let finished = null;
   let failure = "";
@@ -264,7 +279,10 @@ async function ask(question, fresh = false) {
         }
       } else if (message.kind === "done") finished = message.turn;
       else if (message.kind === "error") failure = message.text;
-      else view.receive(message);
+      else {
+        view.receive(message);
+        if (message.kind === "reading") showBooks();
+      }
     }
   } catch (error) {
     if (!signal.aborted) failure = error.message;
@@ -277,8 +295,10 @@ async function ask(question, fresh = false) {
     if (!finished.saved) setSetting("times", [...(settings.times ?? []), Math.round((performance.now() - asked) / 1000)].slice(-9));
     document.title = `${turns[0].question} – DocChat`;
     const at = scrollY;
+    const saved = performance.now() - asked < 1500; // so quick that the page is still on its way to the question
     showTurns();
-    scrollTo(0, at);
+    if (saved && turns.length > 1) $("turns").lastElementChild.scrollIntoView({ block: "start", behavior: smooth() });
+    else scrollTo(0, at);
     try { await refresh(); } catch { show(); }
   } else if (failure) {
     failed = true;
@@ -309,10 +329,15 @@ box.addEventListener("input", fit);
 box.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
-    ask(box.value);
+    $("composer").requestSubmit();
   }
 });
-$("composer").addEventListener("submit", (e) => { e.preventDefault(); box.focus(); ask(box.value); });
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!box.value.trim() || matchMedia("(hover: hover)").matches) box.focus();
+  else box.blur(); // puts the keyboard of a phone away, so the answer can be seen
+  ask(box.value);
+});
 $("stop").addEventListener("click", async () => {
   $("stop").disabled = true;
   try {

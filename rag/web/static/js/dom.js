@@ -21,13 +21,14 @@ export const plural = (n, word) => `${n.toLocaleString("en")} ${word}${n === 1 ?
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const smooth = () => (calm.matches ? "auto" : "smooth");
 
-/** Change the page with a view transition where the browser has them. `named` elements move from their old place to their new one. */
-export function transition(change) {
+/** Change the page with a view transition where the browser has them. `named` elements move from their old place to their new one.
+    Resolves when that is over, or with `until: "updateCallbackDone"` as soon as the page has changed. */
+export function transition(change, until = "finished") {
   if (!document.startViewTransition || calm.matches || document.hidden) {
     change();
     return Promise.resolve();
   }
-  return document.startViewTransition(change).finished.catch(() => {});
+  return document.startViewTransition(change)[until].catch(() => {});
 }
 
 export function toast(kind, text) {

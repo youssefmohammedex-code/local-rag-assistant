@@ -12,7 +12,7 @@
   --line: light-dark(#d5d6d8, #3c3e42); --wash: light-dark(#f1f1f2, #242629); --alarm: light-dark(#b3261e, #ff9d90);
   --mark: #ffe14a; --mark-ink: #0e0e0f;
   --serif: "Source Serif", Georgia, serif; --sans: "Source Sans", "Segoe UI", system-ui, sans-serif;
-  --gutter: clamp(1.1rem, 4vw, 4rem); --large: clamp(2rem, 4.5vw, 4.25rem);
+  --ledge: 2.5rem; --gutter: clamp(1.1rem, 4vw, 4rem); --large: clamp(2rem, 4.5vw, 4.25rem);
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -71,8 +71,10 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .below :is(button, a):hover { text-decoration: underline; text-underline-offset: .22em; }
 #starters button { justify-content: flex-start; gap: .75rem; }
 #starters button::before { content: ""; flex: none; width: .5rem; margin-block: .2rem; background: var(--b); }
+#starters span { flex: none; max-width: 70%; }
+#starters small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .below a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.below small { flex: none; font: 400 1rem/1.6 var(--sans); color: var(--soft); }
+.below small { flex: none; font: 400 1rem/1.65rem var(--sans); color: var(--soft); }
 
 /* ---------- the shelf ---------- */
 .library { flex: 1; display: flex; flex-direction: column; }
@@ -81,7 +83,7 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 .find input { width: 15rem; max-width: 100%; padding: .3rem .7rem; border: 0; border-radius: 3px; background: var(--wash); }
 .find input::placeholder { color: var(--soft); opacity: 1; }
 .tools #add { margin-left: auto; }
-.shelf { flex: 1; display: flex; flex-direction: column; overflow: clip; }
+.shelf { flex: 1; display: flex; flex-direction: column; overflow: clip; view-transition-name: shelf; }
 .row { flex: 1; min-height: clamp(190px, 30vh, 300px); display: flex; }
 .row + .row { border-top: 1.4rem solid transparent; }
 .row li { flex: var(--w, 1) 1 0; min-width: 0; max-width: 15rem; display: flex; margin-top: calc(10px + var(--lower, 0) * clamp(5px, 1.1vh, 12px)); }
@@ -98,11 +100,19 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 @keyframes settle { from { translate: 0 100%; } }
 @keyframes breathe { to { opacity: .35; } }
 
+/* In a conversation it has sunk to the edge of the window. What proves an answer stands up. */
+.ledge { position: fixed; z-index: 6; inset: auto 0 0; height: var(--ledge); display: flex; background: var(--paper); view-transition-name: shelf; }
+.ledge li { flex: var(--w, 1) 1 0; min-width: 0; overflow: clip; cursor: pointer; }
+.ledge i { display: block; height: 100%; background: linear-gradient(90deg, #0000 calc(100% - 1.5px), #0000002e 0) var(--b); translate: 0 calc(var(--ledge) * .62 + var(--lower, 0) * 1.4px); transition: translate .35s cubic-bezier(.2, .8, .3, 1); }
+.ledge li:hover i { translate: 0 45%; }
+.ledge .up i { translate: 0 0; }
+
 /* ---------- a question and its answer ---------- */
+[data-view="conversation"] main { padding-bottom: var(--ledge); }
 .turn { padding: clamp(1rem, 4vh, 2.5rem) 0 2.5rem; }
 .turn + .turn { padding-top: 4.5rem; }
 /* Room to bring the newest question to the top of the window. The question box below it moves along. */
-main:has(.turn + .turn), main:has(.draft) { padding-bottom: 55vh; }
+[data-view="conversation"] main:has(.turn + .turn, .draft) { padding-bottom: 55vh; }
 .question { max-width: 24em; font: 400 clamp(1.8rem, 3.5vw, 3.25rem)/1.1 var(--serif); letter-spacing: -.026em; overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-wrap; }
 .question.long { font-size: clamp(1.4rem, 2vw, 1.9rem); line-height: 1.25; letter-spacing: -.012em; max-width: 36em; }
 .searched { margin-top: .6rem; color: var(--soft); }
@@ -134,9 +144,9 @@ main:has(.turn + .turn), main:has(.draft) { padding-bottom: 55vh; }
 .cite, .number { padding: .16em .5em; border-radius: 3px; background: var(--mark); color: var(--mark-ink); font: 650 1rem/1.4 var(--sans); font-variant-numeric: tabular-nums; text-decoration: none; }
 .prose .cite { font-size: .72em; vertical-align: .14em; }
 .number:hover, .cite:is(:hover, .pointed):not(.doubt) { background: var(--ink); color: var(--paper); }
-.cite.doubt { background: none; color: var(--alarm); box-shadow: inset 0 0 0 1.5px var(--alarm); }
-.cite.doubt::after { content: "?"; }
-.cite.doubt:hover { background: var(--alarm); color: var(--paper); }
+:is(.cite, .number).doubt { background: none; color: var(--alarm); box-shadow: inset 0 0 0 1.5px var(--alarm); }
+:is(.cite, .number).doubt::after { content: "?"; }
+:is(.cite, .number).doubt:hover { background: var(--alarm); color: var(--paper); }
 .caution .cite { padding: .05em .45em; background: none; color: inherit; box-shadow: inset 0 0 0 1.5px currentColor; }
 
 .working { display: flex; align-items: center; gap: .7rem; margin-top: 1rem; font-size: 1.15rem; color: var(--soft); }
@@ -166,7 +176,7 @@ summary:hover { color: var(--ink); }
 :is(.tab, .lying):focus-visible { outline-color: var(--on); outline-offset: -6px; }
 .page { padding: .5rem 1.3rem; background: color-mix(in srgb, var(--b) 11%, var(--paper)); }
 .passage { padding: .9rem 0 1rem; }
-.passage, .prose .cite { scroll-margin-block: 1.5rem 9.5rem; } /* clear of the question box */
+.passage, .prose .cite { scroll-margin-block: 1.5rem 12rem; } /* clear of the question box */
 .place { display: flex; gap: .6rem; align-items: baseline; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .number { flex: none; min-width: 1.7rem; font-size: .9rem; text-align: center; }
 .quote { margin-top: .5rem; font-size: 1.06rem; line-height: 1.52; }
@@ -190,7 +200,7 @@ summary:hover { color: var(--ink); }
 @keyframes pulled { from { translate: 60px 0; opacity: 0; } }
 
 /* Below the last answer, and never further down than the bottom of the window */
-.dock { position: sticky; z-index: 5; bottom: 0; }
+.dock { position: sticky; z-index: 5; bottom: var(--ledge); }
 .dock > * { max-width: 94rem; margin-inline: auto; }
 .dock { padding: 1rem var(--gutter) 1.1rem; background: var(--paper); box-shadow: 0 -14px 14px -4px var(--paper); }
 .dock textarea { max-height: 9.5rem; font-size: 1.55rem; line-height: 1.3; letter-spacing: -.012em; padding-bottom: .3rem; }
@@ -232,7 +242,7 @@ summary:hover { color: var(--ink); }
 ::highlight(proof) { background-color: #ffe14a; color: #0e0e0f; }
 /* Beside a conversation the document takes the place of the pages, and the answer stays readable */
 @media (min-width: 1000px) {
-  .beside[data-view="conversation"] :is(main, .bar) { width: 48vw; margin-inline: 0; }
+  .beside[data-view="conversation"] :is(main, .bar, .ledge) { width: 48vw; margin-inline: 0; }
   .beside[data-view="conversation"] .spread { grid-template-columns: minmax(0, 1fr); }
   .beside[data-view="conversation"] .evidence { display: none; }
   .beside[data-view="conversation"] .question:not(.long) { font-size: clamp(1.6rem, 2.6vw, 2.4rem); }
@@ -241,6 +251,8 @@ summary:hover { color: var(--ink); }
 @media (max-width: 1500px) { .beside[data-view="conversation"] .composer .length, .beside[data-view="conversation"] .bar .wide { display: none; } }
 ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .3s; animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
 ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+::view-transition-old(shelf), ::view-transition-new(shelf) { height: auto; }
+::view-transition-group(shelf) { overflow: clip; }
 ::view-transition-old(book), ::view-transition-new(book) { height: 100%; object-fit: cover; object-position: left; }
 
 /* ---------- panels, messages, dropping files ---------- */
@@ -273,7 +285,7 @@ summary:hover { color: var(--ink); }
 .settings .check { display: flex; gap: .65rem; align-items: flex-start; }
 .check input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--ink); }
 .settings .outlined { margin-top: 1.7rem; }
-.toasts { position: fixed; z-index: 40; bottom: 6.5rem; right: 1rem; width: min(26rem, 100vw - 2rem); display: grid; gap: .5rem; }
+.toasts { position: fixed; z-index: 40; bottom: 9rem; right: 1rem; width: min(26rem, 100vw - 2rem); display: grid; gap: .5rem; }
 .toast { display: flex; justify-content: space-between; gap: 1rem; padding: .85rem .8rem .85rem 1.1rem; background: var(--ink); color: var(--paper); border-radius: 3px; overflow-wrap: anywhere; }
 .toast.error { background: #b3261e; color: #fff; }
 .toast button { flex: none; align-self: start; min-width: 1.75rem; padding: 0 .4rem; border: 0; background: none; font-size: 1.2rem; line-height: 1.3; }
@@ -301,6 +313,11 @@ summary:hover { color: var(--ink); }
   .answer > .prose { font-size: 1.2rem; }
   .dock { padding-block: .6rem .7rem; }
   .dock textarea { font-size: 1.3rem; }
+  /* One line until it is used. What comes in goes above it, so the button stays under the finger. */
+  .dock .composer textarea { grid-column: 1; }
+  .dock .length { grid-column: 1 / -1; order: -1; justify-self: start; }
+  .dock .composer:not(:focus-within) .length { display: none; }
+  :root { --ledge: 1.9rem; }
   .spine { padding-block: .8rem .6rem; }
   .spine small { display: none; }
   .reader { width: 100vw; } .cover { width: .9rem; } .cover span { display: none; }
@@ -311,6 +328,6 @@ summary:hover { color: var(--ink); }
   *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
 }
 @media print {
-  .bar, .dock, .foot, .read, .reader { display: none !important; }
+  .bar, .dock, .ledge, .foot, .read, .reader { display: none !important; }
   .evidence.stays { position: static; }
 }
