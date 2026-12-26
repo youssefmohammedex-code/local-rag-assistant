@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.0 (2026-12-26)
 
 - **DocChat is now a web app of its own,** written by hand in HTML, CSS and JavaScript. Start it with `python -m rag serve`; Docker starts it too. The Streamlit app is still there (`streamlit run app.py`).
 - **Read a document where it proves an answer:** every document is a book on a shelf, and its colour comes back wherever the document is quoted or opened. Click it to read it, or open it from an answer: it opens next to the answer, at the highlighted sentences. A large library can be searched by name.
