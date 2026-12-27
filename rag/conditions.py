@@ -21,6 +21,7 @@ from rag.extremes import (
     called,
     extremes_shown,
     match_words,
+    number_columns,
     numbers,
     without_summaries,
 )
@@ -45,9 +46,14 @@ MAX_CONDITIONS = 3
 
 # Other ways to say "more than" and "less than".
 _SAME = [(re.compile(rf"\b{said}\s+than\b", re.I), instead) for said, instead in (
+    ("older", "with an age more than"), ("younger", "with an age less than"), ("heavier", "with a weight more than"), ("lighter", "with a weight less than"),
+    ("taller", "with a height more than"),
     ("longer", "more than"), ("shorter", "less than"), ("more expensive", "that cost more than"), ("(?:cheaper|less expensive)", "that cost less than"))]
 _IN_YEAR = re.compile(r"\b(?P<when>in|from|during|of|for|since|after|before)\s+(?:the\s+year\s+)?(?P<year>(?:19|20)\d\d)\b(?P<on>\s+on(?:wards?)?\b)?"
                       r"(?!\s*(?:,|/|-|–|\band\b|\bor\b|\bto\b)\s*(?:in\s+)?\d)(?!-?\w)", re.I)
+_SCALES = {"thousand": Decimal(1000), "million": Decimal(10**6), "billion": Decimal(10**9)}
+_SCALED = re.compile(rf"\b(\d[\d,]*(?:\.\d+)?)\s+({'|'.join(_SCALES)})\b(?!\s+(?:{'|'.join(_SCALES)}))", re.I)  # "100 million"
+_IN_SCALE = re.compile(rf"\b(?:in\s+)?(?:{'|'.join(_SCALES)})s?\b", re.I)
 _VERBS = frozenset("have has had having took take takes taking lasted lasting lasts is are was were being".split())
 _LEADS = _VERBS | frozenset("that which who whose where with of for and but also a an the".split())
 _WORD = r"[^\W\d][\w'-]*"
@@ -80,7 +86,7 @@ def may_have_condition(question: str) -> bool:
 def _plain(question: str) -> str:
     for pattern, instead in _SAME:
         question = pattern.sub(instead, question)
-    return question
+    return _SCALED.sub(lambda m: f"{Decimal(m[1].replace(',', '')) * _SCALES[m[2].lower()].normalize():f}", question)
 
 
 def _limit_at(match: re.Match[str]) -> tuple[Limit, ...] | None:
@@ -141,7 +147,7 @@ def _is_row(word: str, table: FullTable, numeric: dict[int, list[float | None]])
 
 def _conditions(question: str, table: FullTable) -> list[Condition]:
     """The clear ones, in the order of the question."""
-    numeric = {i: n for i in range(len(table.names)) if (n := numbers([r[i] for r in table.rows])) is not None}
+    numeric = number_columns(table)
     years = [i for i in numeric if all(_YEAR.fullmatch(r[i].strip()) for r in table.rows)]
     ranges = list(_BETWEEN.finditer(question))
     found = sorted([*ranges, *(m for p in (_LIMIT, _IN_YEAR) for m in p.finditer(question) if not any(r.start() <= m.start() < r.end() for r in ranges))],
@@ -255,8 +261,8 @@ def worked_out(table: FullTable, question: str) -> list[tuple[str, str]]:
     """[(what the prompt says, the passage)] for a table that answers the question, over all its rows or over some of them."""
     if found := totals_shown(table, question) or extremes_shown(table, question):
         return found
-    if not may_have_condition(question):
-        return []
+    if not may_have_condition(question) or _SCALED.search(question) and any(_IN_SCALE.search(x) for x in (*table.names, table.section)):
+        return []  # "above 20 million" of a column "Net worth (millions)"
     for plain, some in ((_plain(question), table), *conditioned(question, table)):
         try:
             if found := totals_shown(some, plain) or extremes_shown(some, plain):

@@ -55,7 +55,6 @@ def test_what_is_worked_out(question, ending):
     "How many trips cost more than \u20ac100?",  # another currency
     "How many trips cost more than $1.200,50?",
     "How many trips cost more than $5k?",
-    "How many trips cost more than 5 million?",
     "Which trips have a cost over 50%?",
     "What is the total rating?",  # percentages don't add up
     "What is the average cost per day?",  # a rate, not a group

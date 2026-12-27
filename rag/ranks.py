@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 EXTREME = re.compile(r"\b(?:(?P<dear>most expensive|priciest|dearest)|(?P<cheap>cheapest|least expensive)|"
+                     r"(?P<much>oldest|heaviest|tallest|longest|fastest)|(?P<little>youngest|lightest|slowest)|"
                      r"(?P<max>highest|largest|biggest|greatest|most|maximum|maximal|max|top)|"
                      r"(?P<min>lowest|smallest|least|fewest|minimum|minimal|min))\b", re.I)
 MAX_PLACES = 15

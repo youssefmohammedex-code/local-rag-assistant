@@ -8,7 +8,7 @@ from dataclasses import replace
 from rag.bm25 import tokenize
 from rag.citations import content_words
 from rag.conditions import may_have_condition, worked_out
-from rag.extremes import FullTable, asked_extremes, match_words, whole_tables
+from rag.extremes import FullTable, asked_extremes, match_words, names_table, whole_tables
 from rag.followup import REFERENCE_WORDS
 from rag.store import Hit, VectorStore
 from rag.totals import asked_totals
@@ -35,10 +35,12 @@ def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[H
         for page, names, rows in whole_tables(store.section_texts(h.source, h.section)):
             table = FullTable(h.source, page, h.section, names, rows)
             if found := worked_out(table, question):
-                answers.append((h, page, found))
+                answers.append((h, page, found, table))
+    if len(answers) > 1:  # "How many teachers are there?": the table of teachers, not the one of courses with a column "Teacher"
+        answers = [a for a in answers if names_table(content_words(question), a[3])]
     if len(answers) != 1:
         return hits
-    [(hit, page, found)] = answers
+    [(hit, page, found, _)] = answers
     out = [replace(hit, text=f"{hit.section}\n\n{text}" if hit.section else text, via="table", note=note, page=page,
                    id=f"{hit.id}::{note.partition(chr(10))[0]}") for note, text in found]
     # Every word of the question is accounted for, so raw rows add nothing, but the model may prefer one of them: told that no

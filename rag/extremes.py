@@ -20,6 +20,10 @@ MAX_TIES = 3  # rows with the same highest value; more say little
 MIN_ROWS = 3
 
 _MONEY = ("price", "cost")  # what "cheapest" and "most expensive" compare
+_COMPARED = {"oldest": ("age",), "youngest": ("age",), "heaviest": ("weight",), "lightest": ("weight",), "tallest": ("height",),
+             "fastest": ("speed",), "slowest": ("speed",), "longest": ("length", "duration", "minutes", "days")}
+_MOST = re.compile(r"\b(?:most|fewest|least)\s+(?!expensive\b)([^\W\d][\w'-]*)", re.I)
+_ID = re.compile(r"\b(?:id|uid)\b", re.I)
 # Questions that need more than one comparison, or another one.
 _OTHER = re.compile(r"\b(?:at (?:least|most)|most (?:of|common|recent|likely|important|often)|top \d+|second|third|next|average|mean|median|total|sum|"
                     r"how many|not|no|without|except|excluding|besides|other than|than|before|after|since|until|between|above|below|(?:over|under)(?! the)|"
@@ -27,13 +31,13 @@ _OTHER = re.compile(r"\b(?:at (?:least|most)|most (?:of|common|recent|likely|imp
 # Words that say nothing about which rows are meant.
 FILLER = set("value values number numbers amount figure row rows table list listed entry record recorded measured reached reach "
               "lie lies lay stand show shows shown give gives given get got single whole all overall any one ever time "
-              "document documents file data tell please find name called among".split())
+              "document documents file data tell please find name called among return display compute calculate determine offered exist exists".split())
 NUMBER = re.compile(r"([$€£¥]?)\s?([-−+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-−+]?\d+(?:\.\d+)?)\s?([%°€$£]?[A-Za-z²³/]{0,6})")
 # A row that sums up the others is not one of them. Only a cell that is nothing but such a word is certain.
 _SUMMARY = re.compile(r"\W*(?:(?:grand |sub-?)?totals?|sum|overall|average|avg|mean|median|max|maximum|min|minimum)\W*", re.I)
 _MAYBE_SUMMARY = re.compile(r"\W*(?:grand|sub-?totals?|totals?|sum|overall|all|average|avg|mean|median|max|maximum|min|minimum)\b", re.I)
 _MONTHS = frozenset("jan feb mar apr may jun jul aug sep oct nov dec".split())
-_EMPTY = frozenset(["", "-", "–", "—", "n/a", "na", "?", "none"])
+_EMPTY = frozenset(["", "-", "–", "—", "n/a", "na", "?", "none", "null", "nan"])
 
 
 @dataclass(frozen=True)
@@ -115,8 +119,9 @@ def asked_extremes(question: str) -> list[tuple[Callable, str, tuple[str, ...]]]
     found: dict[Callable, tuple[Callable, str, tuple[str, ...]]] = {}
     for match in EXTREME.finditer(question):
         kind = match.lastgroup
-        best = max if kind in ("max", "dear") else min
-        found.setdefault(best, (best, match.group().lower(), _MONEY if kind in ("dear", "cheap") else ()))
+        best = max if kind in ("max", "dear", "much") else min
+        word = match.group().lower()
+        found.setdefault(best, (best, word, _MONEY if kind in ("dear", "cheap") else _COMPARED.get(word, ())))
     return list(found.values())
 
 
@@ -125,6 +130,25 @@ def called(table: FullTable, column: int) -> str:
     held = all_forms(content_words(" ".join(table.names)))
     money = [w for w in _MONEY if word_forms(w) & held]
     return f"{table.names[column]} {' '.join(_MONEY)}" if len(money) == 1 and match_words(set(money), table.names[column]) else table.names[column]
+
+
+def number_columns(table: FullTable) -> dict[int, list[float | None]]:
+    """The numbers of every column that holds nothing else. The numbers of an "Employee ID" are names."""
+    return {i: n for i, name in enumerate(table.names) if not _ID.search(name) and (n := numbers([r[i] for r in table.rows])) is not None}
+
+
+def label(table: FullTable) -> int:
+    """The column that says what a row is: the first, unless a column "Name" or "Title", or behind an ID any column, has a name of its own for
+    every row."""
+    own = [i for i in range(len(table.names)) if all(cells := [r[i] for r in table.rows]) and len(set(cells)) == len(cells)
+           and not _ID.search(table.names[i]) and numbers(cells) is None]
+    return next((i for i in own if table.names[i].strip().lower() in ("name", "title")), own[0] if own and _ID.search(table.names[0]) else 0)
+
+
+def names_table(words: set[str], table: FullTable) -> bool:
+    """Do words of a question say all that the table's own heading says: "airports" for "Airports"?"""
+    own = content_words(table.section.rpartition(" > ")[2])
+    return bool(own) and match_words(own, " ".join(words)) == own
 
 
 def match_words(words: set[str], text: str) -> set[str]:
@@ -147,10 +171,19 @@ def rows_meant(words: set[str], table: FullTable, numeric: Container[int], named
     about_all = match_words(words, " ".join([table.section, file_name, *(table.names[i] for i in text_columns)])) - named
     left = words - named - about_all
     meant = list(range(len(table.rows)))
-    for w in words - named:
-        having = [r for r in range(len(table.rows)) if any(match_words({w}, table.rows[r][i]) for i in text_columns)]
+    phrase, of_phrase = _long_name(left, table, text_columns)
+    if phrase:
+        meant = of_phrase
+    for w in words - named - phrase:
+        found = {i: rows for i in text_columns if (rows := [r for r in range(len(table.rows)) if match_words({w}, table.rows[r][i])])}
+        having = sorted(set().union(*found.values()))
+        if w not in about_all and having:
+            whole = {i: [match_words(own := content_words(table.rows[r][i]), " ".join(words)) == own for r in rows] for i, rows in found.items()}
+            if not any(rows == having and all(whole[i]) for i, rows in found.items()):  # "Asia" is a continent, whatever "Southeast Asia" is
+                if any(rows != having for rows in found.values()) or any(any(w) and not all(w) for w in whole.values()):
+                    return None  # "Republic" as a government, in "Federal Republic" and in "Czech Republic"
         if w in about_all:
-            if 0 < len(having) < len(table.rows):  # "Valve and seal prices": all rows, or only the valves?
+            if 0 < len(having) < len(table.rows) and not names_table({w}, table):  # "Valve and seal prices": all rows, or only the valves?
                 return None
         elif w.isdigit() and len(w) < 4:
             return None
@@ -162,6 +195,27 @@ def rows_meant(words: set[str], table: FullTable, numeric: Container[int], named
             raise NothingLeft(f"Not one of {about(meant, left, replace(table, only=None, condition=''))} of the table{place(table)} is{table.condition}.")
         meant = some
     return meant, left
+
+
+def _long_name(words: set[str], table: FullTable, columns: list[int]) -> tuple[set[str], list[int]]:
+    """(the words that make up a whole cell, its rows), for a name of more than one word: "North America" is not every cell with "north". Nothing
+    when several names fit, or when two columns hold it in different rows and neither has them all."""
+    found: dict[tuple[int, str], list[int]] = {}
+    held: dict[str, set[str]] = {}
+    for i in columns:
+        for r, row in enumerate(table.rows):
+            if row[i] not in held:
+                own = content_words(row[i])
+                used = match_words(words, row[i])
+                held[row[i]] = used if len(own) > 1 and len(used) >= len(own) and match_words(own, " ".join(words)) == own else set()
+            if held[row[i]]:
+                found.setdefault((i, row[i].casefold()), []).append(r)
+    if len({cell for _, cell in found}) != 1:
+        return set(), []
+    most = max(found.values(), key=len)
+    if any(not set(rows) <= set(most) for rows in found.values()):
+        return set(), []
+    return next(used for used in held.values() if used), most
 
 
 def about(rows: list[int], left: set[str], table: FullTable) -> str:
@@ -193,7 +247,7 @@ def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]
     words = {w for w in content_words(EXTREME.sub(" ", question)) if not word_forms(w) & all_forms(FILLER)}
     implied = {name for _, _, names in asked for name in names}
     columns = {}
-    numeric = {i: n for i in range(len(table.names)) if (n := numbers([r[i] for r in table.rows])) is not None}
+    numeric = number_columns(table)
     for i in numeric:
         if named := match_words(words | implied, called(table, i)):
             columns[i] = named
@@ -202,6 +256,10 @@ def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]
     column, named = max(columns.items(), key=lambda c: len(c[1]))  # "net price" before "gross price"
     if any(i != column and not other < named for i, other in columns.items()):
         return []
+    if implied and not match_words(implied, called(table, column)):
+        return []  # "the oldest singer" of a table without ages
+    if (most := _MOST.search(question)) and not match_words(content_words(most[1]), called(table, column)):
+        return []  # "the year that had the most concerts" is not the highest year
     if (chosen := rows_meant(words, table, numeric, named)) is None:
         return []
     meant, left = chosen
@@ -227,8 +285,9 @@ def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]
                 order = " (equal numbers share a place)"
         elif last > 1:
             order = f", in this order{f' (the last {len(taken) - last + 1} are equal)' if len(taken) > last else ''}"
-        row = re.sub(r"[*_`]", "", table.rows[taken[0]][0])  # or the model names it by its kind: "the Bearing"
-        have = f"this one, {table.names[0]} {row}, has" if row and len(taken) == 1 else "this one has" if len(taken) == 1 else "these have" if first == last else f"these {len(taken)} have"
+        name_of = label(table)
+        row = re.sub(r"[*_`]", "", table.rows[taken[0]][name_of])  # or the model names it by its kind: "the Bearing"
+        have = f"this one, {table.names[name_of]} {row}, has" if row and len(taken) == 1 else "this one has" if len(taken) == 1 else "these have" if first == last else f"these {len(taken)} have"
         answer = "" if not places else f"The answer is {'this row' if len(taken) == 1 else f'these {len(taken)} rows'}. "
         out.append((f"{answer}Of {about(meant, left, table)} of the table{place(table)}, {have} the {name} {table.names[column]}{order}",
                     [table.rows[r] for r in taken]))

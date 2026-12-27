@@ -19,8 +19,9 @@ from rag.extremes import (
     FullTable,
     about,
     called,
+    label,
     match_words,
-    numbers,
+    number_columns,
     place,
     rows_meant,
     without_summaries,
@@ -30,11 +31,14 @@ from rag.ranks import nth, places_taken, ranked
 MAX_LISTED = 15  # rows above a limit that are named; of more, only the number and the first ones
 MAX_GROUPS = 25  # a list of more groups is no answer
 
-_COUNT = re.compile(r"\b(?:how many|(?:the )?(?:total |overall )?(?:number|count) of)\b", re.I)
-_COUNTED = re.compile(rf"{_COUNT.pattern}\s+(?:the\s+)?([^\W\d][\w'-]*)", re.I)
+_COUNT = re.compile(r"(?:^\W*count (?:the )?(?:number of )?|\bhow many\b|\b(?:the )?(?:total |overall )?(?:number|count) of\b)", re.I)
+_COUNTED = re.compile(rf"{_COUNT.pattern}\s*(?:the\s+)?([^\W\d][\w'-]*)", re.I)
+_ID_WORD = re.compile(r"\b(?:id|uid|code|number|no)\b", re.I)
 _TOTAL = re.compile(r"\b(?:(?:in )?total|sum|altogether|combined)\b", re.I)
 _AVERAGE = re.compile(r"\b(?:on average|average|mean)\b", re.I)
 _MEDIAN = re.compile(r"\bmedian\b", re.I)
+_HIGHEST = re.compile(r"\b(?:highest|largest|maximum|max)\b", re.I)
+_LOWEST = re.compile(r"\b(?:lowest|smallest|minimum|min)\b", re.I)
 _LISTS = re.compile(r"\b(?:which|what|list|show|name)\b", re.I)
 _AMOUNT = r"(?P<sign{0}>[$€£¥]?)\s?(?P<number{0}>\d[\d,]*(?:\.\d+)?)\s?(?P<percent{0}>%?)"
 _BETWEEN = re.compile(rf"\b(?:between\s+{_AMOUNT.format(1)}\s*and|from\s+{_AMOUNT.format(2)}\s*to)\s+{_AMOUNT.format(3)}(?![.,]?\w)", re.I)
@@ -47,6 +51,7 @@ _AND_MORE = re.compile(r"\s*(?:,|/|&|\band\b|\bor\b)\s*\w", re.I)  # "for each c
 _SECOND = re.compile(r"\s*(?:,|/|&|\band\b)\s*(?:(?:by|per|(?:for\s+)?(?:each|every))\s+)?([^\W\d][\w'-]*)", re.I)
 _ALSO = re.compile(r"\s*(?:,|&|,?\s*\band\b)\s*(?:the\s+)?", re.I)  # "the average and the median"
 _WHICH = re.compile(r"\b(?:which|what)\s+([^\W\d][\w'-]*)", re.I)
+_WHAT_IS = re.compile(r"\bwhat\s+(?:is|was|are|were)\s+the\s+([^\W\d][\w'-]*)\s+(?=(?:that|with|where|which|in)\b)", re.I)
 _LIMIT = re.compile(r"\b(?:(?P<ge>at least|no less than|not less than)|(?P<le>at most|no more than|not more than|up to)|"
                     r"(?P<gt>(?:more|greater|higher|larger|bigger) than|above|over|exceed(?:s|ed|ing)?)|"
                     r"(?P<lt>(?:less|fewer|lower|smaller) than|below|under))\s+"
@@ -111,6 +116,7 @@ def _grouping(question: str) -> tuple[str, str, bool, Callable | None, str] | No
     """(the word for the group, the one for a second group, was it asked for with "by", max or min, the question without these words);
     None for more groups, or two where only one can be used."""
     best: Callable | None = None
+    question = _WHAT_IS.sub(r"which \1 ", question)  # "What is the city with the most trips?"
     if common := _COMMON.search(question):
         return common[2], "", False, max if common["which"].lower() == "most" else min, f"{question[:common.start()]} how many {question[common.end():]}"
     superlatives = list(_BEST.finditer(question))
@@ -151,6 +157,17 @@ def _things(text: str) -> set[str]:
     return things
 
 
+def _with_extremes(question: str) -> tuple[tuple[str, ...], str]:
+    """("the average, minimum and maximum age": these three, the question without them), or nothing when it isn't such a row of results."""
+    found = sorted((m.start(), m.end(), what) for what, pattern in (("average", _AVERAGE), ("median", _MEDIAN), ("total", _TOTAL), ("highest", _HIGHEST), ("lowest", _LOWEST))
+                   for m in pattern.finditer(question))
+    whats = tuple(what for _, _, what in found)
+    if len(set(whats)) != len(whats) or not {"highest", "lowest"} & set(whats) or not {"average", "median", "total"} & set(whats) or not all(
+            _ALSO.fullmatch(question[a[1]:b[0]]) for a, b in zip(found, found[1:], strict=False)):
+        return (), question
+    return whats, f"{question[:found[0][0]]} {question[found[-1][1]:]}"
+
+
 def _statistics(question: str) -> tuple[str, ...] | None:
     """The ones asked for, in order; None when it isn't clear how they belong together."""
     found = sorted((m.start(), m.end(), what) for what, pattern in (("average", _AVERAGE), ("median", _MEDIAN), ("total", _TOTAL))
@@ -168,16 +185,17 @@ def asked_totals(question: str) -> Asked | None:
     if (limited := _limits(question)) is None:
         return None
     limits, question = limited
+    several, question = ((), question) if places else _with_extremes(question)
     if (grouped := _grouping(question)) is None:
         return None
     group, second, by, best, question = grouped
     each = bool(best and (_EACH.search(asked_for) or _BY.search(asked_for)))
     if places and (best is None or each) or _AND_COUNT.search(question):
         return None
-    if (stats := _statistics(question)) is None or len(stats) > 1 and (group or limits):
+    if (stats := several or _statistics(question)) is None or len(stats) > 1 and (group or limits):
         return None
     totalled = "total" in stats
-    middle = "average" in stats or "median" in stats
+    middle = bool(several) or "average" in stats or "median" in stats
     count = _COUNT.search(question)
     counted = _things(question[count.end():]) if count else set()
     rest = _MEDIAN.sub(" ", _AVERAGE.sub(" ", _TOTAL.sub(" ", _COUNT.sub(" ", question))))
@@ -269,25 +287,27 @@ def _per_group(asked: Asked, what: str, table: FullTable, by: list[int], column:
     results: dict[str, Decimal] = {}
     names: dict[str, str] = {}  # of the rows with the highest or lowest number
     if what == "count":
-        targets = [i for i, name in enumerate(table.names) if i not in by and i != column and match_words(asked.counted, name)]
-        if len(targets) > 1:
+        if (targets := _things_counted(asked.counted, table, {*by, column})) is None:
             return None
-        first = targets[0] if targets else 0
-        if not first and len({r[0] for r in table.rows}) != len(table.rows):
-            return None  # rows that repeat a name are not that many things
+        first = targets[0]
         for g, of in members.items():
             results[g] = Decimal(len({table.rows[r][first] for r in of if column is None or r in values} - {""}))
-        name = f"number of different entries under {table.names[first]}" if targets and first else "number of rows"
+        name = f"number of different entries under {table.names[first]}" if targets[1] and first else "number of rows"
         unit = ("", "")
     else:
-        if any(not any(r in values for r in of) for of in members.values()) or what == "total" and "%" in unit:
+        if what == "total" and "%" in unit:
             return None
+        if none := [g for g, of in members.items() if not any(r in values for r in of)]:
+            if len(members) - len(none) < 2 or len(none) > 3:
+                return None
+            over += f" (no value for {' and '.join(said[g] for g in none)})"
+            members = {g: of for g, of in members.items() if g not in none}
         for g, of in members.items():
             numbers_of = [values[r] for r in of if r in values]
             if what in ("highest", "lowest"):
                 results[g] = (max if what == "highest" else min)(numbers_of)
-                have = [table.rows[r][0] for r in of if r in values and values[r] == results[g]]
-                if 0 not in by and column and len(have) <= 3:
+                have = [table.rows[r][label(table)] for r in of if r in values and values[r] == results[g]]
+                if label(table) not in by and column and len(have) <= 3:
                     names[g] = f" ({' and '.join(have)})"
             else:
                 results[g] = _worked_out(what, numbers_of)
@@ -322,6 +342,8 @@ def _per_group(asked: Asked, what: str, table: FullTable, by: list[int], column:
 def _worked_out(what: str, values: list[Decimal]) -> Decimal:
     if what == "median":
         return statistics.median(values)
+    if what in ("highest", "lowest"):
+        return max(values) if what == "highest" else min(values)
     return sum(values, Decimal(0)) / (len(values) if what == "average" else 1)
 
 
@@ -341,7 +363,7 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
     table = whole
     if any(re.search(r"\b(?:total|sum|average|avg|mean|median|count)\b", name, re.I) for name in table.names):
         return None  # "What is the total cost?" may just ask for the column "Total cost"
-    numeric = {i: n for i in range(len(table.names)) if (n := numbers([r[i] for r in table.rows])) is not None}
+    numeric = number_columns(table)
     by: list[int] = []
     for group in filter(None, (asked.group, asked.second)):
         if (group_column := _group_column(group, asked, table, numeric)) is None or group_column in by:
@@ -419,20 +441,20 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
                 return None
             return (f"The answer is: {' and '.join(entries)}. Of {which} of the table{where}, {len(rows)} are the ones{condition}{empty}, and "
                     f"{'this is' if len(entries) == 1 else f'these are the {len(entries)} different entries'} under {table.names[kind]}{first}:"), [
-                f"{table.rows[r][kind]} ({table.names[0]}: {table.rows[r][0]}; {table.names[column]}: {table.rows[r][column]})" for r in rows[:MAX_LISTED]]
+                f"{table.rows[r][kind]} ({table.names[label(table)]}: {table.rows[r][label(table)]}; {table.names[column]}: {table.rows[r][column]})" for r in rows[:MAX_LISTED]]
+        name_of = label(table)
         return f"The answer is: these {len(rows)}. Of {which} of the table{where}, they are the ones{condition}{empty}{first}:", [
-            f"{table.rows[r][0]} ({table.names[column]}: {table.rows[r][column]})" if column else table.rows[r][0] for r in rows[:MAX_LISTED]]
+            f"{table.rows[r][name_of]} ({table.names[column]}: {table.rows[r][column]})" if column != name_of else table.rows[r][name_of] for r in rows[:MAX_LISTED]]
     if what == "count":
-        targets = [i for i in range(len(table.names)) if i not in numeric and match_words(asked.counted, table.names[i])]
-        first_cells = [r[0] for r in table.rows]
-        if len(targets) > 1 or not targets and len(set(first_cells)) != len(first_cells):
-            return None  # rows that repeat a name are not that many things
+        if (counted := _things_counted(asked.counted, table, numeric)) is None:
+            return None
+        target, named_so = counted
         if not asked.limits and not _AS_ROWS.search(question) and any(_QUANTITY.search(table.names[i]) for i in numeric):
             return None  # "How many valves do we have?": the rows with valves, or their stock?
-        if targets:
-            different = {table.rows[r][targets[0]] for r in rows} - {""}
+        if named_so:
+            different = {table.rows[r][target] for r in rows} - {""}
             among = f"{which} of the table{where}{condition}{empty}" if some or condition else f"the table{where}"
-            return f"The answer is: {len(different)}. That is the number of different entries under {table.names[targets[0]]} in {among}.", []
+            return f"The answer is: {len(different)}. That is the number of different entries under {table.names[target]} in {among}.", []
         if condition:
             return f"The answer is: {len(rows)}. That is how many of {which} of the table{where} are{condition}{empty}.", []
         if some:
@@ -448,6 +470,26 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
         results.append((each, f"{_written(result, unit)}{' (rounded)' if rounded else ''}"))
     over = f"{table.names[column]} of {which} of the table{where}{condition}{empty}"
     return f"The {what} {over} is {results[0][1]}{''.join(f', and the {each} is {result}' for each, result in results[1:])}.", []
+
+
+def _things_counted(counted: set[str], table: FullTable, leave: Container[int | None]) -> tuple[int, bool] | None:
+    """(the column whose different entries are the things counted, does its name say so? If not, each row is one); None when it isn't clear."""
+    named = [i for i, name in enumerate(table.names) if i not in leave and match_words(counted, name)]
+    exact = [i for i in named if (own := content_words(_ID_WORD.sub(" ", table.names[i]))) and match_words(own, " ".join(counted)) == own]
+    if len(exact) == 1 or len(named) == 1:
+        return (exact or named)[0], True
+    keys = [i for i in range(len(table.names)) if i not in leave and len({r[i] for r in table.rows}) == len(table.rows)]
+    file_name = re.sub(r"[\W_]+", " ", table.source.rpartition(".")[0])
+    if named and (0 in named and not keys or not match_words(counted, f"{table.section.rpartition(' > ')[2]} {file_name}")):
+        return None  # "Airport code" and "Airport name", of a table that isn't about airports
+    if not keys or not named and keys[0] != 0:
+        return None  # rows that repeat a name are not that many things
+    if counted and not named:  # "How many dogs had a treatment?" is not the number of rows of "Dog kennels > Treatment types"
+        title, _, heading = table.section.rpartition(" > ")
+        known = match_words(counted, heading if title else f"{heading} {file_name}").union(*(match_words(counted, cell) for r in table.rows for cell in r))
+        if known != counted:
+            return None
+    return keys[0], False
 
 
 def _kind_asked(asked: Asked, question: str, table: FullTable, numeric: Container[int]) -> int | None:
