@@ -65,6 +65,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Unrelated documents](#unrelated-documents)
   - [Similar documents](#similar-documents)
   - [What the model adds of its own](#what-the-model-adds-of-its-own)
+  - [Fewer made-up claims](#fewer-made-up-claims)
 
 ## Retrieval evaluation harness
 
@@ -2131,4 +2132,33 @@ Two manuals of one maker, two rental agreements, two plans of one service: their
 **Left:**
 - **Much of what is marked is right:** conclusions, and true sentences in other words. The marks are therefore quiet, and say what to compare rather than that something is wrong.
 - **False sentences that reuse the passage's words still pass:** "The night bus also runs on Sundays" is shown as proven, and "The laser cutter can be used without an introduction" is not underlined.
-- **The answers themselves are unchanged:** the model still adds such sentences.
+- **This only marks such sentences.** Getting the model to write fewer of them is the next section.
+
+### Fewer made-up claims
+
+**Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".
+
+**The change** is one sentence at the start of the instruction for detailed answers: "If the passages do not say something that was asked, write that they do not say it." The system prompt already asked for nearly the same, further away from the question.
+
+**Questions** (`eval/silence.py`): 37 new ones about seven made-up documents, with the expected answers, written before any answer. Some ask what the documents don't say. The others ask what they do settle, often by a small step, to see whether the model gets too careful. Together with the 20 questions of the previous section, 34 were used to choose a wording. The other 23 were answered once with each of the two prompts. All answers were read by hand by one person, who knew which prompt wrote them; some are close calls.
+
+| Held out, run once | Before | Now |
+|---|---|---|
+| Made something up, where the documents are silent | 4 of 13 | **1 of 13** |
+| Wrong, where the documents settle it | 2 of 10 | 3 of 10 |
+
+| Development, 34 answers | Before | Now |
+|---|---|---|
+| Wrong or made up | 11 | 8 |
+
+- **Gone:** "You will be charged for the late return of the skis" and "visitors can participate without prior reservation".
+- **Newly wrong:** when a dog may last eat before an operation at 14:00. The price for two adults with a tour (26 euros) is wrong both times, and "12 seats, but not exactly ten" is in both.
+- **Ordinary answers keep their facts** (`eval/q_facts.jsonl`, `q_facts_confirm.jsonl`): 76 of 80 before and now, in 9% fewer words. They are not the same facts: four were lost and four gained.
+
+**Tried and dropped:**
+
+- **Four longer wordings:** a warning that silence means neither yes nor no, the same with an example, "do not conclude it from other facts", and "for each thing asked, look for the passage that says it". They made up about as much. Three of them calculated 30 euros for a pitch that costs 66, or repeated one line until the answer was stopped.
+- **Letting the model correct its draft,** shown the sentences that the check of the previous section marks. It fixed most inventions, but also gave in where it was right: "You cannot pay with a 10 euro note" became "I don't know", although the document says "no notes".
+- **Asking first whether the passages settle a marked sentence,** to correct only the others. On 40 sentences, half of them made up, the best of three ways to ask called 11 of the 20 made-up ones and 4 of the 20 sound ones "not said". That is too little to change an answer on, and each correction takes 10 to 40 seconds.
+
+**Left:** the model still makes things up, above all when a question takes something for granted ("does it need a ticket?"). The numbers are small, with one answer per question. Concise answers and lists keep their old instruction.
