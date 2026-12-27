@@ -11,8 +11,10 @@
 - **What the model adds of its own is pointed out:** a sentence that names no source, and that no passage clearly says, is underlined with dots. A citation is yellow only when its passage clearly says the sentence. When it doesn't, the number is grey and the passage shows what comes closest, so you can compare. The command line and the Streamlit app list both kinds.
 - **Fewer made-up answers where the documents are silent:** asked something they don't say, the model now says so more often instead of answering "no" or "it's free" (made up in 1 of 13 held-out answers, 4 before).
 - **"The second highest price", "the top 3 trips by cost", "the median price per genre", "the average by genre and language" and "which cities have an average cost above $4,600?"** are now worked out by code over the whole table, like totals and averages before. On 9 questions about an unseen table, 8 are right, from 0.
+- **"The average cost of trips over 5 days", "homes in Ghent with more than 3 rooms and a rent below €2,000", "the cheapest trip after 2022":** results over some of the rows of a table are worked out by code too. On 8 questions about an unseen table, all are right, from 1.
+- **"How many days did trips over $500 take in total?"** compared the days with 500, and "the cost between 2021 and 2022" was read as dollars. The first gets the right result now, and the second is left to the model.
 - **"Which year had more than 3 trips?" and "Which cities have trips of more than 5 days?"** got a wrong result: the year was compared with 3, and trips were named instead of cities. Both are right now.
-- **An answer that gets stuck inside a line** ("2, 2, 2, ...") is stopped after a few hundred characters. One had run for 16 minutes.
+- **An answer that gets stuck inside a line** ("2, 2, 2, ...") is stopped after a few hundred characters. One had run for 16 minutes. So is one that goes on counting ("KX-476, KX-477, KX-478, ...").
 - **Where you are in a document:** the list of sections says which section or page you are reading.
 - A passage that proves nothing no longer has a yellow number: yellow means proven. A sentence too short to be checked has a grey one.
 - A saved answer comes so fast that it stopped the page on its way to the new question. It now gets there.

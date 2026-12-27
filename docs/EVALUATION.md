@@ -61,6 +61,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Totals, averages and counts](#totals-averages-and-counts)
   - [Per group, and between two limits](#per-group-and-between-two-limits)
   - [Second highest, medians and two groups](#second-highest-medians-and-two-groups)
+  - [Results over some of the rows](#results-over-some-of-the-rows)
   - [Two versions of one document](#two-versions-of-one-document)
   - [Rules with exceptions](#rules-with-exceptions)
   - [Unrelated documents](#unrelated-documents)
@@ -548,6 +549,7 @@ Answers are capped at 3,000 tokens (see "Reliability" in the README), but at ~3 
 - **The margin, honestly:**
   - **Why 3 copies:** with 2 copies in a row, it would also cut two normal answers whose example code has a similar block twice.
   - **Inside one line** (added later): a loop such as "2, 2, 2, ..." never ends its line, so one ran for 16 minutes, to the length limit. Now an answer is also stopped when the last 300 characters of an unfinished line are one piece of up to 100 characters repeated. Of 23,237 texts in the result files, this stops only that answer.
+  - **Counting on** (added later): asked for an average, the model listed part numbers up to KX-477, of a table that ends at KX-169, for 18 minutes. Now an answer is also stopped after 100 numbers in a row that go up by one with the same text between them. Of 23,535 texts, this stops only that answer. It still takes about 5 minutes to get there, because a real list may hold dozens of codes in a row.
   - **What gets lost:** one stopped answer (a single line repeated about 48 times) had later recovered and listed the releases. Stopping loses that part, a trade-off for never showing a long loop.
 
 ### Very long lists: whole changelogs
@@ -1875,7 +1877,7 @@ them it named another one, in a sentence that looks like any right answer: 6 of 
 **What was built.** `rag/extremes.py` puts the whole table together again from the index, compares the column in code and gives the model the row as a passage to cite.
 A wrong comparison would look just as certain, so it only happens when every word of the question is accounted for: by the column, the section or the file name, or the
 cells of the rows meant ("the highest price of a valve"). It stays out when two columns or two tables fit, when units are mixed, when a row
-may be a total, and for questions that need more ("except", "over 100"). The passages with the other rows are then left out.
+may be a total, and for questions that need more ("except"; "over 100" is [read by other code](#results-over-some-of-the-rows) now). The passages with the other rows are then left out.
 
 **Results** (`eval/table_extremes.py`; made-up tables of 7 to 180 rows, 4 passages; every answer read, in `eval/results/table_extremes_answers.jsonl`):
 
@@ -1987,8 +1989,40 @@ and costs but were said to be in ascending order, and were not.
 
 **Other questions:** the 87 questions of the three sections above get the same results as before. Of the public test questions, the same 11 are looked at because of their words, and none gets a result.
 
-**Not covered:** the highest and the average in one question, the second highest of each group, a limit on the rows and a result together ("the average cost of trips over 5 days"), groups compared with the average, "the top 3" of
+**Not covered:** the highest and the average in one question, the second highest of each group, groups compared with the average, "the top 3" of
 times or ranks (the lowest ones are the best there), and three groups.
+
+### Results over some of the rows
+
+"What is the average cost of trips over 5 days?", "How many homes in Ghent have more than 3 rooms and a rent below €2,000?" and "What was the cheapest trip after 2022?" were still left to the model, because they
+hold a limit and ask for a result.
+
+**What was built.** `rag/conditions.py` takes the condition out of the question, keeps the rows that meet it, and hands the plain question to the code of the sections above. So it works with all of them: totals,
+averages, medians, counts, groups, the highest, and the top 3. Up to three conditions are read, also years ("in 2022", "since 2020"). A condition only counts when it names one column of numbers, by name, unit or currency, and stands
+behind a word for the rows. "Cities with more than 5 days" may mean the days of all their trips, and gets no result. When no row meets the condition, that is the answer.
+
+**Results** (`eval/table_conditions.py`; tables of 70 to 92 rows, 4 passages; answers in `eval/results/table_conditions_answers.jsonl`, all read). The questions were written before the code:
+
+| Questions | Right before | Now | Time per answer |
+|---|---|---|---|
+| First set, to design it | 1 of 7 | 6 of 7 | 196 → 15 s |
+| Second set | 1 of 8 | **8 of 8** | 53 → 14 s |
+| Third set | 1 of 9 | 9 of 9 | 55 → 18 s |
+
+At its first run the code worked out 22 of the 24 correctly and gave no result for two of the third set ("the 3 largest homes by area with a rent under €1,000", "among homes with ..."). Both wordings were added before the answers
+were measured, so the third set is no longer unseen, and the second set is the fairer number. The one right answer of the second set before gave a wrong reason.
+
+**The miss:** shown the right row, the model said that the cheapest part is "the Seal" instead of KX-166, as it had with places before. The result now names the row for every highest and lowest value. Asked again with that wording, all 33 questions about one highest or lowest row are right (30 of them from [the first of these sections](#highest-and-lowest-values)); the table above keeps the first run.
+
+**Misleading questions.** About 130 more were written to mislead it. Four results were wrong or misleading, and are fixed and tested. "Is the total cost of trips over 5 days more than $1,000?" took the $1,000 for a second condition. Three were older than
+this change: "How many days did trips over $500 take in total?" compared the days with 500, "the total number of rooms in homes over 60" looked for more than 60 rooms, and "the cost between 2021 and 2022" was read as dollars.
+One is left: "the trips we planned" is taken for the trips by plane, because the two words share a form.
+
+**Before,** one answer took 18 minutes. See [Stopping repetition loops](#stopping-repetition-loops).
+
+**Other questions:** the 111 questions of the four sections above get the same results. Of the public test questions, the same 11 are looked at, and none gets a result.
+
+**Not covered:** exact numbers ("trips of 5 days"), dates, shares, two conditions joined by "or", comparisons between two sets of rows ("more in 2022 than in 2021"), and two tables together.
 
 ### Two versions of one document
 
