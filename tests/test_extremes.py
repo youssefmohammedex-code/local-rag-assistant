@@ -168,7 +168,7 @@ def test_the_whole_table_is_compared_not_only_the_passages_found(pipeline):
     assert hits[0].via == "table" and hits[0].text.split("\n")[-1] == best
     assert not any("| KX-" in h.text for h in hits[1:])  # the rows it was compared with are not needed any more
     code, stock, weight = split_row(best)
-    assert (f'the result is passage 1. Of all 200 rows of the table "Parts", this one has the highest Stock:\n'
+    assert (f'the result is passage 1. Of all 200 rows of the table "Parts", this one, Code KX-114, has the highest Stock:\n'
             f"Code: {code}; Stock: {stock}; Weight: {weight}") in build_prompt(question, hits)
     assert pipeline.retrieve("What is the stock of code KX-150?", 3)[0].note == ""
 

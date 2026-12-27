@@ -227,7 +227,7 @@ def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]
                 order = " (equal numbers share a place)"
         elif last > 1:
             order = f", in this order{f' (the last {len(taken) - last + 1} are equal)' if len(taken) > last else ''}"
-        row = table.rows[taken[0]][0] if places else ""  # or the model names it by its kind: "the Bearing"
+        row = re.sub(r"[*_`]", "", table.rows[taken[0]][0])  # or the model names it by its kind: "the Bearing"
         have = f"this one, {table.names[0]} {row}, has" if row and len(taken) == 1 else "this one has" if len(taken) == 1 else "these have" if first == last else f"these {len(taken)} have"
         answer = "" if not places else f"The answer is {'this row' if len(taken) == 1 else f'these {len(taken)} rows'}. "
         out.append((f"{answer}Of {about(meant, left, table)} of the table{place(table)}, {have} the {name} {table.names[column]}{order}",
@@ -241,7 +241,7 @@ def extremes_shown(table: FullTable, question: str) -> list[tuple[str, str]]:
     for what, rows in compare(question, table):
         lines = ["| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |" for cells in (table.names, *rows)]
         text = "\n".join([lines[0], "|" + "---|" * len(table.names), *lines[1:]])
-        if ranked(question)[1]:  # shown one row, the model said that a second lowest can't be told from it
+        if ranked(question)[1] or table.only is not None:  # shown one row, the model said that a second lowest can't be told from it
             text = f"{what}:\n\n{text}"
         out.append(("\n".join([f"{what}:", *(spelled_out(table, r) for r in rows)]), text))
     return out
