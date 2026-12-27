@@ -31,6 +31,7 @@ MAX_LISTED = 15  # rows above a limit that are named; of more, only the number a
 MAX_GROUPS = 25  # a list of more groups is no answer
 
 _COUNT = re.compile(r"\b(?:how many|(?:the )?(?:total |overall )?(?:number|count) of)\b", re.I)
+_COUNTED = re.compile(rf"{_COUNT.pattern}\s+(?:the\s+)?([^\W\d][\w'-]*)", re.I)
 _TOTAL = re.compile(r"\b(?:(?:in )?total|sum|altogether|combined)\b", re.I)
 _AVERAGE = re.compile(r"\b(?:on average|average|mean)\b", re.I)
 _MEDIAN = re.compile(r"\bmedian\b", re.I)
@@ -253,10 +254,18 @@ def _per_group(asked: Asked, what: str, table: FullTable, by: list[int], column:
             members.setdefault(name.casefold(), []).append(r)
             said.setdefault(name.casefold(), name)
     entries = " and ".join(table.names[i] for i in by)
-    if sum(map(len, members.values())) < len(rows) or not 2 <= len(members) <= MAX_GROUPS:
+    if sum(map(len, members.values())) < len(rows):
         return None
-    if len(members) == len(rows) and (what == "count" or not asked.best):
+    if len(members) == len(rows) and (what == "count" or not asked.best) and (
+            table.only is None or len({table.rows[r][by[0]].casefold() for r in range(len(table.rows))}) == len(table.rows)):
         return None  # every group is one row
+    if what == "count" and len(by) == 1 and len(rows) < len(table.rows):  # the city with the fewest trips by train may have none
+        for cell in (re.sub(r"[*_`]", "", r[by[0]]).strip() for r in table.rows):
+            if cell:
+                members.setdefault(cell.casefold(), [])
+                said.setdefault(cell.casefold(), cell)
+    if not 2 <= len(members) <= MAX_GROUPS:
+        return None
     results: dict[str, Decimal] = {}
     names: dict[str, str] = {}  # of the rows with the highest or lowest number
     if what == "count":
@@ -356,6 +365,12 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
     if what == "rows" and column is None and (more := _groups_counted(asked, question, table, numeric)):
         asked, by = more  # "Which cities had more than 20 trips?"
         what = asked.what
+    if (what == "count" and asked.limits and not asked.results_limited and column is not None and (thing := _COUNTED.search(question))
+            and match_words(content_words(thing[1]), table.names[column])):
+        return None  # "How many days did trips over $500 take?" has no limit for the days
+    if (len(asked.limits) == 2 and column is not None and not years and all(_YEAR.fullmatch(str(n)) and not sign for _, n, sign in asked.limits)
+            and any(all(_YEAR.fullmatch(r[i].strip()) for r in table.rows) for i in numeric)):
+        return None  # "the cost between 2021 and 2022"
     if (column is None) != (what == "count" and (not asked.limits or asked.results_limited)):  # a count needs no column, everything else needs one
         return None
     used = named[column] if column is not None else set()
@@ -365,6 +380,7 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
     if not rows:
         return None
     which, where = about(rows, left, table), place(table)
+    some = bool(left) or table.only is not None
     condition = ""
     unit = ("", "")
     values: dict[int, Decimal] = {}
@@ -415,11 +431,11 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
             return None  # "How many valves do we have?": the rows with valves, or their stock?
         if targets:
             different = {table.rows[r][targets[0]] for r in rows} - {""}
-            among = f"{which} of the table{where}{condition}{empty}" if left or condition else f"the table{where}"
+            among = f"{which} of the table{where}{condition}{empty}" if some or condition else f"the table{where}"
             return f"The answer is: {len(different)}. That is the number of different entries under {table.names[targets[0]]} in {among}.", []
         if condition:
             return f"The answer is: {len(rows)}. That is how many of {which} of the table{where} are{condition}{empty}.", []
-        if left:
+        if some:
             return f"The answer is: {len(rows)}. The table{where} has {len(table.rows)} rows, and this counts {which}.", []
         return f"The answer is: {len(rows)}. That is the number of rows of the table{where}.", []
     if not values or column is None or "total" in (what, *asked.also) and "%" in unit:

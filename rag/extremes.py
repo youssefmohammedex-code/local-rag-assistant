@@ -27,7 +27,7 @@ _OTHER = re.compile(r"\b(?:at (?:least|most)|most (?:of|common|recent|likely|imp
 # Words that say nothing about which rows are meant.
 FILLER = set("value values number numbers amount figure row rows table list listed entry record recorded measured reached reach "
               "lie lies lay stand show shows shown give gives given get got single whole all overall any one ever time "
-              "document documents file data tell please find name called".split())
+              "document documents file data tell please find name called among".split())
 NUMBER = re.compile(r"([$€£¥]?)\s?([-−+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-−+]?\d+(?:\.\d+)?)\s?([%°€$£]?[A-Za-z²³/]{0,6})")
 # A row that sums up the others is not one of them. Only a cell that is nothing but such a word is certain.
 _SUMMARY = re.compile(r"\W*(?:(?:grand |sub-?)?totals?|sum|overall|average|avg|mean|median|max|maximum|min|minimum)\W*", re.I)
@@ -43,6 +43,12 @@ class FullTable:
     section: str
     names: list[str]
     rows: list[list[str]]
+    only: frozenset[int] | None = None  # the rows that meet a condition of the question (rag.conditions)
+    condition: str = ""  # " with Days above 5"
+
+
+class NothingLeft(Exception):
+    """No row meets the condition: that is an answer too."""
 
 
 def split_row(line: str) -> list[str]:
@@ -150,12 +156,17 @@ def rows_meant(words: set[str], table: FullTable, numeric: Container[int], named
             return None
         else:
             meant = [r for r in meant if r in having]
+    if table.only is not None and meant:
+        some = [r for r in meant if r in table.only]
+        if not some:
+            raise NothingLeft(f"Not one of {about(meant, left, replace(table, only=None, condition=''))} of the table{place(table)} is{table.condition}.")
+        meant = some
     return meant, left
 
 
 def about(rows: list[int], left: set[str], table: FullTable) -> str:
     """The rows meant, in words: "all 85 rows", "the 26 rows where City is Lima"."""
-    if not left:
+    if not left and table.only is None:
         return f"all {len(table.rows)} rows"
     values = []
     for i, name in enumerate(table.names):
@@ -164,7 +175,7 @@ def about(rows: list[int], left: set[str], table: FullTable) -> str:
             values.append(f"{name} is {cell}")
     said = " and ".join(values)
     where = f"where {said}" if match_words(left, said) == left else f"with {', '.join(sorted(left))}"
-    return f"the {len(rows)} rows {where}" if len(rows) > 1 else f"the 1 row {where}"
+    return f"the {len(rows)} row{'s' if len(rows) > 1 else ''}{f' {where}' if left else ''}{table.condition}"
 
 
 def place(table: FullTable) -> str:

@@ -7,17 +7,18 @@ from dataclasses import replace
 
 from rag.bm25 import tokenize
 from rag.citations import content_words
-from rag.extremes import FullTable, asked_extremes, extremes_shown, match_words, whole_tables
+from rag.conditions import may_have_condition, worked_out
+from rag.extremes import FullTable, asked_extremes, match_words, whole_tables
 from rag.followup import REFERENCE_WORDS
 from rag.store import Hit, VectorStore
-from rag.totals import asked_totals, totals_shown
+from rag.totals import asked_totals
 
 # Words that may stand for something said earlier in a conversation.
 _POINTS_BACK = re.compile(r"\b(?:it|its|their|this|that|same|other|others|what about|how about)\b|^\W*(?:and|but|or|so)\b", re.I)
 
 
 def may_work_out(question: str) -> bool:
-    return bool(asked_extremes(question)) or asked_totals(question) is not None
+    return bool(asked_extremes(question)) or asked_totals(question) is not None or may_have_condition(question)
 
 
 def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[Hit]:
@@ -33,7 +34,7 @@ def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[H
         seen.add((h.source, h.section))
         for page, names, rows in whole_tables(store.section_texts(h.source, h.section)):
             table = FullTable(h.source, page, h.section, names, rows)
-            if found := totals_shown(table, question) or extremes_shown(table, question):
+            if found := worked_out(table, question):
                 answers.append((h, page, found))
     if len(answers) != 1:
         return hits
