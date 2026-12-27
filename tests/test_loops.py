@@ -49,6 +49,20 @@ def test_two_copies_are_not_enough():
     assert _stream(block * 3) is not None
 
 
+def test_a_line_that_never_ends_is_a_loop_too():
+    text = "For Kyoto, the days are: 28, 33, 2, 29, 35, " + "2, " * 2000
+    assert _stream(text) < 400
+    sentence = "The library can be installed and used in many ways [{}]. "
+    assert _stream("".join(sentence.format(i) for i in range(50))) < 500
+    assert _stream("For Kyoto: " + "2, " * 2000, chunk=5000) == 0  # however it arrives
+
+
+def test_long_lines_that_do_not_repeat_one_piece_are_not_a_loop():
+    assert _stream("-" * 900 + "\n" + "| " * 500 + "\n") is None
+    assert _stream("The costs are " + ", ".join(str(i * 37 % 101) for i in range(400))) is None
+    assert _stream("2, " * 90 + "and that is all.") is None
+
+
 class EndlessLLM:
     """A model stuck in a loop: it never sends `done`. Records whether the stream was closed."""
 
