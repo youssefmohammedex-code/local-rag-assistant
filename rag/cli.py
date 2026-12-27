@@ -7,7 +7,7 @@ import dataclasses
 import sys
 import time
 
-from rag import citations
+from rag import citations, ui
 from rag.config import Settings
 from rag.errors import LOCKED_HINT, friendly_error
 from rag.exceptions import rules_to_check
@@ -112,10 +112,11 @@ def report_rules(question: str, answer: str, hits: list) -> None:
 def report_sources(pipeline: RAGPipeline, answer: str, hits: list) -> None:
     checks = pipeline.check_citations(answer, hits)
     if checks:
-        print(f"\n\nCitation check: {citations.summary(checks)}")
+        loose = [c for c in checks if c.loose]
+        print(f"\n\nCitation check: {ui.verdict(checks) if loose else citations.summary(checks)}")
         for line in citations.issues(checks):
             print(f"  ! {line}")
-        if loose := [c for c in checks if c.loose]:
+        if loose:
             print("\nThe passage doesn't clearly say this. Compare it yourself:")
             for c in loose:
                 print(f"  ~ {c.claim} [{', '.join(map(str, c.cited))}]")

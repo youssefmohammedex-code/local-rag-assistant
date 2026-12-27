@@ -3,6 +3,7 @@
 from rag import ui
 from rag.answering import Turn
 from rag.citations import check_citations
+from rag.cli import report_sources
 from rag.store import Hit
 from rag.unsourced import loosely_cited, note, uncited, unsourced
 from rag.web.markup import answer_html
@@ -67,6 +68,23 @@ def test_the_verdict_does_not_call_loose_sentences_matches():
     assert ui.verdict(checks) == "1 of 2 cited sentences match their passages, compare the other yourself"
     checks[1].loose = True
     assert ui.verdict(checks) == "Compare the cited sentences with the passages yourself"
+
+
+def test_the_command_line_lists_both_kinds(capsys):
+    class Pipeline:
+        def check_citations(self, answer, hits):
+            checks = check_citations(answer, [h.text for h in hits])
+            checks[0].loose = True
+            return checks
+
+        def unsourced(self, answer, hits):
+            return unsourced(answer, [h.text for h in hits])
+
+    hit = Hit(text=TICKETS, source="ferry.md", page=1, score=1.0, section="Ferry Aurora > Tickets")
+    report_sources(Pipeline(), f"A ticket costs 14 euros [1]. {INVENTED}", [hit])
+    said = capsys.readouterr().out
+    assert "Compare the cited sentence with the passage yourself" in said and "1 of 1" not in said
+    assert "~ A ticket costs 14 euros [1]" in said and f"? {INVENTED}" in said
 
 
 def test_the_page_underlines_the_sentence_and_greys_the_number():
