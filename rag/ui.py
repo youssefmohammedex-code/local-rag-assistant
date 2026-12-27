@@ -118,7 +118,7 @@ def evidence(hits: list[Hit], answer: str, checks: list[CitationCheck], turn: st
     out = []
     for n in cited:
         title, place = _title_and_place(hits[n - 1])
-        claims = [c.claim for c in checks if n in c.cited and c.status == "supported"]
+        claims = [c.claim for c in checks if n in c.cited and c.status == "supported" and not c.loose]
         out.append(f'<article class="proof" id="{turn}-{n}"><header><span class="tab">{n}</span><span><b>{html.escape(title)}</b>'
                    f'<small>{html.escape(place)}</small></span></header><p>{_passage(hits[n - 1], claims)}</p></article>')
     others = [n for n in range(1, len(hits) + 1) if n not in cited]
@@ -154,13 +154,17 @@ def verdict(checks: list[CitationCheck]) -> str:
         return "Check the cited sentence yourself"
     if wrong:
         return f"Check {wrong} of {plural(len(checks), 'cited sentence')} yourself"
+    if loose := sum(c.loose for c in checks):
+        if loose == len(checks):
+            return f"Compare the cited sentence{'' if loose == 1 else 's'} with the passage{'' if loose == 1 else 's'} yourself"
+        return f"{len(checks) - loose} of {len(checks)} cited sentences match their passages, compare the other{'' if loose == 1 else f' {loose}'} yourself"
     if len(checks) == 1:
         return "The cited sentence matches its passage"
     return f"{'Both' if len(checks) == 2 else f'All {len(checks)}'} cited sentences match their passages"
 
 
 def footnote(took: str, details: list[str], checks: list[CitationCheck]) -> str:
-    good = all(c.status == "supported" for c in checks)
+    good = all(c.status == "supported" and not c.loose for c in checks)
     check = f'<span class="{"good" if good else "check"}">{verdict(checks)}</span>' if checks else ""
     items = "".join(f"<li>{html.escape(d)}</li>" for d in details)
     return f'<div class="footnote">{check}<details><summary>{html.escape(took)}</summary><ul>{items}</ul></details></div>'

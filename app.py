@@ -20,6 +20,7 @@ from rag.loaders import SUPPORTED_LABEL, SUPPORTED_SUFFIXES, document_files, pre
 from rag.pdf import scanned_note
 from rag.pipeline import MODES, Conversation, RAGPipeline
 from rag.second_search import is_refusal
+from rag.unsourced import note
 
 st.set_page_config(page_title="DocChat", page_icon=str(ui.ICON), layout="wide")
 
@@ -52,6 +53,10 @@ def render_answer(message: dict, turn: str) -> None:
             with st.expander("Sentences to check", expanded=len(problems) <= 2):
                 st.markdown("\n".join(f"- {html.escape(without_images(line))}" for line in problems))
                 st.caption("Sentences are compared with their passages word by word, so one listed here may still be right.")
+        if own := [] if refused else message.get("unsourced"):
+            with st.expander("Sentences without a source"):
+                st.markdown("\n".join(f"- {html.escape(without_images(s))}" for s in own))
+                st.caption(note(own))
         if message.get("question") and st.button("Write a new answer", key=f"regen-{turn}", type="tertiary", icon=":material/refresh:",
                                                  help="This one was saved when you asked the same question before."):
             st.session_state.regenerate = True
@@ -264,7 +269,7 @@ if question:
             reply = {"role": "assistant", "content": saved.answer, "hits": saved.hits, "question": question,
                      "took": f"Saved answer from {when}",
                      "details": ["Same question, settings and documents", f"Writing it took {saved.seconds:.0f} seconds"],
-                     "checks": pipeline.check_citations(saved.answer, saved.hits),
+                     "checks": pipeline.check_citations(saved.answer, saved.hits), "unsourced": pipeline.unsourced(saved.answer, saved.hits),
                      "rules": rules_to_check(question, saved.answer, saved.hits)}
         else:
             try:
@@ -321,7 +326,7 @@ if question:
                 if corrected:
                     details.append("Citation numbers corrected: " + ", ".join(f"{', '.join(map(str, c.cited))} to {c.fix}" for c in corrected))
                 reply = {"role": "assistant", "content": text.strip(), "hits": hits, "took": took, "details": details,
-                         "checks": pipeline.check_citations(text, hits), "rules": rules_to_check(question, text, hits)}
+                         "checks": pipeline.check_citations(text, hits), "unsourced": pipeline.unsourced(text, hits), "rules": rules_to_check(question, text, hits)}
                 if pipeline.cache:  # keyed after retrieval: re-ranking may have switched itself off
                     pipeline.cache.put(pipeline.answer_key(question, top_k, mode, retrieval, rerank, conversation=conversation),
                                        reply["content"], hits, seconds)

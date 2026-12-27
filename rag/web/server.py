@@ -26,7 +26,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from rag import citations, ui
+from rag import citations, ui, unsourced
 from rag.answering import Event, Options, Turn, answer_events
 from rag.config import Settings
 from rag.conversations import Conversations, new_id
@@ -259,25 +259,29 @@ def report_messages(report: IngestReport, seconds: float) -> list[dict]:
     return [{"kind": "success", "text": text}, *({"kind": "warning", "text": w} for w in warnings)]
 
 
-def passage_json(hits: list[Hit], n: int, claims: list[str]) -> dict:
+def passage_json(hits: list[Hit], n: int, claims: list[str], near: bool = False) -> dict:
+    """`claims`: the sentences whose proof is marked. `near`: the passage doesn't clearly say them, so only what comes closest is."""
     hit = hits[n - 1]
     title, place = ui._title_and_place(hit)
     text = ui._passage(hit, claims, AROUND)
-    return {"n": n, "title": title, "place": place, "source": hit.source, "section": hit.section, "page": hit.page, "html": text,
+    return {"n": n, "title": title, "place": place, "source": hit.source, "section": hit.section, "page": hit.page,
+            "html": text.replace("<mark>", '<mark class="near">') if near else text, "near": near,
             "marks": [html.unescape(m) for m in re.findall(r"<mark>(.*?)</mark>", text)]}
 
 
 def turn_json(turn: Turn, index: int) -> dict:
     name = f"t{index}"
     cited = [] if turn.refused else [n for n in ui.cited_ids(turn.answer) if 1 <= n <= len(turn.hits)]
-    claims = {n: [c.claim for c in turn.checks if n in c.cited and c.status == "supported"] for n in cited}
+    claims = {n: [c.claim for c in turn.checks if n in c.cited and c.status == "supported" and not c.loose] for n in cited}
+    near = {n: [c.claim for c in turn.checks if n in c.cited and c.loose] for n in cited if not claims[n]}
     return {
         "name": name, "question": turn.question, "searched": turn.searched, "saved": turn.saved, "took": turn.took, "details": turn.details,
-        "html": answer_html(without_citations(turn.answer), name) if turn.refused else answer_html(turn.answer, name, turn.checks), "text": turn.answer,
-        "cited": [passage_json(turn.hits, n, claims[n]) for n in cited],
+        "html": answer_html(without_citations(turn.answer), name) if turn.refused else answer_html(turn.answer, name, turn.checks, turn.unsourced), "text": turn.answer,
+        "cited": [passage_json(turn.hits, n, claims[n] or near[n], bool(near.get(n))) for n in cited],
         "others": [passage_json(turn.hits, n, []) for n in range(1, len(turn.hits) + 1) if n not in cited],
-        "books": turn.proving(), "verdict": ui.verdict(turn.checks) if turn.checks else "", "good": all(c.status == "supported" for c in turn.checks),
+        "books": turn.proving(), "verdict": ui.verdict(turn.checks) if turn.checks else "", "good": all(c.status == "supported" and not c.loose for c in turn.checks),
         "issues": citations.issues(turn.checks), "rules": [{"n": n, "text": rule} for n, rule in turn.rules],
+        "unsourced": unsourced.note(turn.unsourced) if turn.unsourced else "",
     }
 
 

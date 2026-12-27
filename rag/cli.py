@@ -16,6 +16,7 @@ from rag.pdf import scanned_note
 from rag.pipeline import LIST_ANSWERS, MODES, Conversation, RAGPipeline
 from rag.second_search import is_refusal
 from rag.store import SEARCH_MODES
+from rag.unsourced import note
 
 
 def _settings(args: argparse.Namespace) -> Settings:
@@ -114,6 +115,14 @@ def report_sources(pipeline: RAGPipeline, answer: str, hits: list) -> None:
         print(f"\n\nCitation check: {citations.summary(checks)}")
         for line in citations.issues(checks):
             print(f"  ! {line}")
+        if loose := [c for c in checks if c.loose]:
+            print("\nThe passage doesn't clearly say this. Compare it yourself:")
+            for c in loose:
+                print(f"  ~ {c.claim} [{', '.join(map(str, c.cited))}]")
+    if own := [] if is_refusal(answer) else pipeline.unsourced(answer, hits):
+        print(f"\n\n{note(own)}")
+        for sentence in own:
+            print(f"  ? {sentence}")
     print("\n\nSources:" if not checks else "\nSources:")
     for i, hit in enumerate(hits, start=1):
         where = hit.section.split(" > ")[-1] if hit.section else f"p.{hit.page}"

@@ -8,6 +8,7 @@ import re
 import warnings
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 import ollama
 
@@ -43,6 +44,7 @@ from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_ref
 from rag.similar import add_missing_sections
 from rag.store import Hit, VectorStore
 from rag.subject import about_subject, not_used_note
+from rag.unsourced import loosely_cited, unsourced
 from rag.versions import ListedVersion, add_versions, other_versions_note
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
 
@@ -509,18 +511,30 @@ class RAGPipeline(ListAnswers, FillerRepair):
         # "valid from 1 March 2025" is on the document's first page, and was shown with every passage of it. Below the first line: at
         # the end it would belong to the next section, when the passage runs on into it.
         texts = [h.text.replace("\n", f"\n{h.version}\n", 1) if h.version and "\n" in h.text else f"{h.text}\n{h.version}" for h in hits]
-        return check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits),
-                               contradicts)
+        checks = check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits), contradicts)
+        if meaning:
+            loosely_cited(checks, texts, self._entails if self.entailment else None)
+        return checks
+
+    def unsourced(self, answer: str, hits: list[Hit]) -> list[str]:
+        """The sentences of an answer that cite nothing and that none of its passages backs (see rag.unsourced)."""
+        return unsourced(answer, [f"{h.text}\n{h.version}" if h.version else h.text for h in hits], self._entails if self.entailment else None)
 
     def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:
+        return [p >= CONTRADICTION for p in self._meaning(pairs, "contradiction")]
+
+    def _entails(self, pairs: list[tuple[str, str]]) -> list[float]:
+        return self._meaning(pairs, "entailment")
+
+    def _meaning(self, pairs: list[tuple[str, str]], what: Literal["contradiction", "entailment"]) -> list[float]:
         if self.entailment is None:
-            return [False] * len(pairs)
+            return [0.0] * len(pairs)
         try:
-            return [p >= CONTRADICTION for p in self.entailment.contradiction(pairs)]
+            return getattr(self.entailment, what)(pairs)
         except EntailmentUnavailable as exc:  # e.g. offline before the model was ever downloaded
             warnings.warn(f"The citation meaning check is off for this session: {exc}", stacklevel=2)
             self.entailment = None  # tried once, not on every answer
-            return [False] * len(pairs)
+            return [0.0] * len(pairs)
 
     def answer(self, question: str, k: int | None = None, mode: str | None = None) -> Answer:
         hits = self.retrieve(question, k or self.default_k(mode))

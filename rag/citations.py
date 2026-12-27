@@ -64,6 +64,7 @@ class CitationCheck:
     fix: int | None = None  # for a miscited claim: the passage id that is certainly right (see check_citations)
     index: int = -1  # position among the answer's cited sentences
     evidence: str | None = None  # for a contradicted claim: the passage line that says otherwise
+    loose: bool = False  # supported, but the passage doesn't clearly say it (rag.unsourced.loosely_cited)
 
 
 # Endings that make a word from another one with much the same meaning: fail -> failure, dismiss
@@ -358,10 +359,10 @@ def summary(checks: list[CitationCheck]) -> str:
 
 
 def places(answer: str, checks: list[CitationCheck]) -> list[tuple[int, int, CitationCheck]]:
-    """(line, column just after it, check) for the last citation of every sentence that didn't check out."""
+    """(line, column just after it, check) for the last citation of every sentence that didn't check out or is only loosely backed."""
     found = _claims(answer)
     return [(found[c.index].line, found[c.index].spans[-1][1], c) for c in checks
-            if c.status != "supported" and 0 <= c.index < len(found) and found[c.index].spans]
+            if (c.status != "supported" or c.loose) and 0 <= c.index < len(found) and found[c.index].spans]
 
 
 def issues(checks: list[CitationCheck]) -> list[str]:

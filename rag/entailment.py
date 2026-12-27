@@ -39,7 +39,7 @@ class Entailment:
         # onnxruntime.InferenceSession and tokenizers.Tokenizer, imported on first use
         self._session: Any = None
         self._tokenizer: Any = None
-        self._cache: dict[tuple[str, str], float] = {}
+        self._cache: dict[tuple[str, str], tuple[float, float]] = {}  # (contradiction, entailment)
 
     def _load(self) -> None:
         import onnxruntime as ort
@@ -53,6 +53,13 @@ class Entailment:
 
     def contradiction(self, pairs: list[tuple[str, str]]) -> list[float]:
         """Probability that each (passage text, sentence) pair is a contradiction."""
+        return [p[0] for p in self._read(pairs)]
+
+    def entailment(self, pairs: list[tuple[str, str]]) -> list[float]:
+        """Probability that each passage text says what its sentence says."""
+        return [p[1] for p in self._read(pairs)]
+
+    def _read(self, pairs: list[tuple[str, str]]) -> list[tuple[float, float]]:
         todo = list(dict.fromkeys(p for p in pairs if p not in self._cache))
         if todo:
             if self._session is None:
@@ -71,5 +78,5 @@ class Entailment:
                 probs = np.exp(logits - logits.max(axis=1, keepdims=True))
                 probs /= probs.sum(axis=1, keepdims=True)
                 for pair, p in zip(batch, probs):  # labels: contradiction, entailment, neutral
-                    self._cache[pair] = float(p[0])
+                    self._cache[pair] = (float(p[0]), float(p[1]))
         return [self._cache[p] for p in pairs]

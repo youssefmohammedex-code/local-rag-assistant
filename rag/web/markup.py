@@ -13,6 +13,7 @@ from markdown_it.token import Token
 from rag import citations
 from rag.citations import CitationCheck
 from rag.display import shown
+from rag.unsourced import uncited
 
 _CITATION_LINK = re.compile(r"#t\d+-\d+")
 _WEB_LINK = re.compile(r"(?:https?://|mailto:)", re.IGNORECASE)
@@ -36,16 +37,37 @@ _MARKDOWN.renderer.rules["link_open"] = _open_link  # type: ignore[attr-defined]
 
 
 _DOUBT = "\ue000"  # stands after a citation that didn't check out, while the Markdown is turned into HTML
-_DOUBTED = re.compile(rf'((?:<a class="cite" href="[^"]*">\d+</a>[ ,]*)+){_DOUBT}')
+_LOOSE = "\ue001"  # and after one whose passage doesn't clearly say the sentence
+_JUDGED = re.compile(rf'((?:<a class="cite" href="[^"]*">\d+</a>[ ,]*)+)([{_DOUBT}{_LOOSE}])')
+# Around a sentence without a source, meanwhile. Punctuation, so that "**" next to it still starts and ends bold text
+_FROM, _TO = "\u2e22", "\u2e23"
+_UNSOURCED = re.compile(f"{_FROM}([^{_FROM}{_TO}]*){_TO}")
 
 
-def answer_html(answer: str, turn: str, checks: Sequence[CitationCheck] = ()) -> str:
-    """An answer, each citation a link to `#<turn>-<passage>`. Those of sentences that didn't check out get the class `doubt`."""
-    lines = answer.replace(_DOUBT, "").split("\n")
-    for line, column, _ in sorted(citations.places(answer, list(checks)), key=lambda p: p[:2], reverse=True):
-        lines[line] = lines[line][:column] + _DOUBT + lines[line][column:]
-    page = _MARKDOWN.render(shown("\n".join(lines), turn))
-    page = _DOUBTED.sub(lambda m: m.group(1).replace('class="cite"', 'class="cite doubt"'), page).replace(_DOUBT, "")
+def _underlined(match: re.Match[str]) -> str:
+    """The sentence in a span, unless it starts or ends in the middle of bold text, code or a link."""
+    opened: list[str] = []
+    for closing, tag in re.findall(r"<(/?)(\w+)[^>]*>", match.group(1)):
+        if not closing:
+            opened.append(tag)
+        elif not opened or opened.pop() != tag:
+            return match.group(1)
+    return match.group(1) if opened else f'<span class="unsourced">{match.group(1)}</span>'
+
+
+def answer_html(answer: str, turn: str, checks: Sequence[CitationCheck] = (), unsourced: Sequence[str] = ()) -> str:
+    """An answer, each citation a link to `#<turn>-<passage>`. Those of sentences that didn't check out get the class `doubt`, those
+    only loosely backed `open`, and the sentences `unsourced` (rag.unsourced) a span with that class."""
+    answer = re.sub(f"[{_DOUBT}{_LOOSE}{_FROM}{_TO}]", "", answer)
+    marks = [(line, column, _LOOSE if c.loose else _DOUBT) for line, column, c in citations.places(answer, list(checks))]
+    marks += [(s.line, *mark) for s in uncited(answer) if s.text in unsourced for mark in ((s.start, _FROM), (s.end, _TO))]
+    lines = answer.split("\n")
+    for line, column, mark in sorted(marks, reverse=True):
+        lines[line] = lines[line][:column] + mark + lines[line][column:]
+    page = _UNSOURCED.sub(_underlined, _MARKDOWN.render(shown("\n".join(lines), turn)))
+    page = re.sub(f"[{_FROM}{_TO}]", "", page)
+    page = _JUDGED.sub(lambda m: m.group(1).replace('class="cite"', f'class="cite {"doubt" if m.group(2) == _DOUBT else "open"}"'), page)
+    page = page.replace(_DOUBT, "").replace(_LOOSE, "")
     return page.replace(' <a class="cite', '&nbsp;<a class="cite')  # a number never starts a line on its own
 
 

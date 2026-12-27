@@ -40,6 +40,7 @@ class Turn:
     details: list[str] = field(default_factory=list)
     saved: bool = False  # the copy of an earlier answer to the same question
     refused: bool = False
+    unsourced: list[str] = field(default_factory=list)  # sentences that cite nothing and that no passage backs
 
     @classmethod
     def from_dict(cls, data: dict) -> Turn:
@@ -50,8 +51,8 @@ class Turn:
         return dataclasses.asdict(self)
 
     def proving(self) -> list[str]:
-        """The documents that back what the answer says, in its order."""
-        return list(dict.fromkeys(self.hits[n - 1].source for check in self.checks if check.status == "supported"
+        """The documents that clearly say what the answer says, in its order."""
+        return list(dict.fromkeys(self.hits[n - 1].source for check in self.checks if check.status == "supported" and not check.loose
                                   for n in check.cited if 1 <= n <= len(self.hits)))
 
 
@@ -79,7 +80,8 @@ def answer_events(pipeline: RAGPipeline, question: str, earlier: list[Turn], opt
     def finished(answer: str, hits: list[Hit], took: str, details: list[str], saved: bool = False) -> Event:
         refused = is_refusal(answer)
         return Event("done", turn=Turn(asked, question, answer, hits, [] if refused else pipeline.check_citations(answer, hits),
-                                       rules_to_check(question, answer, hits), took, details, saved, refused))
+                                       rules_to_check(question, answer, hits), took, details, saved, refused,
+                                       [] if refused else pipeline.unsourced(answer, hits)))
 
     def key() -> str:
         return pipeline.answer_key(question, options.top_k, options.mode, options.retrieval, options.rerank, conversation=conversation)
