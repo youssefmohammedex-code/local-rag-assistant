@@ -62,6 +62,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Per group, and between two limits](#per-group-and-between-two-limits)
   - [Second highest, medians and two groups](#second-highest-medians-and-two-groups)
   - [Results over some of the rows](#results-over-some-of-the-rows)
+  - [Table questions by other people](#table-questions-by-other-people)
   - [Two versions of one document](#two-versions-of-one-document)
   - [Rules with exceptions](#rules-with-exceptions)
   - [Unrelated documents](#unrelated-documents)
@@ -2023,6 +2024,32 @@ One is left: "the trips we planned" is taken for the trips by plane, because the
 **Other questions:** the 111 questions of the four sections above get the same results. Of the public test questions, the same 11 are looked at, and none gets a result.
 
 **Not covered:** exact numbers ("trips of 5 days"), dates, shares, two conditions joined by "or", comparisons between two sets of rows ("more in 2022 than in 2021"), and two tables together.
+
+### Table questions by other people
+
+The tables and questions of the five sections above were made up by the person who wrote the code. The public [Spider](https://yale-lily.github.io/spider) benchmark (CC BY-SA 4.0) has databases and questions by other people, with the SQL that answers them.
+`eval/table_spider.py` writes each database out as a document with one table per section. Of a sample of 200 questions about 20 databases, 85 are about one table of at most 450 rows: 42 to work with, and 43 about 10 other databases.
+
+**What the code worked out at first was little, and partly wrong.** In the first half it gave 2 results. In the second, 5, and 3 of them were wrong: "How many poker players are there?" counted the 7 rows of another table, "How many dogs went through
+any treatments?" the 3 types of treatment, and "the year that had the most concerts" was the highest year of another table. Made-up documents with one tidy table each had never shown this.
+
+**What was changed,** on the first half: the numbers of an "Employee ID" are names and not numbers; rows are called by their name instead of their ID; "Count the number of", "Return the", "youngest", "older than" and "100 million" are read;
+a name of several words is one name ("North America"); of several tables, the one that the question names is used; and "the average, minimum and maximum age" is one question. A word that fits several kinds of cells ("republics", with
+"Federal Republic" and "Czech Republic") gets no result.
+
+**The second half, opened once after that:** 9 results, 6 right, 1 right by chance (the highest year again) and 2 wrong (the treatments again). So a count now needs proof that the rows are the things counted, and "the most concerts" can't be the highest year.
+
+| Code only, after all changes | Before | Now |
+|---|---|---|
+| 85 questions about one table | 7 results, 3 wrong | 16 results, 0 wrong |
+| 100 questions that need several tables, where a result is easily wrong | 3 results, 3 wrong | 2 results, 0 wrong (they name the shop and the department by ID) |
+
+Both halves have been seen by now, so this is no score on unseen questions; the first run on the second half is the fair one. The 100 questions were run after the changes, and showed one more wrong count (airlines instead of their flights), since fixed.
+Every question was also asked of the tables of all other databases. 4 get a result, and each is right for the table that it names.
+
+**Real answers** to the 16 questions with a result (`eval/results/table_spider_answers.jsonl`, all read): 7 right before, **16 now**, in 19 s instead of 41 s on average. For one of them the benchmark's own number is off: its SQL counts a missing horsepower as 0.
+
+**Not covered:** the other 69 of the 85 questions get no result. Most are lookups ("the airport with code AKO") or lists in a certain order; some join values with "or", ask for the earliest date, or give an exact number ("with 8 cylinders").
 
 ### Two versions of one document
 
