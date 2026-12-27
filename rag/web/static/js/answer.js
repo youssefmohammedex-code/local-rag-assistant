@@ -24,19 +24,26 @@ const sheet = (passages, open, inside, more = false) => paint(h("article", { cla
   h("h3", { class: more && "sr" }, more ? passages[0].title : h("button", { type: "button", class: "tab", title: `Open ${passages[0].title}`, onclick: () => open(passages[0].source) }, passages[0].title)),
   h("div", { class: "page" }, passages.map(inside))), passages[0].source);
 
-/** A finished answer. `open(source, {section, page, marks})` opens a document; `again` writes a new answer. */
+/** A finished answer. `open(source, {section, page, marks, near})` opens a document; `again` writes a new answer. */
 export function turnView(turn, { open, again }) {
-  const show = (p) => open(p.source, { section: p.section, page: p.page, marks: p.marks });
+  const show = (p) => open(p.source, { section: p.section, page: p.page, marks: p.marks, near: p.near });
   const answer = h("div", { class: "answer" }, h("div", { class: "prose", html: turn.html }));
   for (const link of answer.querySelectorAll(".cite")) {
-    link.setAttribute("aria-label", link.classList.contains("doubt") ? `Passage ${link.textContent}, which may not prove this` : `Passage ${link.textContent}`);
-    if (link.classList.contains("doubt")) link.title = "This passage may not prove the sentence";
+    const [note, title] = link.classList.contains("doubt") ? [", which may not prove this", "This passage may not prove the sentence"]
+      : link.classList.contains("open") ? [", which doesn't clearly say this", "This passage doesn't clearly say the sentence"] : ["", ""];
+    link.setAttribute("aria-label", `Passage ${link.textContent}${note}`);
+    if (title) link.title = title;
   }
   const unproven = new Set(turn.cited.filter((p) => !p.marks.length).map((p) => `#${turn.name}-${p.n}`));
-  for (const link of answer.querySelectorAll(".cite:not(.doubt)")) link.classList.toggle("open", unproven.has(link.hash)); // too short a sentence to check
+  for (const link of answer.querySelectorAll(".cite:not(.doubt)")) if (unproven.has(link.hash)) link.classList.add("open"); // too short a sentence to check
   if (turn.issues.length) {
     answer.append(h("section", { class: "caution" }, h("h3", {}, turn.verdict), h("ul", {}, turn.issues.map((i) => h("li", {}, linked(i, turn.name))))));
   }
+  for (const sentence of answer.querySelectorAll(".unsourced")) {
+    sentence.title = "Names no source";
+    sentence.append(h("span", { class: "sr" }, " (names no source)"));
+  }
+  if (turn.unsourced) answer.append(h("p", { class: "ownwords" }, turn.unsourced));
   if (turn.rules.length) {
     answer.append(h("section", { class: "caution" }, h("h3", {}, "This rule has an exception, so check it yourself"), h("p", {}, "The model often draws the wrong conclusion from one."),
       turn.rules.map((r) => h("blockquote", {}, r.text, " ", h("a", { class: "cite", href: `#${turn.name}-${r.n}`, "aria-label": `Passage ${r.n}` }, r.n)))));
@@ -64,10 +71,14 @@ export function turnView(turn, { open, again }) {
     return links.indexOf(own.find((link) => !link.classList.contains("doubt")) ?? own[0]);
   };
   const cited = turn.cited.map((p) => [firstUse(p), p]).sort(([a], [b]) => a - b).map(([, p]) => p);
-  const like = (p) => links.find((link) => link.hash === `#${turn.name}-${p.n}` && !link.classList.contains("doubt"))?.className.replace("cite", "number") ?? "number doubt";
+  const like = (p) => {
+    const own = links.filter((link) => link.hash === `#${turn.name}-${p.n}`).map((link) => link.classList);
+    return ["", "open"].find((kind) => own.some((c) => !c.contains("doubt") && c.contains("open") === Boolean(kind)))?.replace(/^/, "number ").trim() ?? "number doubt";
+  };
   const proof = (p) => h("section", { class: "passage", id: `${turn.name}-${p.n}` },
     h("p", { class: "place" }, h("a", { class: like(p), href: `#${turn.name}`, "aria-label": `Passage ${p.n}: back to the sentence that cites it`, title: "Back to the sentence" }, p.n), h("span", {}, p.place)),
     h("div", { class: "quote", html: p.html }),
+    p.near && h("p", { class: "nearly" }, "The closest it comes to that sentence is underlined."),
     !p.marks.length && h("p", { class: "unmarked" }, "No single sentence here proves it."),
     h("button", { type: "button", class: "plain read", "aria-label": `Read passage ${p.n} in the document`, onclick: () => show(p) }, "Read it in the document"));
   const read = byDocument(turn.others);

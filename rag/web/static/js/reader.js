@@ -10,11 +10,11 @@ let cameFrom = null; // gets the focus back when the document is closed
 let latest = 0;
 let current = null; // {doc, parts, paper, text, leaves} of the open document
 let asText = false; // PDFs are shown as text instead of pages
-let place = {}; // where the document was opened: {section, page, marks}
+let place = {}; // where the document was opened: {section, page, marks, near}
 let proofs = []; // what is marked in it: ranges of the text, or groups of boxes on the pages
 let at = 0;
 
-export async function openDocument(source, { section, page, marks = [], from } = {}) {
+export async function openDocument(source, { section, page, marks = [], near = false, from } = {}) {
   const request = ++latest;
   let doc = current?.doc;
   const same = doc?.source === source && !panel.hidden; // the same document, at another place
@@ -26,7 +26,7 @@ export async function openDocument(source, { section, page, marks = [], from } =
     return;
   }
   if (request !== latest) return; // another one was opened meanwhile
-  place = { section, page, marks, places };
+  place = { section, page, marks, near, places };
   if (same) {
     showPlace(smooth());
     return;
@@ -198,10 +198,11 @@ function rangesOf(root, marks) {
 
 /** Marks the proof and brings it into view. `chosen`: the reader picked pages or text, so that is what they get. */
 function showPlace(behavior, chosen = false) {
-  const { section, page, marks, places } = place;
+  const { section, page, marks, near, places } = place;
   const { parts, paper, text, leaves } = current;
   const highlights = globalThis.CSS?.highlights;
   highlights?.delete("proof");
+  paper.classList.toggle("near", near); // what is marked comes close to the sentence, but doesn't prove it
   for (const old of paper.querySelectorAll(".marker")) old.remove();
   proofs = [];
   at = 0;

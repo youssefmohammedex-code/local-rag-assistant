@@ -157,6 +157,8 @@ textarea::placeholder { color: var(--soft); opacity: 1; }
 :is(.cite, .number).doubt { background: none; color: var(--alarm); box-shadow: inset 0 0 0 1.5px var(--alarm); }
 :is(.cite, .number).doubt::after { content: "?"; }
 :is(.cite, .number).doubt:hover { background: var(--alarm); color: var(--paper); }
+.unsourced { text-decoration: underline dotted 1.5px var(--soft); text-underline-offset: .24em; }
+.ownwords { max-width: 40rem; margin-top: 1.4rem; color: var(--soft); }
 .caution .cite { padding: .05em .45em; background: none; color: inherit; box-shadow: inset 0 0 0 1.5px currentColor; }
 
 .working { display: flex; align-items: center; gap: .7rem; margin-top: 1rem; font-size: 1.15rem; color: var(--soft); }
@@ -193,6 +195,8 @@ summary:hover { color: var(--ink); }
 .quote .line { display: block; }
 .quote .line + .line { margin-top: .3rem; }
 .quote mark { background: var(--mark); color: var(--mark-ink); padding: .08em 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.quote mark.near { background: none; color: inherit; text-decoration: underline 1.5px var(--soft); text-underline-offset: .22em; }
+.nearly { margin-top: .5rem; color: var(--soft); }
 .unmarked { margin-top: .5rem; color: var(--alarm); }
 .page .plain { text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
 .page .plain:hover { text-decoration-color: currentColor; }
@@ -250,6 +254,8 @@ summary:hover { color: var(--ink); }
 .text > section > :is(h4, h5) { font-size: 1.12rem; }
 .page-number { margin-bottom: .8rem; color: var(--soft); }
 ::highlight(proof) { background-color: #ffe14a; color: #0e0e0f; }
+.near ::highlight(proof) { background-color: light-dark(#d5d6d8, #4a4d52); color: light-dark(#0e0e0f, #f3f3f1); }
+.near .marker { background: #d5d6d8; }
 /* Beside a conversation the document takes the place of the pages, and the answer stays readable */
 @media (min-width: 1000px) {
   .beside { --large: clamp(1.5rem, 2.55vw, 3rem); }
