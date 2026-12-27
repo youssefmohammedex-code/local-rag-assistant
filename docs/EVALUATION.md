@@ -62,6 +62,9 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Per group, and between two limits](#per-group-and-between-two-limits)
   - [Two versions of one document](#two-versions-of-one-document)
   - [Rules with exceptions](#rules-with-exceptions)
+  - [Unrelated documents](#unrelated-documents)
+  - [Similar documents](#similar-documents)
+  - [What the model adds of its own](#what-the-model-adds-of-its-own)
 
 ## Retrieval evaluation harness
 
@@ -2095,3 +2098,37 @@ Two manuals of one maker, two rental agreements, two plans of one service: their
 - **Public documents:** in 5 sets with 2 to 9 documents each, no two are of one kind, so nothing changes for them. "arborist" and "npmcli config" have such titles and are told apart by their headings.
 
 **Not covered:** documents of one kind with differently built titles ("Brio 2" and "Manual for the Brio 5 Plus"); a difference inside a section that both have, which the note doesn't list; and questions about one of them that also hold a word such as "other", "than" or "better", where all are shown.
+
+### What the model adds of its own
+
+**Why:** asked what it costs to take a dog on a ferry, the model cited five right sentences and added "the cost is included in the regular ticket price". No passage says so. The page still said that all cited sentences match, because the added sentence cites nothing and only cited sentences were checked. Of 1,084 saved answers with citations, 453 have at least one uncited sentence: introductions, conclusions, advice, and some inventions.
+
+**What can't be told:** whether such a sentence is true. On the development answers, no limit on shared words separates the two: "Therefore, you may not fly" is wrong and shares most of its words, while many true rewordings share few. So nothing is called false. What is pointed out is that a sentence names no source.
+
+**The rule** (`rag/unsourced.py`): a sentence without a citation is underlined unless a passage backs it. That means 1-3 neighbouring lines hold at least 90% of its words, or the inference model of the [meaning check](#checking-what-a-cited-sentence-means) gives those lines a probability of at least 0.7 of saying it. Introductions, code, tables and "the documents don't say" are left out.
+
+**Citations have the same gap.** The word check accepts a cited sentence when half of its words are in the passage. "The laser cutter may not be used to cut acrylic because the material, PVC, is not allowed [1]" passed, although the passage only bans PVC. Such a sentence now gets a grey number unless the lines hold 75% of its words or the inference model reads them as saying it. It still counts as matching in the benchmarks, so older numbers stay comparable.
+
+**Sentences written by hand** (`python -m eval.unsourced sentences`), 16 true and 16 false ones about three made-up documents, written before the check saw them. The rule for sentences without a citation was fixed by then. The rule for citations was added afterwards: its limit was chosen on the development answers, but the acrylic answer that prompted it is about one of these documents.
+
+| | True | False or not in the documents |
+|---|---|---|
+| Without a citation: underlined | 3 of 16 | **14 of 16** |
+| With a citation: shown as proven, before | 14 of 16 | 7 of 16 |
+| With a citation: shown as proven, now | 13 of 16 | **1 of 16** |
+
+**Saved answers**, with their passages found again by today's search:
+
+| | Development | Held out |
+|---|---|---|
+| Answers with an underlined sentence | 91 of 240 | 68 of 224 |
+| Accepted citations now grey | 118 of 444 | 84 of 405 |
+
+- **Real answers:** 20 new questions that the documents answer only in part (`eval/results/unsourced_dev.jsonl`, `unsourced_held.jsonl`). In the 10 held-out answers the check pointed out both inventions found by reading them: "if you lose the key, you will still get your 2 euro coin back" and the acrylic.
+- **Tried and dropped:** giving the inference model more text. With the closest lines of three passages joined, it excused 20 more of 152 development sentences, but also 4 of 9 false ones ("A ticket for the dog costs 14 euros").
+- **Cost:** under 0.6 s per answer, once the model is loaded.
+
+**Left:**
+- **Much of what is marked is right:** conclusions, and true sentences in other words. The marks are therefore quiet, and say what to compare rather than that something is wrong.
+- **False sentences that reuse the passage's words still pass:** "The night bus also runs on Sundays" is shown as proven, and "The laser cutter can be used without an introduction" is not underlined.
+- **The answers themselves are unchanged:** the model still adds such sentences.

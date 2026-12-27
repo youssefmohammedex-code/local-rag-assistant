@@ -8,6 +8,7 @@
 - **More room on phones:** the box for the next question takes one line until you use it, and the keyboard goes away when you ask.
 - **Open a book and keep asking:** a document opened from the start page no longer covers the question and the shelf. It stands beside them, and its place on the shelf stays empty until you close it.
 - **Conversations show their documents:** a small bar in the colours of the books that proved the answers, on the start page and in the list.
+- **What the model adds of its own is pointed out:** a sentence that names no source, and that no passage clearly says, is underlined with dots. A citation is yellow only when its passage clearly says the sentence. When it doesn't, the number is grey and the passage shows what comes closest, so you can compare. The command line and the Streamlit app list both kinds.
 - **Where you are in a document:** the list of sections says which section or page you are reading.
 - A passage that proves nothing no longer has a yellow number: yellow means proven. A sentence too short to be checked has a grey one.
 - A saved answer comes so fast that it stopped the page on its way to the new question. It now gets there.
