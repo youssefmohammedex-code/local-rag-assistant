@@ -60,6 +60,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Highest and lowest values](#highest-and-lowest-values)
   - [Totals, averages and counts](#totals-averages-and-counts)
   - [Per group, and between two limits](#per-group-and-between-two-limits)
+  - [Second highest, medians and two groups](#second-highest-medians-and-two-groups)
   - [Two versions of one document](#two-versions-of-one-document)
   - [Rules with exceptions](#rules-with-exceptions)
   - [Unrelated documents](#unrelated-documents)
@@ -546,6 +547,7 @@ Answers are capped at 3,000 tokens (see "Reliability" in the README), but at ~3 
 - **Checked on every saved benchmark answer:** all 124 were replayed in small chunks, the way tokens stream. It stopped exactly the 3 runaways and none of the other 121, including filler answers that repeat one bullet under 39 different headings. The 8.8-hour answer now stops after 4,700 characters instead of 345,000.
 - **The margin, honestly:**
   - **Why 3 copies:** with 2 copies in a row, it would also cut two normal answers whose example code has a similar block twice.
+  - **Inside one line** (added later): a loop such as "2, 2, 2, ..." never ends its line, so one ran for 16 minutes, to the length limit. Now an answer is also stopped when the last 300 characters of an unfinished line are one piece of up to 100 characters repeated. Of 23,237 texts in the result files, this stops only that answer.
   - **What gets lost:** one stopped answer (a single line repeated about 48 times) had later recovered and listed the releases. Stopping loses that part, a trade-off for never showing a long loop.
 
 ### Very long lists: whole changelogs
@@ -1873,7 +1875,7 @@ them it named another one, in a sentence that looks like any right answer: 6 of 
 **What was built.** `rag/extremes.py` puts the whole table together again from the index, compares the column in code and gives the model the row as a passage to cite.
 A wrong comparison would look just as certain, so it only happens when every word of the question is accounted for: by the column, the section or the file name, or the
 cells of the rows meant ("the highest price of a valve"). It stays out when two columns or two tables fit, when units are mixed, when a row
-may be a total, and for questions that need more ("the second highest", "except", "over 100"). The passages with the other rows are then left out.
+may be a total, and for questions that need more ("except", "over 100"). The passages with the other rows are then left out.
 
 **Results** (`eval/table_extremes.py`; made-up tables of 7 to 180 rows, 4 passages; every answer read, in `eval/results/table_extremes_answers.jsonl`):
 
@@ -1922,7 +1924,7 @@ An answer of the third set took 23 s on average, from 80 s, because the raw rows
 
 **Ordinary questions:** none of the 507 public test questions gets a calculation.
 
-**Not covered:** medians, shares, dates, two tables together, and a table the search did not find. Groups and two limits came later (next section). More than 15 rows above a limit are counted, and the first
+**Not covered:** shares, dates, two tables together, and a table the search did not find. Groups, two limits and medians came later (next two sections). More than 15 rows above a limit are counted, and the first
 15 named.
 
 **In a conversation.** Asked after "What was the total rain in Bergen?", the question "What was the average reading at the North station?" was rewritten as a follow-up to "... in the
@@ -1954,7 +1956,39 @@ the model gives them exactly.
 **Other questions:** the 60 questions of the two sections above give the same results as before. Of the 507 public test questions, 11 are looked at because of their words ("the minimum Python version") and none gets a
 result.
 
-**Not covered:** two groups at once, a limit on a group's result ("departments with an average above 3,000"), the second highest, words the table doesn't hold ("Who earns ..." with a column Salary), more than 25 groups.
+**Not covered:** words the table doesn't hold ("Who earns ..." with a column Salary), more than 25 groups.
+
+### Second highest, medians and two groups
+
+"Which part has the second highest price?", "What are the top 3 trips by cost?", "What is the median price per genre?", "What is the average price by genre and language?" and "Which cities have an
+average cost above $4,600?" were still left to the model. It named a wrong book with confidence, or said it didn't know.
+
+**What was built.** `rag/ranks.py` reads the places a question asks for ("the second highest", "the three cheapest", "the top 5 ... by cost", "which 2 parts have the lowest ...") and hands the plain question
+to the code of the sections above. `rag/totals.py` also works out medians, more than one result ("the average and the median"), a result for each pair of two groups, the second or the top groups, and
+limits on the results of groups. Every word of the question must still be accounted for. Equal numbers share a place, and the ones equal to the last of a "top 3" are named too.
+
+**Results** (`eval/table_ranks.py`; tables of 70 to 90 rows, 4 passages; answers in `eval/results/table_ranks_answers.jsonl`, all read). The questions were written before the code:
+
+| Questions | Right before | Now | Time per answer |
+|---|---|---|---|
+| First set, to design it | 0 of 7 | 6 of 7 | 58 → 20 s |
+| Second set | 0 of 8 | 8 of 8 | 174 → 18 s |
+| Third set | 0 of 9 | **8 of 9** | 59 → 20 s |
+
+The code worked out all 24 correctly, at the first run. That says little about other wordings, because one person wrote the questions and the code. So 59 more questions were written to mislead it, and read. Four results were wrong or
+misleading, two of them before this change too, and are fixed and tested: "Which year had more than 3 trips?" compared the year with 3; "Which cities have trips of more than 5 days?" named the trips and not the cities; "the
+top 2 cities by average cost and number of trips" was answered for the cost only; and "the top 2 cities by cost" could name one city twice.
+
+**The misses** came from the model: shown the right book, it said that the second lowest price can't be told from one row, and it called the part with the second highest price "the Bearing". The passage now says
+that the whole table was compared and which row it is. Asked again, all 9 questions about places are right; the table above keeps the numbers of the first run. In one answer counted as right, four trips had the right names
+and costs but were said to be in ascending order, and were not.
+
+**Before,** one answer took 16 minutes, which is most of the 174 s: asked for a median, the model wrote "2, 2, 2, ..." until the length limit. See [Stopping repetition loops](#stopping-repetition-loops).
+
+**Other questions:** the 87 questions of the three sections above get the same results as before. Of the public test questions, the same 11 are looked at because of their words, and none gets a result.
+
+**Not covered:** the highest and the average in one question, the second highest of each group, a limit on the rows and a result together ("the average cost of trips over 5 days"), groups compared with the average, "the top 3" of
+times or ranks (the lowest ones are the best there), and three groups.
 
 ### Two versions of one document
 

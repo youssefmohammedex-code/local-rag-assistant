@@ -10,6 +10,9 @@
 - **Conversations show their documents:** a small bar in the colours of the books that proved the answers, on the start page and in the list.
 - **What the model adds of its own is pointed out:** a sentence that names no source, and that no passage clearly says, is underlined with dots. A citation is yellow only when its passage clearly says the sentence. When it doesn't, the number is grey and the passage shows what comes closest, so you can compare. The command line and the Streamlit app list both kinds.
 - **Fewer made-up answers where the documents are silent:** asked something they don't say, the model now says so more often instead of answering "no" or "it's free" (made up in 1 of 13 held-out answers, 4 before).
+- **"The second highest price", "the top 3 trips by cost", "the median price per genre", "the average by genre and language" and "which cities have an average cost above $4,600?"** are now worked out by code over the whole table, like totals and averages before. On 9 questions about an unseen table, 8 are right, from 0.
+- **"Which year had more than 3 trips?" and "Which cities have trips of more than 5 days?"** got a wrong result: the year was compared with 3, and trips were named instead of cities. Both are right now.
+- **An answer that gets stuck inside a line** ("2, 2, 2, ...") is stopped after a few hundred characters. One had run for 16 minutes.
 - **Where you are in a document:** the list of sections says which section or page you are reading.
 - A passage that proves nothing no longer has a yellow number: yellow means proven. A sentence too short to be checked has a grey one.
 - A saved answer comes so fast that it stopped the page on its way to the new question. It now gets there.
