@@ -5,9 +5,10 @@ import random
 import pytest
 
 from rag.chunking import with_lookahead, without_lookahead
-from rag.extremes import FullTable, asked_extremes, compare, split_row, tables_in, whole_tables
+from rag.extremes import FullTable, asked_extremes, compare, extremes_shown, split_row, tables_in, whole_tables
 from rag.loaders import Page
 from rag.prompts import build_prompt
+from rag.ranks import ranked
 
 MONTHS = ("January", "February", "March", "April")
 PARTS = FullTable("parts.md", 1, "Spare parts", ["Code", "Kind", "Net price", "Gross price", "Stock", "Since"], [
@@ -35,10 +36,52 @@ def test_the_row_a_question_asks_for(question, codes):
     assert found(question) == codes
 
 
+@pytest.mark.parametrize("question,codes,said", [
+    ("Which part has the second highest stock?", ["KX-4"], "this one, Code KX-4, has the second highest Stock"),
+    ("What is the third-lowest gross price?", ["KX-3"], "this one, Code KX-3, has the third lowest Gross price"),
+    ("Which part has the 2nd lowest stock?", ["KX-4"], "this one, Code KX-4, has the second lowest Stock (equal numbers share a place)"),  # 7, 7, 12
+    ("What are the top 2 parts by stock?", ["KX-3", "KX-4"], "these 2 have the highest Stock, in this order"),
+    ("Name the three parts with the highest net price.", ["KX-4", "KX-1", "KX-3"], "these 3 have the highest Net price, in this order"),
+    ("Which 3 parts have the highest stock?", ["KX-3", "KX-4", "KX-1", "KX-5"], "in this order (the last 2 are equal)"),
+    ("What are the two lowest gross prices of the valves?", ["KX-3", "KX-1"], "Of the 2 rows where Kind is Valve"),
+])
+def test_places_of_an_order(question, codes, said):
+    [(what, rows)] = compare(question, PARTS)
+    assert [r[0] for r in rows] == codes and said in what
+
+
+def test_a_place_is_said_in_the_passage_too():
+    [(note, text)] = extremes_shown(PARTS, "Which part has the second highest stock?")
+    said = 'The answer is this row. Of all 5 rows of the table "Spare parts", this one, Code KX-4, has the second highest Stock:'
+    assert note.startswith(f"{said}\nCode: KX-4;") and text.startswith(f"{said}\n\n| Code |") and text.count("| KX-") == 1
+    assert extremes_shown(PARTS, "Which part has the highest stock?")[0][1].startswith("| Code |")
+
+
+@pytest.mark.parametrize("question,plain,places", [
+    ("What are the three cheapest trips?", "What are the cheapest trips?", (1, 3)),
+    ("What are the top 5 most expensive trips?", "What are the most expensive trips?", (1, 5)),
+    ("What are the bottom two shops by sales?", "Which shops have the lowest sales?", (1, 2)),
+    ("What was the 12th highest reading?", "What was the highest reading?", (12, 12)),
+    ("Which 2 year plan has the lowest price?", None, None),  # not two plans
+    ("Which 2 runners had the best time?", None, None),
+    ("Who are the top 3 runners by time?", None, None),  # the lowest ones
+    ("What are the top 10% of the sales?", None, None),
+    ("How long is the second most important step?", "How long is the most important step?", (2, 2)),  # which no table accounts for
+    ("Which is the second step?", None, None),
+])
+def test_ranked(question, plain, places):
+    assert ranked(question) == (plain or question, places)
+
+
 @pytest.mark.parametrize("question", [
     "What is the highest price?",  # net or gross?
-    "Which part has the second highest stock?",
-    "What are the top 3 parts by stock?",
+    "Which part has the second highest and the lowest stock?",
+    "Which part has the sixth highest stock?",  # there are 3 different ones
+    "What are the top 5 parts by stock?",  # one has none
+    "What are the top 3 parts by city?",
+    "What are the top 50 parts by stock?",
+    "Which second part has the highest stock?",
+    "What is the second highest price?",
     "What is the highest stock in Cairo?",  # nothing in the table is about Cairo
     "Which part has the highest stock except KX-3?",
     "Which part not made in 2021 has the highest stock?",

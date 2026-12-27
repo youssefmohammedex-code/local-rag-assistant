@@ -13,14 +13,12 @@ from collections.abc import Callable, Container
 from dataclasses import dataclass, replace
 
 from rag.citations import all_forms, content_words, word_forms
+from rag.ranks import EXTREME, nth, places_taken, ranked
 from rag.tables import is_separator
 
 MAX_TIES = 3  # rows with the same highest value; more say little
 MIN_ROWS = 3
 
-_EXTREME = re.compile(r"\b(?:(?P<dear>most expensive|priciest|dearest)|(?P<cheap>cheapest|least expensive)|"
-                      r"(?P<max>highest|largest|biggest|greatest|most|maximum|maximal|max|top)|"
-                      r"(?P<min>lowest|smallest|least|fewest|minimum|minimal|min))\b", re.I)
 _MONEY = ("price", "cost")  # what "cheapest" and "most expensive" compare
 # Questions that need more than one comparison, or another one.
 _OTHER = re.compile(r"\b(?:at (?:least|most)|most (?:of|common|recent|likely|important|often)|top \d+|second|third|next|average|mean|median|total|sum|"
@@ -105,10 +103,11 @@ def numbers(cells: list[str]) -> list[float | None] | None:
 
 def asked_extremes(question: str) -> list[tuple[Callable, str, tuple[str, ...]]]:
     """(max or min, the word used, column names it implies) for what a question asks; [] when it asks for anything else."""
+    question, _ = ranked(question)
     if _OTHER.search(question):
         return []
     found: dict[Callable, tuple[Callable, str, tuple[str, ...]]] = {}
-    for match in _EXTREME.finditer(question):
+    for match in EXTREME.finditer(question):
         kind = match.lastgroup
         best = max if kind in ("max", "dear") else min
         found.setdefault(best, (best, match.group().lower(), _MONEY if kind in ("dear", "cheap") else ()))
@@ -175,11 +174,12 @@ def place(table: FullTable) -> str:
 def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]]:
     """[(what was compared, the rows found)] for a table that answers the question; [] when it may not."""
     asked = asked_extremes(question)
+    question, places = ranked(question)
     whole = without_summaries(table) if asked else None
     if whole is None or len(whole.rows) < MIN_ROWS:
         return []
     table = whole
-    words = {w for w in content_words(_EXTREME.sub(" ", question)) if not word_forms(w) & all_forms(FILLER)}
+    words = {w for w in content_words(EXTREME.sub(" ", question)) if not word_forms(w) & all_forms(FILLER)}
     implied = {name for _, _, names in asked for name in names}
     columns = {}
     numeric = {i: n for i in range(len(table.names)) if (n := numbers([r[i] for r in table.rows])) is not None}
@@ -199,12 +199,28 @@ def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]
         return []
     out = []
     for best, _, _ in asked:
-        found = [table.rows[r] for r, v in values.items() if v == best(values.values())]
-        if len(found) > MAX_TIES:
+        taken = places_taken(values, places, best)
+        first, last = places or (1, 1)
+        if taken is None or len(taken) > (MAX_TIES if first == last else last + MAX_TIES):
             return []
+        if places:  # "the top 2 cities by cost" are not two trips to one city
+            ahead = [r for r, v in values.items() if best(v, values[taken[-1]]) == v]
+            if any(match_words(words, table.names[i]) and len({table.rows[r][i] for r in ahead}) < len(ahead)
+                   for i in range(1, len(table.names)) if i not in numeric):
+                return []
         name = "highest" if best is max else "lowest"
-        out.append((f"Of {about(meant, left, table)} of the table{place(table)}, {'this one has' if len(found) == 1 else 'these have'} the {name} "
-                    f"{table.names[column]}", found))
+        order = ""
+        if first > 1:
+            name = f"{nth(first)} {name}"
+            if sum(best(v, values[taken[0]]) == v for v in values.values()) - len(taken) >= first:
+                order = " (equal numbers share a place)"
+        elif last > 1:
+            order = f", in this order{f' (the last {len(taken) - last + 1} are equal)' if len(taken) > last else ''}"
+        row = table.rows[taken[0]][0] if places else ""  # or the model names it by its kind: "the Bearing"
+        have = f"this one, {table.names[0]} {row}, has" if row and len(taken) == 1 else "this one has" if len(taken) == 1 else "these have" if first == last else f"these {len(taken)} have"
+        answer = "" if not places else f"The answer is {'this row' if len(taken) == 1 else f'these {len(taken)} rows'}. "
+        out.append((f"{answer}Of {about(meant, left, table)} of the table{place(table)}, {have} the {name} {table.names[column]}{order}",
+                    [table.rows[r] for r in taken]))
     return out
 
 
@@ -214,6 +230,8 @@ def extremes_shown(table: FullTable, question: str) -> list[tuple[str, str]]:
     for what, rows in compare(question, table):
         lines = ["| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |" for cells in (table.names, *rows)]
         text = "\n".join([lines[0], "|" + "---|" * len(table.names), *lines[1:]])
+        if ranked(question)[1]:  # shown one row, the model said that a second lowest can't be told from it
+            text = f"{what}:\n\n{text}"
         out.append(("\n".join([f"{what}:", *(spelled_out(table, r) for r in rows)]), text))
     return out
 

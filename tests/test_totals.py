@@ -72,10 +72,31 @@ def test_what_is_worked_out(question, ending):
     "Which trip has the most cities?",
     "Which city is visited the most?",
     "Which city has the most expensive trips?",
-    "Which city has at most 2 trips?",
-    "Which city has the second highest total cost?",
+    "Which city has the third highest cost and the most trips?",
+    "Which country has at most 2 trips?",
+    "Which city has at most 2 employees?",
+    "Which city has at most $2 trips?",
+    "What are the top 4 cities by total cost?",  # there are 3
+    "What are the top 3 cities by total rating?",
+    "What is the second highest cost of each city?",
+    "What is the median cost of the top 3 trips?",
     "What is the most common reason for a trip?",
-    "What is the median cost?",
+    "What is the median of the total cost?",
+    "What is the median cost per country?",
+    "What are the top 2 cities by average cost and number of trips?",
+    "What is the average cost and the number of trips?",
+    "What are the average and the median cost per city?",
+    "What is the average cost and how many trips were there?",
+    "Which trips have a median cost above $5?",
+    "Which countries have an average cost above $1,000?",
+    "Which cities have an average cost above \u20ac1,000?",
+    "What average cost is above $1,000?",
+    "What is the average cost above $1,000?",
+    "What is the total cost for each city and what is the average?",
+    "What is the total cost for each city and the average cost?",
+    "What is the total cost for each city, trip and rating?",
+    "Which city and rating have the highest total cost?",
+    "How many trips went by train and plane?",
     "Is the total cost above $5,000?",  # not the total of those above
     "Is the average cost of a trip more than $1,000?",
     "What is the total cost of the most expensive trips?",
@@ -118,6 +139,48 @@ def test_the_group_with_the_highest_or_lowest_result(question, answer):
     assert result(question).startswith(f"The answer is: {answer} over all 4 rows")
 
 
+BOOKS = FullTable("a.md", 1, "Books", ["Book", "Author", "Genre", "Pages"], [
+    ["A", "Ada", "Novel", "10"], ["B", "Ada", "Atlas", "40"], ["C", "Bo", "Novel", "21"], ["D", "Bo", "Novel", "30"], ["E", "Ada", "Novel", "15"],
+    ["F", "Cy", "Atlas", "7"]])
+
+
+@pytest.mark.parametrize("question,ending", [
+    ("What is the median number of pages of the books?", "The median Pages of all 6 rows of the table \"Books\" is 18."),
+    ("What is the median number of pages of a novel?", "The median Pages of the 4 rows where Genre is Novel of the table \"Books\" is 18."),
+    ("What are the average and the median number of pages?", "is 20.50, and the median is 18."),
+    ("What are the total, average and median number of pages?", "The total Pages of all 6 rows of the table \"Books\" is 123, and the average is 20.50, "
+                                                               "and the median is 18."),
+])
+def test_medians_and_more_than_one_result(question, ending):
+    assert result(question, BOOKS).endswith(ending)
+
+
+@pytest.mark.parametrize("question,start,lines", [
+    ("What is the median number of pages per author?", "The answer is this list: the median Pages for each Author", ["Ada: 15", "Bo: 25.50", "Cy: 7"]),
+    ("How many books are there per author and genre?", "The answer is this list: the number of rows for each Author and Genre",
+     ["Ada, Novel: 2", "Ada, Atlas: 1", "Bo, Novel: 2", "Cy, Atlas: 1"]),
+    ("What is the total number of pages by genre and by author?", "The answer is this list: the total Pages for each Genre and Author",
+     ["Novel, Ada: 25", "Atlas, Ada: 40", "Novel, Bo: 51", "Atlas, Cy: 7"]),
+    ("What are the top 2 authors by total number of pages?", "The answer is this list: of the 3 entries under Author, these 2 have the highest total Pages",
+     ["Ada: 65", "Bo: 51"]),
+    ("Which author has the second highest total number of pages?", "The answer is: Bo. Of the 3 entries under Author, it has the second highest total Pages: 51", []),
+    ("What is the second most common author?", "The answer is: Bo. Of the 3 entries under Author, it has the second highest number of rows: 2", []),
+    ("Which authors have an average number of pages above 20?",
+     "The answer is: Ada and Bo. Of the 3 entries under Author, only these 2 have an average Pages above 20", ["Ada: 21.67", "Bo: 25.50"]),
+    ("Which authors have a total number of pages below 51?", "The answer is: Cy. Of the 3 entries under Author, only this one has a total Pages below 51", ["Cy: 7"]),
+    ("Which authors have an average number of pages above 50?", "The answer is: none. Not one of the 3 entries under Author has an average Pages above 50", []),
+    ("Which author has more than 2 books?", "The answer is: Ada. Of the 3 entries under Author, only this one has a number of rows above 2", ["Ada: 3"]),
+])
+def test_two_groups_places_and_limits_on_the_results(question, start, lines):
+    text, rows = work_out(question, BOOKS)
+    assert text.startswith(start) and rows == lines
+
+
+def test_two_things_with_the_last_of_the_top_places_give_none():
+    table = FullTable("a.md", 1, "Books", BOOKS.names, [*BOOKS.rows, ["G", "Cy", "Novel", "44"]])
+    assert work_out("Which 2 authors have the highest total number of pages?", table) is None  # Bo and Cy both have 51
+
+
 def test_averages_per_group_have_two_decimals():
     table = FullTable("a.md", 1, "Books", ["Book", "Author", "Pages"], [["A", "Ada", "10"], ["B", "Ada", "11"], ["C", "Ada", "11"], ["D", "Bo", "7"]])
     text, rows = work_out("What is the average number of pages per author?", table)
@@ -134,6 +197,19 @@ def test_groups_that_are_years_and_things_counted_in_groups():
     assert work_out("What is the average number of pages per book?", table)[0].endswith("is 16.25.")  # each row is a book
     unnamed = FullTable("a.md", 1, "Books", ["Book", "Author", "Pages"], [["A", "Ada", "1"], ["B", "", "2"], ["C", "Ada", "3"], ["D", "Bo", "3"]])
     assert work_out("What is the total number of pages per author?", unnamed) is None  # whose is B?
+
+
+def test_years_and_other_columns_with_a_limit():
+    names = ["Trip", "City", "Days", "Year"]
+    table = FullTable("a.md", 1, "Trips", names, [["T1", "Oslo", "3", "2021"], ["T2", "Oslo", "9", "2021"], ["T3", "Lima", "8", "2021"], ["T4", "Oslo", "7", "2022"]])
+    assert work_out("Which year had more than 2 trips?", table)[1] == ["2021: 3"]  # not the years above 2
+    assert work_out("Which trips have a year above 2021?", table)[1] == ["T4 (Year: 2022)"]
+    assert work_out("What is the average year?", table) is None
+    text, rows = work_out("Which cities have trips of more than 5 days?", table)
+    assert text.startswith("The answer is: Oslo and Lima. Of all 4 rows of the table \"Trips\", 3 are the ones with Days above 5")
+    assert rows == ["Oslo (Trip: T2; Days: 9)", "Lima (Trip: T3; Days: 8)", "Oslo (Trip: T4; Days: 7)"]
+    assert compare("What are the top 2 cities by days?", table)[0][1] == [table.rows[1], table.rows[2]]
+    assert compare("What are the top 3 cities by days?", table) == []  # Oslo twice
 
 
 def test_between_two_limits():
