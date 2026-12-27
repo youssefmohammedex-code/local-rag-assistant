@@ -63,6 +63,14 @@ def test_long_lines_that_do_not_repeat_one_piece_are_not_a_loop():
     assert _stream("2, " * 90 + "and that is all.") is None
 
 
+def test_counting_on_and_on_is_a_loop():
+    text = "The parts with a stock below 200 are: KX-108 [1], KX-116 [1], " + "".join(f"KX-{n} [3], " for n in range(164, 900))
+    assert text[:_stream(text)].count("KX-") in (103, 104)
+    assert _stream("The parts are " + ", ".join(f"KX-{n}" for n in range(100, 190)) + ".") is None  # a real list
+    assert _stream("The parts are " + ", ".join(f"KX-{n}" for n in range(100, 900, 2)) + ".") is None
+    assert _stream("".join(f"| KX-{n} | {n * 37 % 90} |\n" for n in range(100, 500))) is None
+
+
 class EndlessLLM:
     """A model stuck in a loop: it never sends `done`. Records whether the stream was closed."""
 
