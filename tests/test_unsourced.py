@@ -4,8 +4,9 @@ from rag import ui
 from rag.answering import Turn
 from rag.citations import check_citations
 from rag.cli import report_sources
+from rag.prompts import SAYS_SO, build_prompt
 from rag.store import Hit
-from rag.unsourced import loosely_cited, note, uncited, unsourced
+from rag.unsourced import loosely_cited, note, only_says_nothing, uncited, unsourced
 from rag.web.markup import answer_html
 from rag.web.server import turn_json
 
@@ -68,6 +69,21 @@ def test_the_verdict_does_not_call_loose_sentences_matches():
     assert ui.verdict(checks) == "1 of 2 cited sentences match their passages, compare the other yourself"
     checks[1].loose = True
     assert ui.verdict(checks) == "Compare the cited sentences with the passages yourself"
+
+
+def test_that_the_documents_do_not_say_something_is_not_a_claim_to_compare():
+    for claim in ("The passages do not say whether you have to sign up for yoga in advance.", "However, the cost of a course is not mentioned in the provided passages.",
+                  "Drinks are not mentioned in relation to the study rooms.", "The passages do not mention any discounts for students"):
+        assert only_says_nothing(claim), claim
+    for claim in ("Dogs are allowed on the outer deck only.", "Food is not allowed, but drinks are not mentioned.", "The gate is not open on Sundays.",
+                  "The museum offers tours in English but does not mention tours in German."):
+        assert not only_says_nothing(claim), claim
+
+
+def test_the_prompt_asks_to_say_what_the_passages_do_not_say():
+    hit = Hit(text=TICKETS, source="ferry.md", page=1, score=1.0, section="Ferry Aurora > Tickets")
+    assert SAYS_SO in build_prompt("Does my dog need a ticket?", [hit])
+    assert SAYS_SO not in build_prompt("List every ticket", [hit], instructions="Use these headings.")
 
 
 def test_the_command_line_lists_both_kinds(capsys):

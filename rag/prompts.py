@@ -24,6 +24,11 @@ SYSTEM_PROMPT = (
 )
 
 
+# Asked whether a dog needs a ticket, where the passages don't say, the model answered "no". Longer wordings with an example or a warning
+# against concluding from silence were no better, and made it miscalculate (docs/EVALUATION.md, "Fewer made-up claims").
+SAYS_SO = "If the passages do not say something that was asked, write that they do not say it. "
+
+
 @dataclass(frozen=True)
 class Mode:
     k: int
@@ -34,6 +39,7 @@ MODES: dict[str, Mode] = {
     "detailed": Mode(
         k=10,
         instructions=(
+            SAYS_SO +
             "Write a thorough, complete answer using every relevant passage above. "
             "If the question asks about several things (for example 'all', 'every', 'list', "
             "'compare', 'explain'), cover each one; do not stop after the first few. "

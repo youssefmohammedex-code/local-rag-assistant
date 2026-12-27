@@ -44,7 +44,7 @@ from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_ref
 from rag.similar import add_missing_sections
 from rag.store import Hit, VectorStore
 from rag.subject import about_subject, not_used_note
-from rag.unsourced import loosely_cited, unsourced
+from rag.unsourced import loosely_cited, only_says_nothing, unsourced
 from rag.versions import ListedVersion, add_versions, other_versions_note
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
 
@@ -513,6 +513,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         texts = [h.text.replace("\n", f"\n{h.version}\n", 1) if h.version and "\n" in h.text else f"{h.text}\n{h.version}" for h in hits]
         checks = check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits), contradicts)
         if meaning:
+            checks = [c for c in checks if not only_says_nothing(c.claim)]
             loosely_cited(checks, texts, self._entails if self.entailment else None)
         return checks
 

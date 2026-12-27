@@ -33,7 +33,7 @@ from rag.citations import (
     all_forms,
     content_words,
 )
-from rag.second_search import _says_nothing
+from rag.second_search import _MORE, _SAYS_NOTHING, _says_nothing
 
 SAID = 0.9  # share of a sentence's words in 1-3 neighbouring lines of a passage that say it without a doubt
 CITED = 0.75  # the same for a sentence that cites the passage: less is asked, as it doesn't hide where it comes from
@@ -42,6 +42,7 @@ ENTAILED = 0.7  # the inference model's probability that those lines say it
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 # Where a sentence ends: the end of bold text and its citations may stand after the full stop
 _END = re.compile(r"[.!?][*_\"”)]*((?:\s*\[\d+(?:\s*,\s*\d+)*\])*)\s+(?=[A-Z`*\"“])")
+_OPENING = re.compile(r"^\W*(?:however|but|although|though|while)\b,?", re.IGNORECASE)
 _NAMED = re.compile(r"\bpassages?\s+\d", re.IGNORECASE)  # "According to passage 1, ...": a source, in words
 
 Entails = Callable[[list[tuple[str, str]]], list[float]]  # (passage text, sentence) pairs -> does the text say it?
@@ -132,6 +133,13 @@ def loosely_cited(checks: list[CitationCheck], passages: list[str], entails: Ent
     doubtful = [(c, lines) for c, share, lines in near if share < CITED]
     for (c, _), ok in zip(doubtful, _entailed([(lines, c.claim) for c, lines in doubtful], entails), strict=True):
         c.loose = not ok
+
+
+def only_says_nothing(claim: str) -> bool:
+    """"The passages do not say what a vaccination costs [1]": no passage can prove that, so there is nothing to compare. Not a sentence
+    that says something else first ("Food is not allowed, but drinks are not mentioned")."""
+    found = _SAYS_NOTHING.search(claim)
+    return bool(found and _says_nothing(claim) and not _MORE.search(_OPENING.sub("", claim[:found.start()])))
 
 
 def note(sentences: list[str]) -> str:
