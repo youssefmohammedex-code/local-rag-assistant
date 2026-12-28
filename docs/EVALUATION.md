@@ -2240,7 +2240,21 @@ shaped on the 36 questions above. Then 24 new ones (`fresh`), written before the
 - **The gain mostly didn't carry over:** on the new questions, three answers got better and one got worse. "I have lived here for four years. Can I leave with one month's notice?" was right before; the form said yes, and the answer followed it.
 - **It answers where the documents don't:** "I have a cold. May I skip the lab?" changed from "the passages do not specify" to "you may not skip the lab". The other 38 ordinary questions show no new mistake of this kind.
 - Two answers better out of 24 can be chance, and every such question would take 2.5 times as long. So the app doesn't have the form.
-- **The rule shown under the answer helps less here:** it appears for only 1 of the 6 wrong answers. "This does not apply if ..." is not among the words it looks for, and four of the rules have no exception or one that concerns somebody else.
+- **The rule shown under the answer helped less here:** it appeared for only 1 of the 6 wrong answers, which led to the next step.
+
+**More wordings for the rule under the answer.** It knew "unless" and "except", but not "this does not apply if", "can only borrow a camera after", "with the written consent of", "exempt", "however" or "otherwise". Two more sets of questions about made-up rules
+(`python eval/exceptions.py wordings`, `wordings-last`) check that the deciding sentence is shown, or nothing when there is none:
+
+| | Before | Now |
+|---|---|---|
+| `wordings`, used to build it | 0 of 20 rules | 20 of 20 |
+| **`wordings-last`, written afterwards, first run** | **1 of 18 rules** | **7 of 18** |
+| `wordings-last`, after closing the gaps it showed | | 12 of 18 |
+| Questions without such a rule, both sets | 10 of 10 show nothing | 10 of 10 |
+
+- **7 of 18 is the honest figure for new wordings.** 12 is after "only in", "the rule is not valid for" and similar were added, so it is no longer unseen. Rules without any telling word stay out of reach: "Those with a box seat may go in at any time."
+- **The 16 wrong answers of the 60 questions above:** a rule is shown for 11, from 6. For 2 of the 11 it is a rule about something else.
+- **Ordinary questions:** 3 of the 93 yes/no questions of the public sets show a rule, from 1, and all three fit. "Instead of" and "however" at first brought up unrelated sentences of software manuals.
 
 ### Unrelated documents
 
