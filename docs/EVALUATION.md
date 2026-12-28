@@ -63,6 +63,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Second highest, medians and two groups](#second-highest-medians-and-two-groups)
   - [Results over some of the rows](#results-over-some-of-the-rows)
   - [Table questions by other people](#table-questions-by-other-people)
+  - [Lists of rows](#lists-of-rows)
   - [Two versions of one document](#two-versions-of-one-document)
   - [Rules with exceptions](#rules-with-exceptions)
   - [Unrelated documents](#unrelated-documents)
@@ -2049,7 +2050,34 @@ Every question was also asked of the tables of all other databases. 4 get a resu
 
 **Real answers** to the 16 questions with a result (`eval/results/table_spider_answers.jsonl`, all read): 7 right before, **16 now**, in 19 s instead of 41 s on average. For one of them the benchmark's own number is off: its SQL counts a missing horsepower as 0.
 
-**Not covered:** the other 69 of the 85 questions get no result. Most are lookups ("the airport with code AKO") or lists in a certain order; some join values with "or", ask for the earliest date, or give an exact number ("with 8 cylinders").
+The other 69 of the 85 questions got no result here. The next section is about them.
+
+### Lists of rows
+
+What does the model do with the 69 [Spider](#table-questions-by-other-people) questions that the code left to it? All were asked and every answer read: **22 of 69 right.** Looking up one row works ("the airport with code AKO", "the content of the series Sky Radio").
+Lists and counts over several rows don't: asked for the 10 employees by age, it named the youngest and the oldest; of 6 conductors who are not from the USA it found 2; "CD or DVD" was counted as 6 orchestras instead of 11.
+
+So `rag/listed.py` now writes such lists out: the columns asked for, in the order asked for (numbers, dates or letters), up to 25 rows. And `rag/conditions.py` reads three more kinds of condition, for lists as well as for counts, averages, highest and lowest values:
+one of several values ("in Ghent or Bruges"), a value to leave out ("not from the USA") and an exact number ("with 4 rooms").
+
+As before, nothing is said when it may be wrong. "Which cities do not have a loft?" is not about the homes that are no lofts, "Which staff are not in Sales?" is unclear next to "Field Sales", and "What are the options?" asks for more than their names.
+
+| Code only, 85 questions about one table | Results | Wrong |
+|---|---|---|
+| Before | 16 | 0 |
+| Now | **42** | 0 (one differs from the benchmark, whose SQL counts a missing horsepower as 0) |
+
+| Real answers to the 26 questions with a new result | Before | Now |
+|---|---|---|
+| Right | 5 | **25** |
+| Average time | 72 s | 42 s |
+
+The 26th has the 12 conductors in the right order, but writes its citation as "(1)" behind every name, which reads like their years of work. All answers are in `eval/results/table_spider_lists_answers.jsonl`.
+
+**These questions are no unseen test:** all 69 had been read before the code was written. The checks against wrong results: the 100 Spider questions that need several tables (still 2 results, both by ID), every question asked of the other databases (4 results, each right for its table),
+512 questions of the other evaluation sets against the tables of the documents (none gets a result), and about 100 misleading questions about four made-up tables, now partly in `tests/test_listed.py`.
+
+**Not covered:** the other 43 questions, 17 of them right. Next to the lookups that work, they ask for the first or latest date, for two results at once, for a part of a word, or for something that is only clear from another table.
 
 ### Two versions of one document
 
