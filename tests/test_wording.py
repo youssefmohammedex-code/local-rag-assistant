@@ -78,3 +78,36 @@ def test_things_made_in_a_year():
     cars = FullTable("c.md", 1, "Cars", ["ID", "Cylinders", "Weight", "Year"], [["1", "8", "4100", "1974"], ["2", "8", "3900", "1974"], ["3", "4", "2200", "1974"], ["4", "8", "3500", "1980"]])
     assert note("How many cars were produced in 1974?", cars).startswith("The answer is: 3.")
     assert "ID: 2;" in note("What is the minimum weight of the car with 8 cylinders produced in 1974?", cars)
+
+
+CARTOONS = FullTable("c.md", 1, "Cartoons", ["ID", "Title", "Directed by", "Written by"], [
+    ["1", "Beetle", "Ben Jones", "Joe Kuhr"], ["2", "Knight", "Ben Jones", "Al Burnett"], ["3", "Dino", "Bo Vietti", "Joe Kuhr"], ["4", "Rogues", "Mike Chang", "Matt Wayne"]])
+MATCHES = FullTable("m.md", 1, "Matches", ["Match num", "Tourney", "Best of", "Loser rank"], [["300", "Doha", "3", "4"], ["299", "Doha", "3", "16"], ["298", "Rome", "5", "8"]])
+HOMES = FullTable("h.md", 1, "Homes", ["Home", "Kind", "Rooms", "City"], [["park", "House", "3", "Ghent"], ["cole", "House", "1", "Lima"], ["vogue", "Apartment", "4", "Ghent"], ["low", "Apartment", "1", "Lima"], ["hut", "Cabin", "2", "Lima"]])
+
+
+def test_a_column_that_is_given_is_not_what_is_asked_for():
+    for question in ("List all cartoons directed by Ben Jones.", "What are the titles of all cartoons directed by Ben Jones?"):
+        assert note(question, CARTOONS).split("\n")[1:] == ["Beetle", "Knight"]
+    assert "Joe Kuhr" not in note("What is the number of cartoones written by Joe Kuhr?", CARTOONS)
+
+
+def test_an_id_of_something_longer():
+    enrolment = FullTable("e.md", 1, "Student enrolment", ["Enrolment ID", "Degree program ID"], [["1", "9"], ["2", "8"], ["3", "9"]])
+    assert note("How many different degrees are offered?", enrolment) == ""
+    assert note("How many degree programs are there?", enrolment).startswith("The answer is: 2.")
+
+
+def test_numbers_that_are_names():
+    assert "897" not in note("Find the total number of matches.", MATCHES)
+    assert note("What is the best rank of losers across all matches?", MATCHES) == ""
+
+
+def test_a_name_of_one_letter():
+    sections = FullTable("s.md", 1, "Sections", ["Section ID", "Section name", "Section description"], [["1", "g", "first"], ["2", "h", "et"], ["3", "k", "last"]])
+    assert note("What is the description for the section named h?", sections) == ""
+
+
+def test_one_of_two_kinds_with_a_limit():
+    assert note("What are the names of homes that are either houses or apartments with more than 2 rooms?", HOMES) == ""
+    assert note("Which homes in Ghent or Lima have more than 2 rooms?", HOMES).split("\n")[1:] == ["park (Rooms: 3)", "vogue (Rooms: 4)"]

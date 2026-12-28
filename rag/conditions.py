@@ -400,6 +400,10 @@ def conditioned(question: str, table: FullTable) -> list[tuple[str, FullTable]]:
     found = sorted([*found, *choices], key=lambda c: c.start)
     if any(a.end > b.start for a, b in zip(found, found[1:], strict=False)):
         return []
+    if any(a.cells is not None and " or " in a.said and b.limits and not re.search(r"\b(?:in|from|to|at|by|of|with)\b", question[a.start:a.end], re.I)
+           and re.match(r"\s*(?:with|that|which|having)\b", question[a.end:]) and question[a.end:b.start].strip().lower() in ("", "with", "that", "which", "having")
+           for a, b in zip(found, found[1:], strict=False)):
+        return []  # "houses or apartments with more than 1 room": is that both of them?
     if not 0 < len(found) <= MAX_CONDITIONS or not _agree(found):
         return []
     fewer = [found[:i] + found[i + 1:] for i in reversed(range(len(found))) if found[i].cells is None] if len(found) > 1 else []

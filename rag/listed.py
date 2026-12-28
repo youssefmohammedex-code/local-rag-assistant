@@ -52,6 +52,8 @@ _OTHER = re.compile(r"\b(?:how|why|when|if|not|no|or|without|except|excluding|be
                     r"per|vs|versus|difference|compared?|percent(?:age)?|share|ratio|total|sum|average|mean|median|count|number of|combined|common|frequent|"
                     r"at least|at most|more|less|fewer|top|first|last|next|second|third|same|both|only|recent|latest|earliest|newest|half|twice|"
                     r"contain(?:s|ing)?|(?:start|end)s? with|(?:start|end)ing|do|does|did|letter|substring|and (?:what|which|who|where)|describe|explain|mean|means|used|use|should|can|could)\b", re.I)
+# "the section named h", "the best rank": a word that the table may not know, and that is no word for a row either
+_UNKNOWN = re.compile(r"\b(?:named|called|(?:best|worst)(?:\s+[\w'-]+)?)\b|(?<![\w'’])[b-hj-z](?![\w'’])", re.I)
 _NAMES = re.compile(r"\b(?:names?|titles?|who)\b", re.I)
 _ONE = re.compile(r"^\W*(?:what|which)\s+(?:is|was)\b(?!.*\b(?:each|every|all)\b)", re.I)
 _FILLER = FILLER | set("different distinct include including included also well along together respective corresponding listing order sort sorted ordered "
@@ -176,6 +178,8 @@ def list_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
     if (found := _columns(words, table)) is None or (ids := _ids(rest, table)) is None:
         return None
     columns, used = found
+    if any(not any(all(match_words({w}, table.names[i]) for w in m.group().lower().split()) for i in columns) for m in _UNKNOWN.finditer(rest)):
+        return None
     columns = [i for i in columns if i in ids or not _ID.search(table.names[i])]
     columns = sorted({*columns, *ids})
     numeric = number_columns(table)
@@ -203,6 +207,7 @@ def list_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
         return None
     rows, left = chosen
     some = bool(left) or table.only is not None
+    columns = [i for i in columns if f"where {table.names[i]} is " not in about(rows, left, table)]  # "cartoons directed by Ben Jones" are no directors
     if not order and not some and columns in ([], [name_of]):
         return None  # "What are the options?" asks for more than their names
     if order and by not in columns and len(columns) == 1 and columns[0] != name_of and len({table.rows[r][columns[0]] for r in rows}) < len(rows) and not (

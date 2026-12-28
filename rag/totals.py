@@ -29,6 +29,7 @@ from rag.extremes import (
 )
 from rag.ranks import nth, places_taken, ranked
 
+_NUMBERED = re.compile(r"^(?!total\b).*\w\W+(?:num|number|no|nr)\W*$", re.I)  # "Match num", "Room number"
 MAX_LISTED = 15  # rows above a limit that are named; of more, only the number and the first ones
 MAX_GROUPS = 25  # a list of more groups is no answer
 
@@ -430,6 +431,8 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
         said = [str(n) if years else _written(n, unit) for _, n, _ in asked.limits]
         condition = f" with {table.names[column]} {_limits_said(asked.limits, said)}"
     empty = f" ({missing} without a value left out)" if missing else ""
+    if column is not None and what in ("total", "average", "median") and _NUMBERED.search(table.names[column]):
+        return None  # "the total number of matches" is not the sum of the match numbers
     if by:
         single = len(by) == 1 and len({table.rows[r][by[0]].casefold() for r in meant[0]}) == len(meant[0])
         if not (single and what in ("average", "median") and not asked.best and not asked.results_limited):  # "the average cost per trip" is that of all trips
@@ -451,7 +454,8 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
         return f"The answer is: these {len(rows)}. Of {which} of the table{where}, they are the ones{condition}{empty}{first}:", [
             f"{table.rows[r][name_of]} ({table.names[column]}: {table.rows[r][column]})" if column != name_of else table.rows[r][name_of] for r in rows[:MAX_LISTED]]
     if what == "count":
-        if (counted := _things_counted(asked.counted, table, numeric)) is None:
+        given = {i for i, name in enumerate(table.names) if f"where {name} is " in which}  # "cartoons written by Joseph Kuhr" are no writers
+        if (counted := _things_counted(asked.counted, table, {*numeric, *given})) is None:
             return None
         target, named_so = counted
         if not named_so and re.search(r"\b(?:different|distinct)\b", question, re.I) and any(match_words(asked.counted, name) for name in table.names):
@@ -485,6 +489,8 @@ def _things_counted(counted: set[str], table: FullTable, leave: Container[int | 
     """(the column whose different entries are the things counted, does its name say so? If not, each row is one); None when it isn't clear."""
     named = [i for i, name in enumerate(table.names) if i not in leave and match_words(counted, name)]
     exact = [i for i in named if (own := content_words(_ID_WORD.sub(" ", table.names[i]))) and match_words(own, " ".join(counted)) == own]
+    if len(named) == 1 and not exact and _ID.search(table.names[named[0]]):
+        return None  # "How many degrees are there?" is not about the "Degree program ID" of the students
     if len(exact) == 1 or len(named) == 1:
         return (exact or named)[0], True
     keys = [i for i in range(len(table.names)) if i not in leave and len({r[i] for r in table.rows}) == len(table.rows)]
