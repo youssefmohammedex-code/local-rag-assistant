@@ -31,7 +31,7 @@ _OTHER = re.compile(r"\b(?:at (?:least|most)|most (?:of|common|recent|likely|imp
 # Words that say nothing about which rows are meant.
 FILLER = set("value values number numbers amount figure row rows table list listed entry record recorded measured reached reach "
               "lie lies lay stand show shows shown give gives given get got single whole all overall any one ever time "
-              "document documents file data tell please find name called among return display compute calculate determine offered exist exists".split())
+              "document documents file data tell across please find name called among return display compute calculate determine offered exist exists".split())
 NUMBER = re.compile(r"([$€£¥]?)\s?([-−+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-−+]?\d+(?:\.\d+)?)\s?([%°€$£]?[A-Za-z²³/]{0,6})")
 # A row that sums up the others is not one of them. Only a cell that is nothing but such a word is certain.
 _SUMMARY = re.compile(r"\W*(?:(?:grand |sub-?)?totals?|sum|overall|average|avg|mean|median|max|maximum|min|minimum)\W*", re.I)
@@ -141,7 +141,7 @@ def label(table: FullTable) -> int:
     """The column that says what a row is: the first, unless a column "Name" or "Title", or behind an ID any column, has a name of its own for
     every row."""
     own = [i for i in range(len(table.names)) if all(cells := [r[i] for r in table.rows]) and len(set(cells)) == len(cells)
-           and not _ID.search(table.names[i]) and numbers(cells) is None]
+           and not _ID.search(table.names[i]) and numbers(cells) is None and not all(re.match(r"\d{4}-\d\d-\d\d", c) for c in cells)]
     return next((i for i in own if table.names[i].strip().lower() in ("name", "title")), own[0] if own and _ID.search(table.names[0]) else 0)
 
 

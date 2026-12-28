@@ -10,6 +10,7 @@ from rag.citations import content_words
 from rag.conditions import may_have_condition, worked_out
 from rag.extremes import FullTable, asked_extremes, match_words, names_table, whole_tables
 from rag.followup import REFERENCE_WORDS
+from rag.listed import may_list
 from rag.store import Hit, VectorStore
 from rag.totals import asked_totals
 
@@ -18,7 +19,7 @@ _POINTS_BACK = re.compile(r"\b(?:it|its|their|this|that|same|other|others|what a
 
 
 def may_work_out(question: str) -> bool:
-    return bool(asked_extremes(question)) or asked_totals(question) is not None or may_have_condition(question)
+    return bool(asked_extremes(question)) or asked_totals(question) is not None or may_have_condition(question) or may_list(question)
 
 
 def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[Hit]:

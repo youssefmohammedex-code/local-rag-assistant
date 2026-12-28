@@ -14,17 +14,21 @@ from decimal import Decimal
 
 from rag.citations import _STOPWORDS, content_words
 from rag.extremes import (
+    _ID,
     EXTREME,
     NUMBER,
     FullTable,
     NothingLeft,
     called,
     extremes_shown,
+    label,
     match_words,
+    names_table,
     number_columns,
     numbers,
     without_summaries,
 )
+from rag.listed import list_shown, may_list
 from rag.totals import (
     _AVERAGE,
     _BETWEEN,
@@ -43,13 +47,14 @@ from rag.totals import (
 )
 
 MAX_CONDITIONS = 3
+MAX_CELL = 60  # characters of a cell that a question may name
 
 # Other ways to say "more than" and "less than".
 _SAME = [(re.compile(rf"\b{said}\s+than\b", re.I), instead) for said, instead in (
     ("older", "with an age more than"), ("younger", "with an age less than"), ("heavier", "with a weight more than"), ("lighter", "with a weight less than"),
     ("taller", "with a height more than"),
     ("longer", "more than"), ("shorter", "less than"), ("more expensive", "that cost more than"), ("(?:cheaper|less expensive)", "that cost less than"))]
-_IN_YEAR = re.compile(r"\b(?P<when>in|from|during|of|for|since|after|before)\s+(?:the\s+year\s+)?(?P<year>(?:19|20)\d\d)\b(?P<on>\s+on(?:wards?)?\b)?"
+_IN_YEAR = re.compile(r"\b(?P<when>in|on|from|during|of|for|since|after|before)\s+(?:the\s+year\s+)?(?P<year>(?:19|20)\d\d)\b(?P<on>\s+on(?:wards?)?\b)?"
                       r"(?!\s*(?:,|/|-|–|\band\b|\bor\b|\bto\b)\s*(?:in\s+)?\d)(?!-?\w)", re.I)
 _SCALES = {"thousand": Decimal(1000), "million": Decimal(10**6), "billion": Decimal(10**9)}
 _SCALED = re.compile(rf"\b(\d[\d,]*(?:\.\d+)?)\s+({'|'.join(_SCALES)})\b(?!\s+(?:{'|'.join(_SCALES)}))", re.I)  # "100 million"
@@ -63,6 +68,16 @@ _NUMBER_OF = re.compile(r"\b(?:number|amount) of\s+$", re.I)
 _BY = re.compile(r"\s+by\s+(?:the\s+)?([^\W\d][\w' -]*?)[\s,]*$", re.I)
 _UNCLEAR = re.compile(r"\b(?:or|not|never|neither|nor|without|except|excluding|unless|if|than|cannot)\b|n['’]t\b", re.I)
 _ROWS = frozenset(("row", "rows", "entry", "entries"))
+# "not from the USA", "in grade 9 or 10", "with 8 cylinders"
+_MAY_CHOOSE = re.compile(r"\b(?:or|not|except|excluding|other than|\d+)\b|n['’]t\b", re.I)
+_NOT = re.compile(r"(?:\b(?:not|except(?:\s+for)?|excluding|other than)|n['’]t)[\s\"'“”‘’]*$", re.I)
+_OPENS = frozenset("that which who whose where with having".split())
+_SMALL = _LEADS | frozenset("there from in at to by on as either be been do does did go goes went come comes came live lives lived living use uses used work works worked working their its".split())
+_QUOTE = "[\"'“”‘’]?"
+_JOINED = re.compile(rf"{_QUOTE}\s*(?P<how>,\s*or\b|,|\bor\b)\s*(?P<again>(?:[\w'-]+\s+)*?){_QUOTE}", re.I)
+_SOME_NUMBER = re.compile(r"(?<![\w.,$€£¥/:-])\d[\d,]*(?:\.\d+)?(?:(?:\s*,\s*|\s*,?\s+or\s+)\d[\d,]*(?:\.\d+)?)*(?![\w%€$£/:-]|[.,]\d)", re.I)
+_WITH_NUMBER = re.compile(r"\b(?:with|of|have|has|had|having|took|takes?|lasted|lasts?|for)\s+(?:exactly\s+|either\s+)?$", re.I)
+_VAGUE = re.compile(r"\b(?:about|around|almost|nearly|roughly|approximately|some|top|first|last|next|the)\s+$", re.I)
 
 Limit = tuple[str, Decimal, str]
 
@@ -74,11 +89,15 @@ class Condition:
     column: int
     limits: tuple[Limit, ...]
     said: str  # "Days above 5"
+    cells: frozenset[str] | None = None  # instead of limits: what the column may hold, or, if `excluded`, may not
+    excluded: bool = False
 
 
 def may_have_condition(question: str) -> bool:
     """A cheap look, before any table is read."""
     question = _plain(question)
+    if _MAY_CHOOSE.search(question):
+        return may_list(question) or _COUNT.search(question) is not None or any(p.search(question) for p in (_TOTAL, _AVERAGE, _MEDIAN, EXTREME))
     return bool((_LIMIT.search(question) or _BETWEEN.search(question) or _IN_YEAR.search(question))
                 and any(p.search(question) for p in (_COUNT, _TOTAL, _AVERAGE, _MEDIAN, EXTREME, _LISTS)))
 
@@ -134,7 +153,11 @@ def _unit_after(text: str, table: FullTable, numeric: dict[int, list[float | Non
 def _is_row(word: str, table: FullTable, numeric: dict[int, list[float | None]]) -> bool:
     """Does a word stand for the rows of the table: "trips", "Oslo" or "valves", but not "cities" or "cost"?"""
     said = content_words(word)
-    if not said or any(match_words(said, called(table, i)) for i in numeric):
+    if not said:
+        return False
+    if names_table(said, table) and not any(match_words(said, name) and (i or i in numeric) and len(content_words(name)) == 1 for i, name in enumerate(table.names)):
+        return True  # "pets", with the columns "Pet age" and "Pet type"
+    if any(match_words(said, called(table, i)) for i in numeric):
         return False
     others = [i for i in range(1, len(table.names)) if i not in numeric]
     if any(len(content_words(table.names[i])) == 1 and match_words(said, table.names[i]) for i in others):
@@ -219,8 +242,114 @@ def _conditions(question: str, table: FullTable) -> list[Condition]:
     return out
 
 
+def _cells_named(question: str, table: FullTable, numeric: dict[int, list[float | None]]) -> list[tuple[int, int, str, set[int]]]:
+    """(start, end, the cell, the columns that hold it) of every whole cell that stands in a question, the longest ones where they overlap."""
+    low = question.casefold()
+    held: dict[str, set[int]] = {}
+    for i in range(len(table.names)):
+        if i not in numeric:
+            for r in table.rows:
+                cell = r[i].casefold()
+                if 1 < len(cell) <= MAX_CELL and cell not in _STOPWORDS and re.search(r"[^\W\d]", cell) and (cell in held or cell in low):
+                    held.setdefault(cell, set()).add(i)
+    found = [(m.start(), m.end(), cell, columns) for cell, columns in held.items()
+             for m in re.finditer(rf"(?<!\w){re.escape(cell)}{'s?' if cell[-1:].isalpha() and cell not in held.get(f'{cell}s', ()) else ''}(?!\w)", low)]
+    return sorted((x for x in found if not any((y[0], y[1]) != (x[0], x[1]) and y[0] <= x[0] and x[1] <= y[1] for y in found)), key=lambda x: x[0])
+
+
+def _back(question: str, start: int, column: str) -> tuple[int, bool]:
+    """(where the words that lead to a value start: "that do not have the nationality", is it a value to leave out?)"""
+    excluded = False
+    while True:
+        if no := _NOT.search(question[:start]):
+            excluded, start = not excluded, no.start()
+            start -= len(re.search(r"\w*$", question[:start])[0]) if question[start:start + 1].lower() == "n" and question[start + 1:start + 2] in "'’" else 0  # type: ignore[index]
+            continue
+        word = re.search(rf"({_WORD})[\s\"'“”‘’,=]*$", question[:start])
+        if word is None or not (word[1].lower() in _SMALL or match_words({word[1].lower()}, column) or re.fullmatch(r"\w{3,}ed", word[1])):
+            return start, excluded
+        start = word.start()
+        if word[1].lower() in _OPENS:
+            verb = re.search(r"\b(?:\w{3,}ed|made|built|sold)\s+$", question[:start], re.I)  # "cars produced with 8 cylinders"
+            return verb.start() if verb else start, excluded
+
+
+def _choices(question: str, table: FullTable, limits: list[Condition]) -> list[Condition] | None:
+    """The conditions that name what a column holds: one of several values, a number, or a value to leave out. None when one isn't clear. A single
+    value ("trips to Oslo") needs none: rag.extremes.rows_meant finds it."""
+    numeric = number_columns(table)
+    out: list[Condition] = []
+
+    def add(start: int, end: int, column: int, cells: set[str], said: str) -> bool:
+        first, excluded = _back(question, start, table.names[column])
+        nouns = re.findall(r"[\w'-]+", question[:first])
+        joined = out and not question[out[-1].end:first].strip(" ,") or any(not question[c.end:first].strip(" ,") for c in limits if c.end <= first)
+        who = not nouns and re.match(r"\W*who\b", question, re.I) and table.names[label(table)].strip().lower() == "name"
+        if not joined and not who and (not nouns or not _is_row(nouns[-1], table, numeric)):
+            return False
+        quoted = question[end:end + 1] in tuple("\"'“”‘’")
+        out.append(Condition(first, end + quoted, column, (), f"{table.names[column]} {'other than ' if excluded else ''}{said}", frozenset(cells), excluded))
+        return True
+
+    named = _cells_named(question, table, numeric)
+    while named:
+        start, end, cell, columns = named.pop(0)
+        chain, several = [cell], False
+        while named and (link := _JOINED.fullmatch(question, end, named[0][0])):
+            again = [w.lower() for w in re.findall(r"[\w'-]+", link["again"])]
+            both = {i for i in columns & named[0][3] if all(w in _SMALL or match_words({w}, table.names[i]) for w in again)}
+            if not both:
+                break
+            columns, several = both, several or "or" in link["how"].lower()
+            chain.append(named[0][2])
+            end = named.pop(0)[1]
+        if len(columns) > 1:  # "the nationality USA": of two columns, the one that is named
+            columns = {i for i in columns if _back(question, start, table.names[i])[0] < _back(question, start, "")[0]} or columns
+        if not several and (len(chain) > 1 or not any(_back(question, start, table.names[i])[1] for i in columns)):
+            continue
+        if len(columns) != 1:
+            return None
+        [column] = columns
+        cells = set(chain)
+        written = [next(r[column] for r in table.rows if r[column].casefold() == c) for c in chain]
+        quoted = question[start - 1:start] in tuple("\"'“‘") and start > 0
+        if not quoted and any(r[column].casefold() not in cells and re.search(rf"(?<!\w){re.escape(c)}(?!\w)", r[column].casefold()) for c in cells for r in table.rows):
+            return None  # "not a republic", with "Federal Republic" in the column
+        if not add(start, end, column, cells, " or ".join(written)):
+            return None
+    ids = {i: [None] * len(table.rows) for i, name in enumerate(table.names) if i not in numeric and _ID.search(name)}
+    years = [i for i in numeric if all(_YEAR.fullmatch(r[i].strip()) for r in table.rows)]
+    spans = [(c.start, c.end) for c in (*out, *limits)]
+    for match in _SOME_NUMBER.finditer(question):
+        if any(a <= match.start() < b for a, b in spans) or any(m.start() <= match.start() < m.end() for p in (_LIMIT, _BETWEEN) for m in p.finditer(question)):
+            continue
+        before = question[:match.start()]
+        if _VAGUE.search(before):
+            continue
+        known: dict[int, list[float | None]] = {**numeric, **ids}  # type: ignore[dict-item]
+        column_before = _named_before(re.sub(r"\s+(?:either|exactly|equal to)\s*$|\s*=\s*$", "", before), table, known)
+        after = _unit_after(question[match.end():], table, known)
+        end = match.end()
+        if column_before and (after is None or after[0] == column_before[0]):
+            column = column_before[0]
+        elif after and column_before is None and (_WITH_NUMBER.search(before) or _NOT.search(before)):
+            column, end = after[0], end + after[1]
+        elif len(years) == 1 and column_before is None and re.search(r"\b(?:from|in|of)\s+$", before, re.I) and all(_YEAR.fullmatch(n) for n in re.findall(r"\d+", match.group())):
+            column = years[0]  # "from 2021 or 2022"
+        else:
+            continue
+        asked = {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", re.sub(r",\s+", " ", match.group()))}
+        cells = {r[column].casefold() for k, r in enumerate(table.rows)
+                 if (n := numeric[column][k] if column in numeric else float(r[column]) if r[column].isdigit() else None) is not None and n in asked}
+        if not add(match.start(), end, column, cells, " or ".join(re.findall(r"\d[\d,]*(?:\.\d+)?", re.sub(r",\s+", " ", match.group())))):
+            return None
+    return sorted(out, key=lambda c: c.start)
+
+
 def _agree(conditions: list[Condition]) -> bool:
     """At most one lower and one upper limit for a column, the lower one below the upper one."""
+    if len(chosen := [c.column for c in conditions if c.cells is not None]) > len(set(chosen)):
+        return False
     for column in {c.column for c in conditions}:
         limits = [limit for c in conditions if c.column == column for limit in c.limits]
         lower = [n for kind, n, _ in limits if kind in ("ge", "gt")]
@@ -235,6 +364,12 @@ def _applied(question: str, table: FullTable, conditions: list[Condition]) -> tu
     rows = set(range(len(table.rows)))
     said = []
     for c in conditions:
+        if c.cells is not None:
+            held = [r[c.column].casefold().strip() for r in table.rows]
+            rows &= {r for r in rows if held[r] and (held[r] in c.cells) != c.excluded}
+            empty = sum(not h for h in held) if c.excluded else 0
+            said.append(f"{c.said}{f' ({empty} without a value left out)' if empty else ''}")
+            continue
         cells = numbers([r[c.column] for r in table.rows]) or []
         rows &= {r for r in rows if (n := cells[r]) is not None and _within(Decimal(str(n)), c.limits)}
         empty = sum(n is None for n in cells)
@@ -248,24 +383,35 @@ def conditioned(question: str, table: FullTable) -> list[tuple[str, FullTable]]:
     """The ways to read a question as a plain one over some of the rows: with all its limits as conditions, and with one of them as what it
     asks ("Which trips over 5 days cost more than $500?")."""
     question = _plain(question)
-    if _UNCLEAR.search(_BETWEEN.sub(" ", _LIMIT.sub(" ", question))) or (whole := without_summaries(table)) is None:
+    if (whole := without_summaries(table)) is None:
         return []
     found = _conditions(question, whole)
+    if (choices := _choices(question, whole, found) if _MAY_CHOOSE.search(question) else []) is None:
+        return []
+    clear = question
+    for c in reversed(choices):
+        clear = f"{clear[:c.start]} {clear[c.end:]}"
+    if _UNCLEAR.search(_BETWEEN.sub(" ", _LIMIT.sub(" ", clear))):
+        return []
+    found = sorted([*found, *choices], key=lambda c: c.start)
+    if any(a.end > b.start for a, b in zip(found, found[1:], strict=False)):
+        return []
     if not 0 < len(found) <= MAX_CONDITIONS or not _agree(found):
         return []
-    fewer = [found[:i] + found[i + 1:] for i in reversed(range(len(found)))] if len(found) > 1 else []
+    fewer = [found[:i] + found[i + 1:] for i in reversed(range(len(found))) if found[i].cells is None] if len(found) > 1 else []
     return [_applied(question, whole, some) for some in (found, *fewer)]
 
 
 def worked_out(table: FullTable, question: str) -> list[tuple[str, str]]:
     """[(what the prompt says, the passage)] for a table that answers the question, over all its rows or over some of them."""
-    if found := totals_shown(table, question) or extremes_shown(table, question):
+    if found := totals_shown(table, question) or extremes_shown(table, question) or list_shown(table, question):
         return found
     if not may_have_condition(question) or _SCALED.search(question) and any(_IN_SCALE.search(x) for x in (*table.names, table.section)):
         return []  # "above 20 million" of a column "Net worth (millions)"
-    for plain, some in ((_plain(question), table), *conditioned(question, table)):
+    ways = [(_plain(question), table), *conditioned(question, table)]
+    for shown, (plain, some) in [(s, way) for s in (totals_shown, extremes_shown, list_shown) for way in ways]:
         try:
-            if found := totals_shown(some, plain) or extremes_shown(some, plain):
+            if found := shown(some, plain):
                 return found
         except NothingLeft as nothing:
             note = f"The answer is: {'0' if _COUNT.search(plain) else 'none'}. {nothing}"

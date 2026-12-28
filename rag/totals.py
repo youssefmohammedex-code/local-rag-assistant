@@ -13,6 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from rag.citations import _STOPWORDS, content_words, word_forms
 from rag.extremes import (
+    _ID,
     FILLER,
     MIN_ROWS,
     NUMBER,
@@ -43,7 +44,7 @@ _LISTS = re.compile(r"\b(?:which|what|list|show|name)\b", re.I)
 _AMOUNT = r"(?P<sign{0}>[$€£¥]?)\s?(?P<number{0}>\d[\d,]*(?:\.\d+)?)\s?(?P<percent{0}>%?)"
 _BETWEEN = re.compile(rf"\b(?:between\s+{_AMOUNT.format(1)}\s*and|from\s+{_AMOUNT.format(2)}\s*to)\s+{_AMOUNT.format(3)}(?![.,]?\w)", re.I)
 # "per city", "for each city", "in every city"; "by city" unless one of the others is there, and then "by train" is not a group.
-_EACH = re.compile(r"\b(?:per|(?:(?:for|in|of|at|to|from|on|with|by)\s+)?(?:each|every)(?:\s+(?:one\s+)?of\s+the)?)\s+([^\W\d][\w'-]*)", re.I)
+_EACH = re.compile(r"\b(?:per|(?:(?:for|in|of|at|to|from|on|with|by)\s+)?(?:each|every)(?:\s+(?:one\s+)?of\s+the)?(?:\s+(?:listed|different|single))?)\s+([^\W\d][\w'-]*)", re.I)
 _BY = re.compile(r"\bby\s+([^\W\d][\w'-]*)", re.I)
 _BEST = re.compile(r"(?<!\bat )\b(?:(?P<max>highest|largest|biggest|greatest|most|maximum)|(?P<min>lowest|smallest|least|fewest|minimum))\b", re.I)
 _COMMON = re.compile(r"\b(?P<which>most|least) (?:common|frequent)\s+([^\W\d][\w'-]*)", re.I)
@@ -64,7 +65,7 @@ _OTHER = re.compile(r"\b(?:how|why|when|not|no|without|except|excluding|besides|
                     r"at least|at most|more|less|fewer|half|twice)\b", re.I)
 _AND_COUNT = re.compile(r"\band\s+(?:the\s+)?(?:how many|(?:total |overall )?(?:number|count) of)\b", re.I)  # two questions in one
 _YEAR = re.compile(r"(?:19|20)\d\d")
-_QUANTITY = re.compile(r"\b(?:stock|quantity|qty|units?|pieces|amount|number|on hand|available|inventory)\b", re.I)
+_QUANTITY = re.compile(r"\b(?:stock|quantity|qty|units?|pieces|amount|on hand|available|inventory)\b|^\W*number\b", re.I)
 _AS_ROWS = re.compile(r"\b(?:list(?:ed)?|table|different|distinct|kinds?|types?|rows?|entries)\b", re.I)
 _FILLER = FILLER | set("different distinct unique together exactly go goes went take takes took make makes made contain contains include "
                        "includes included".split())
@@ -256,6 +257,9 @@ def _group_column(group: str, asked: Asked, table: FullTable, numeric: Container
     if len(named) != 1:
         return None
     # "Cost per day" is a rate. Of the columns of numbers, only years are groups.
+    if asked.what == "count" and not asked.best and named[0] in numeric and group.lower() == table.names[named[0]].strip().lower() and (
+            all(re.fullmatch(r"\d{1,3}", r[named[0]]) for r in table.rows) and 2 * len({r[named[0]] for r in table.rows}) <= len(table.rows)):
+        return named[0]  # "for each grade": 9, 10, 11 and 12
     return named[0] if named[0] not in numeric or all(_YEAR.fullmatch(r[named[0]].strip()) for r in table.rows) else None
 
 
@@ -287,7 +291,8 @@ def _per_group(asked: Asked, what: str, table: FullTable, by: list[int], column:
     results: dict[str, Decimal] = {}
     names: dict[str, str] = {}  # of the rows with the highest or lowest number
     if what == "count":
-        if (targets := _things_counted(asked.counted, table, {*by, column})) is None:
+        counted = asked.counted - match_words(asked.counted, " ".join(table.names[i] for i in by))  # "cartoons directed by each director"
+        if (targets := _things_counted(counted or asked.counted, table, {*by, column})) is None:
             return None
         first = targets[0]
         for g, of in members.items():
@@ -449,6 +454,10 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
         if (counted := _things_counted(asked.counted, table, numeric)) is None:
             return None
         target, named_so = counted
+        if not named_so and re.search(r"\b(?:different|distinct)\b", question, re.I) and any(match_words(asked.counted, name) for name in table.names):
+            return None  # "How many different degree names are there?": not the number of degrees
+        if named_so and re.search(r"\bnames?\b", question, re.I) and _ID.search(table.names[target]):
+            return None
         if not asked.limits and not _AS_ROWS.search(question) and any(_QUANTITY.search(table.names[i]) for i in numeric):
             return None  # "How many valves do we have?": the rows with valves, or their stock?
         if named_so:
