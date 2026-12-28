@@ -12,6 +12,7 @@ from rag.dates import may_ask_dates
 from rag.extremes import FullTable, asked_extremes, match_words, names_table, whole_tables
 from rag.followup import REFERENCE_WORDS
 from rag.listed import may_list
+from rag.shares import may_share, share_shown
 from rag.store import Hit, VectorStore
 from rag.totals import asked_totals
 from rag.wording import may_reword
@@ -21,7 +22,7 @@ _POINTS_BACK = re.compile(r"\b(?:it|its|their|this|that|same|other|others|what a
 
 
 def may_work_out(question: str) -> bool:
-    return bool(asked_extremes(question)) or asked_totals(question) is not None or may_have_condition(question) or may_list(question) or may_ask_dates(question) or may_reword(question)
+    return may_share(question) or bool(asked_extremes(question)) or asked_totals(question) is not None or may_have_condition(question) or may_list(question) or may_ask_dates(question) or may_reword(question)
 
 
 def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[Hit]:
@@ -37,7 +38,7 @@ def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[H
         seen.add((h.source, h.section))
         for page, names, rows in whole_tables(store.section_texts(h.source, h.section)):
             table = FullTable(h.source, page, h.section, names, rows)
-            if found := worked_out(table, question):
+            if found := share_shown(table, question) or worked_out(table, question):
                 answers.append((h, page, found, table))
     if len(answers) > 1:  # "How many teachers are there?": the table of teachers, not the one of courses with a column "Teacher"
         answers = [a for a in answers if names_table(content_words(question), a[3])]
