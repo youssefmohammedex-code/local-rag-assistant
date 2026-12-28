@@ -54,6 +54,7 @@ _SECOND = re.compile(r"\s*(?:,|/|&|\band\b)\s*(?:(?:by|per|(?:for\s+)?(?:each|ev
 _ALSO = re.compile(r"\s*(?:,|&|,?\s*\band\b)\s*(?:the\s+)?", re.I)  # "the average and the median"
 _WHICH = re.compile(r"\b(?:which|what)\s+([^\W\d][\w'-]*)", re.I)
 _WHAT_IS = re.compile(r"\bwhat\s+(?:is|was|are|were)\s+the\s+([^\W\d][\w'-]*)\s+(?=(?:that|with|where|which|in)\b)", re.I)
+_WHAT_ARE = re.compile(r"^\W*(?:(?:what|which)\s+(?:are|were)|(?:please\s+)?(?:list|show|give|name|find)(?:\s+me)?)\s+(?:(?:all|of|the|different|distinct|unique)\s+)*([^\W\d][\w'-]*)", re.I)
 _LIMIT = re.compile(r"\b(?:(?P<ge>at least|no less than|not less than)|(?P<le>at most|no more than|not more than|up to)|"
                     r"(?P<gt>(?:more|greater|higher|larger|bigger) than|above|over|exceed(?:s|ed|ing)?)|"
                     r"(?P<lt>(?:less|fewer|lower|smaller) than|below|under))\s+"
@@ -514,8 +515,9 @@ def _things_counted(counted: set[str], table: FullTable, leave: Container[int | 
 
 def _kind_asked(asked: Asked, question: str, table: FullTable, numeric: Container[int]) -> int | None:
     """The column that a question's "which" is about, when it is not the first."""
-    which = _WHICH.search(question)
-    return _group_column(which[1], asked, table, numeric) if which else None
+    which = _WHAT_ARE.match(question) or _WHICH.search(question)
+    kind = _group_column(which[1], asked, table, numeric) if which else None
+    return None if kind == label(table) else kind
 
 
 def _groups_counted(asked: Asked, question: str, table: FullTable, numeric: Container[int]) -> tuple[Asked, list[int]] | None:

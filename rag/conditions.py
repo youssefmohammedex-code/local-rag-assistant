@@ -47,6 +47,7 @@ from rag.totals import (
     _written,
     totals_shown,
 )
+from rag.unnamed import limits_named
 from rag.wording import code_for_name, counts_shown, joined_words, one_compared
 
 MAX_CONDITIONS = 3
@@ -413,7 +414,7 @@ def conditioned(question: str, table: FullTable) -> list[tuple[str, FullTable]]:
 
 def worked_out(table: FullTable, question: str) -> list[tuple[str, str]]:
     """[(what the prompt says, the passage)] for a table that answers the question, over all its rows or over some of them."""
-    question = joined_words(question, table)
+    question = limits_named(joined_words(question, table), table)
     if (chosen := flagged(question, table)) is None:
         return []
     question, table = chosen
