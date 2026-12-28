@@ -436,7 +436,7 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
     if by:
         single = len(by) == 1 and len({table.rows[r][by[0]].casefold() for r in meant[0]}) == len(meant[0])
         if not (single and what in ("average", "median") and not asked.best and not asked.results_limited):  # "the average cost per trip" is that of all trips
-            counts_rows = what == "count" and any(_QUANTITY.search(table.names[i]) for i in numeric)
+            counts_rows = what == "count" and has_stock(table, numeric)
             over = f"{which} of the table{where}{condition}{empty}{' (rows are counted, not what is in stock)' if counts_rows else ''}"
             return _per_group(asked, what, table, by, column, meant[0], values, unit, over)
     if what == "rows" and column is not None:
@@ -462,7 +462,7 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
             return None  # "How many different degree names are there?": not the number of degrees
         if named_so and re.search(r"\bnames?\b", question, re.I) and _ID.search(table.names[target]):
             return None
-        if not asked.limits and not _AS_ROWS.search(question) and any(_QUANTITY.search(table.names[i]) for i in numeric):
+        if not asked.limits and not _AS_ROWS.search(question) and has_stock(table, numeric):
             return None  # "How many valves do we have?": the rows with valves, or their stock?
         if named_so:
             different = {table.rows[r][target] for r in rows} - {""}
@@ -483,6 +483,11 @@ def work_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
         results.append((each, f"{_written(result, unit)}{' (rounded)' if rounded else ''}"))
     over = f"{table.names[column]} of {which} of the table{where}{condition}{empty}"
     return f"The {what} {over} is {results[0][1]}{''.join(f', and the {each} is {result}' for each, result in results[1:])}.", []
+
+
+def has_stock(table: FullTable, numeric: Container[int]) -> bool:
+    """Is there a column that says how many there are of each? An "Amount" in euros is none."""
+    return any(i in numeric and _QUANTITY.search(name) and not _unit([r[i] for r in table.rows])[0] for i, name in enumerate(table.names))
 
 
 def _things_counted(counted: set[str], table: FullTable, leave: Container[int | None]) -> tuple[int, bool] | None:

@@ -29,6 +29,7 @@ from rag.extremes import (
     numbers,
     without_summaries,
 )
+from rag.flags import flagged
 from rag.listed import list_shown, may_list
 from rag.totals import (
     _AVERAGE,
@@ -365,8 +366,8 @@ def _agree(conditions: list[Condition]) -> bool:
 
 def _applied(question: str, table: FullTable, conditions: list[Condition]) -> tuple[str, FullTable]:
     """(the question without the conditions, the table with only the rows that meet them)"""
-    rows = set(range(len(table.rows)))
-    said = []
+    rows = set(range(len(table.rows))) if table.only is None else set(table.only)
+    said = [] if table.only is None else [table.condition.removeprefix(" with ")]
     for c in conditions:
         if c.cells is not None:
             held = [r[c.column].casefold().strip() for r in table.rows]
@@ -413,11 +414,20 @@ def conditioned(question: str, table: FullTable) -> list[tuple[str, FullTable]]:
 def worked_out(table: FullTable, question: str) -> list[tuple[str, str]]:
     """[(what the prompt says, the passage)] for a table that answers the question, over all its rows or over some of them."""
     question = joined_words(question, table)
-    if found := counts_shown(table, question) or totals_shown(table, question):
-        return [] if code_for_name(question, found[0][0]) else found
+    if (chosen := flagged(question, table)) is None:
+        return []
+    question, table = chosen
+    try:
+        if found := (table.only is None and counts_shown(table, question)) or totals_shown(table, question):
+            return [] if code_for_name(question, found[0][0]) else found
+    except NothingLeft:
+        return []
     question = one_compared(question, table) or question
-    if found := extremes_shown(table, question) or dates_shown(table, question) or list_shown(table, question):
-        return found
+    try:
+        if found := extremes_shown(table, question) or dates_shown(table, question) or list_shown(table, question):
+            return found
+    except NothingLeft:
+        return []
     if not may_have_condition(question) or _SCALED.search(question) and any(_IN_SCALE.search(x) for x in (*table.names, table.section)):
         return []  # "above 20 million" of a column "Net worth (millions)"
     ways = [(_plain(question), table), *conditioned(question, table)]
