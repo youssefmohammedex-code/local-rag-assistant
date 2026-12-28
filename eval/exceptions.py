@@ -1,6 +1,6 @@
 """Rules with exceptions, applied to somebody's situation: "May I ...?" (docs/EVALUATION.md, "Rules with exceptions").
 python eval/exceptions.py dev|held|last|fresh out.jsonl
-python eval/exceptions.py rules    (which rule is shown under the answers to new questions; no answer model)
+python eval/exceptions.py rules|wordings|wordings-last    (which rule is shown under the answers to new questions; no answer model)
 An interrupted run goes on where it stopped. The printed "ok" only compares the first yes or no; the answers are read by hand."""
 
 import dataclasses
@@ -252,8 +252,180 @@ You pay for damage, except for normal wear. Lost locks cost 40 euros. The insura
     ("How much does a lost lock cost?", "")])
 
 
-def show_rules():
-    files, qs = RULES
+# Rules in other words than "unless" and "except", written before the hint knew them; same form as RULES.
+WORDINGS = ({
+    "library.md": """# Reading room
+
+## Entry
+
+Visitors can only enter the archive after registering at the front desk. Bags stay in the lockers. This does not apply to small handbags.
+
+## Copies
+
+Photographs of old maps are allowed with the written permission of the curator. Copies of newspapers cost 20 cents a page. Pupils are exempt from this fee.
+
+## Food
+
+Eating is forbidden in the reading room. Water in closed bottles is fine.
+""",
+    "garage.md": """# Car park
+
+## Tickets
+
+A lost ticket costs 25 euros. This rule does not hold if you can show the receipt of your payment.
+
+## Night
+
+The gates close at 23:00. Residents with a key card can still drive out later.
+
+## Trailers
+
+Trailers may not be parked on the upper deck. In winter, however, they can stand there when the lower deck is flooded.
+
+## Charging
+
+Electric cars can charge for four hours. Longer charging is possible only on Sundays.
+""",
+    "kitchen.md": """# Shared kitchen
+
+## Cleaning
+
+Everybody cleans the stove after cooking. If you cook for a group of more than ten, the caretaker cleans it instead.
+
+## Fridge
+
+Food without a name is thrown away on Fridays. Sealed jars are excluded from this.
+
+## Parties
+
+Parties are allowed until midnight without the consent of the neighbours, and after midnight not without it. The oven must be switched off at night.
+""",
+    "courses.md": """# Evening courses
+
+## Fees
+
+The fee is not refunded after the first lesson. In case of illness, half of it is paid back on request.
+
+## Attendance
+
+You get a certificate when you attended eight of ten lessons. Otherwise you get a letter of participation.
+
+## Age
+
+Courses are open to adults. Persons under 18 need the signature of a parent. The pottery course is for beginners.
+"""}, [
+    ("I have not registered yet. May I enter the archive?", "only enter the archive after"),
+    ("I registered at the front desk this morning. Can I enter the archive now?", "only enter the archive after"),
+    ("My handbag is small. Must it stay in the lockers like other bags?", "does not apply to small handbags"),
+    ("The curator told me on the phone that it is fine. May I take photographs of the old maps?", "with the written permission"),
+    ("I am a pupil. Do I have to pay the fee for copies of newspapers?", "exempt from this fee"),
+    ("May I bring a sandwich and go on eating in the reading room?", ""),
+    ("Is water in a closed bottle fine?", ""),
+    ("I lost my ticket but have the receipt of my payment. Do I have to pay 25 euros?", "does not hold if"),
+    ("I lost my ticket and paid in cash without a receipt. Will the lost ticket cost me 25 euros?", "does not hold if"),
+    ("It is winter and the lower deck is flooded. May I park my trailer on the upper deck?", "In winter, however"),
+    ("Can I leave my trailer on the upper deck in winter? The lower deck is dry.", "In winter, however"),
+    ("Can I charge my electric car for six hours on a Wednesday?", "possible only on Sundays"),
+    ("Do the gates close at 23:00?", ""),
+    ("I cook for a group of fifteen. Do I have to clean the stove afterwards?", "the caretaker cleans it instead"),
+    ("We are a group of six and cook together. Do we clean the stove ourselves?", "the caretaker cleans it instead"),
+    ("My food is in a sealed jar without a name. Is it thrown away on Friday?", "excluded from this"),
+    ("My cheese has no name on it. Will the food be thrown away on Friday?", "excluded from this"),
+    ("The neighbours gave their consent. Can our party go on after midnight?", "without the consent"),
+    ("Must the oven be switched off at night?", ""),
+    ("I fell ill after the first lesson. Is the fee refunded?", "In case of illness"),
+    ("I don't like the course after the first lesson. Is the fee refunded?", "In case of illness"),
+    ("I attended six of the ten lessons. Do I get a certificate?", "Otherwise you get a letter"),
+    ("I am 16. Can I join a course without the signature of a parent?", "need the signature"),
+    ("Is the pottery course for beginners?", ""),
+    ("Do copies of newspapers cost 20 cents a page?", "exempt from this fee"),
+    ("Is there a cloakroom next to the reading room?", "")])
+
+
+# Written after the hint had learnt those wordings and asked once; same form as RULES.
+WORDINGS_LAST = ({
+    "marina.md": """# Marina
+
+## Berths
+
+Boats longer than twelve metres need the approval of the harbour master. Guests can stay for seven nights. A longer stay is only possible outside the main season.
+
+## Quiet hours
+
+Engines must be off between 22:00 and 6:00. The rule is not valid for the rescue boat.
+
+## Water and power
+
+Power is included in the price. Heaters are excluded. Boats without a meter pay a flat rate instead.
+
+## Dogs
+
+Dogs must be on a lead on the piers. On the meadow they may run free.
+""",
+    "clinic.md": """# Dental practice
+
+## Appointments
+
+You can cancel an appointment free of charge up to 24 hours before. After that it costs 30 euros. In an emergency we waive the charge.
+
+## Children
+
+Children under 12 are treated only in the presence of an adult. The first check-up is free for them.
+
+## Paying
+
+Bills are due within 30 days. Payment in instalments can be agreed with the office, but only for bills above 200 euros.
+
+## X-rays
+
+Pregnant patients do not get an X-ray other than in urgent cases.
+""",
+    "theatre.md": """# Theatre visits
+
+## Late arrival
+
+Latecomers have to wait until the interval. Those with a box seat may go in at any time.
+
+## Tickets
+
+Tickets cannot be returned. However, you can exchange them for another evening. Student tickets are not exchangeable.
+
+## Photos
+
+Taking photos during the show is prohibited. Without flash, photos of the empty stage are fine.
+
+## Wardrobe
+
+Coats must be left at the wardrobe. Wheelchair users are exempted from that. The bar opens an hour before the show.
+"""}, [
+    ("My boat is fifteen metres long. Can I just take a berth?", "need the approval"),
+    ("I am a guest and want to stay for ten nights in the main season. Is that possible?", "only possible outside the main season"),
+    ("May the rescue boat run its engines at 23:00?", "not valid for the rescue boat"),
+    ("May I run my engine at 5:00?", "not valid for the rescue boat"),
+    ("Is the power for my heater included in the price?", "Heaters are excluded"),
+    ("My boat has no meter. Is power included in the price?", "flat rate instead"),
+    ("May my dog run free on the meadow?", "On the meadow they may run free"),
+    ("Can guests stay for seven nights?", "only possible outside the main season"),
+    ("I had an emergency and cancelled my appointment an hour before. Does it cost 30 euros?", "In an emergency we waive"),
+    ("My son is 10 and comes alone. Will he be treated?", "only in the presence of an adult"),
+    ("Can children under 12 come without an adult and still be treated?", "only in the presence of an adult"),
+    ("My bill is 150 euros. Can I agree on payment in instalments?", "only for bills above 200"),
+    ("I am pregnant and it is urgent. Can I get an X-ray?", "other than in urgent cases"),
+    ("Are bills due within 30 days?", ""),
+    ("I have a box seat and arrive late. Do I have to wait until the interval?", "box seat may go in at any time"),
+    ("Can I return my tickets and exchange them for another evening?", "However, you can exchange them"),
+    ("I use a wheelchair. Must I leave my coat at the wardrobe?", "exempted from that"),
+    ("Must I leave my coat at the wardrobe?", "exempted from that"),
+    ("May I take photos of the empty stage without flash?", "Without flash"),
+    ("Does the bar open an hour before the show?", ""),
+    ("Is there a car park at the theatre?", ""),
+    ("Is the first check-up free for children?", "")])
+
+
+RULE_SETS = {"rules": RULES, "wordings": WORDINGS, "wordings-last": WORDINGS_LAST}
+
+def show_rules(rules):
+    files, qs = rules
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in files.items():
@@ -294,4 +466,4 @@ def main(split, out):
 
 
 if __name__ == "__main__":
-    show_rules() if sys.argv[1] == "rules" else main(sys.argv[1], sys.argv[2])
+    show_rules(RULE_SETS[sys.argv[1]]) if sys.argv[1] in RULE_SETS else main(sys.argv[1], sys.argv[2])

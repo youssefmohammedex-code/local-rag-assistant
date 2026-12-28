@@ -14,8 +14,14 @@ from rag.store import Hit
 # A sentence that asks for yes or no, also after the situation: "I was ill. Are they paid?", "If I am ill, may I ...?"
 _YES_NO = re.compile(r"(?:^|[.?!,;:]\s+)(?:and |but |so |then )?(?:is|are|am|was|were|do|does|did|has|have|can|could|will|would|should|must|may|might)"
                      r"(?:n't)?\s+(?!you\b)[^.?!]*\?", re.I)
-_EXCEPTION = re.compile(r"\b(?:unless|except(?:ions?|ing)?|only (?:if|when|with|for|together|after|before)|but not|as long as|provided that|apart from)\b", re.I)
-_LEANS_BACK = re.compile(r"^(?:they|those|these|this|that|it|later|he|she|such|otherwise|in this case)\b", re.I)  # needs the sentence before it
+_EXCEPTION = re.compile(
+    r"\b(?:unless|except(?:ions?|ing)?|but not|as long as|provided that|apart from|other than (?:in|for|with|on|when|if)|exempt(?:ed)?|excluded|otherwise|however|instead(?! of)|in (?:the )?case of"
+    r"|only (?:[\w-]+ ){0,5}?(?:if|when|with|for|together|after|before|on|until|in|at|by|during|outside|inside)"  # "can only borrow a camera after the course"
+    r"|(?:do|does|did|is|are)(?: not|n't) (?:apply|hold|count|valid)"
+    r"|(?:with|without|needs?|requires?) (?:(?:the|a|an|your|their|prior|written) ){0,3}(?:consent|permission|approval|agreement|signature))\b", re.I)
+# Needs the sentence before it: "They are not paid, except ...", "Pupils are exempt from this."
+_LEANS_BACK = re.compile(r"^(?:they|(?:the|this) (?:rule|fee|charge|limit)|those|these|this|that|it|later|longer|shorter|earlier|he|she|such|a longer|otherwise|in (?:this case|(?:the )?case of))\b"
+                         r"|\bhowever, (?:they|it|this|these)\b|\b(?:it|them|this) instead\b|\b(?:apply|exempt(?:ed)?|excluded) (?:from|to|for) (?:this|these|that|it|them)\b|\b(?:exempt(?:ed)?|excluded)\W*$", re.I)
 _SENTENCE_END = re.compile(r"(?:(?<=[^\d\s][.!?])|(?<=\d\d[.!?]))\s+(?=[A-Z\"“(])")  # "before 18:00. The", but not "1. The"
 BEST_PASSAGES = 3
 MIN_SHARED = 2  # words of the question in the rule
@@ -49,7 +55,7 @@ def rules_to_check(question: str, answer: str, hits: list[Hit]) -> list[tuple[in
         for n, sentence in enumerate(sentences):
             if not _EXCEPTION.search(sentence):
                 continue
-            rule = f"{sentences[n - 1]} {sentence}" if n and _LEANS_BACK.match(sentence) else sentence
+            rule = f"{sentences[n - 1]} {sentence}" if n and _LEANS_BACK.search(sentence) else sentence
             have = all_forms(content_words(rule))
             shared = sum(bool(word_forms(w) & have) for w in asked)
             if shared >= MIN_SHARED and len(rule) <= MAX_CHARS and all(rule != r for _, _, r in found):

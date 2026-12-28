@@ -45,7 +45,7 @@ export function turnView(turn, { open, again }) {
   }
   if (turn.unsourced) answer.append(h("p", { class: "ownwords" }, turn.unsourced));
   if (turn.rules.length) {
-    answer.append(h("section", { class: "caution" }, h("h3", {}, "This rule has an exception, so check it yourself"), h("p", {}, "The model often draws the wrong conclusion from one."),
+    answer.append(h("section", { class: "caution" }, h("h3", {}, "This rule has a condition or an exception, so check it yourself"), h("p", {}, "The model often draws the wrong conclusion from one."),
       turn.rules.map((r) => h("blockquote", {}, r.text, " ", h("a", { class: "cite", href: `#${turn.name}-${r.n}`, "aria-label": `Passage ${r.n}` }, r.n)))));
   }
   const copy = h("button", {

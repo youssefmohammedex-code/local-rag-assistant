@@ -172,7 +172,7 @@ def footnote(took: str, details: list[str], checks: list[CitationCheck]) -> str:
 
 def rules_note(rules: list[tuple[int, str]]) -> str:
     quotes = "".join(f'<blockquote>{html.escape(rule)} <span class="tab">{i}</span></blockquote>' for i, rule in rules)
-    return ('<div class="rules"><b>This rule has an exception, so check it yourself</b>'
+    return ('<div class="rules"><b>This rule has a condition or an exception, so check it yourself</b>'
             f"<p>The model often draws the wrong conclusion from one.</p>{quotes}</div>")
 
 

@@ -104,7 +104,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
 
 def report_rules(question: str, answer: str, hits: list) -> None:
     if rules := rules_to_check(question, answer, hits):
-        print("\n\nThis rule has an exception. Check it yourself: the model often draws the wrong conclusion from one.")
+        print("\n\nThis rule has a condition or an exception. Check it yourself: the model often draws the wrong conclusion from one.")
         for i, rule in rules:
             print(f"  “{rule}” [{i}]")
 

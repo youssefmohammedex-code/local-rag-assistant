@@ -44,6 +44,29 @@ def test_code_and_tables_are_not_rules():
     assert rules_to_check("May the train take ten hours?", "", [Hit(text, "a.md", 1, 0.5)]) == []
 
 
+@pytest.mark.parametrize("text, question, rule", [
+    ("Late returns are blocked for a month. This does not apply if the delay was announced before.", "I announced the delay before. Am I blocked?", None),
+    ("The hall is open. Visitors can only enter the archive after registering.", "May I enter the archive without registering?",
+     "Visitors can only enter the archive after registering."),
+    ("The hall is open. A room may be sublet with the written consent of the landlord.", "My landlord gave consent on the phone. May I sublet a room?",
+     "A room may be sublet with the written consent of the landlord."),
+    ("Copies cost 20 cents. Pupils are exempt from this fee.", "Do pupils pay a fee for copies?", None),
+    ("Trailers may not stand on the upper deck. In winter, however, they can.", "Can trailers stand on the deck in winter?", None),
+    ("Power is included in the price. Heaters are excluded.", "Is the power for heaters included?", None),
+])
+def test_exceptions_in_other_words(text, question, rule):
+    """None: the whole text, because the exception makes no sense without the sentence before it."""
+    assert rules_to_check(question, "", [Hit(text, "a.md", 1, 0.5)]) == [(1, rule or text)]
+
+
+@pytest.mark.parametrize("text, question", [
+    ("Typer includes the code of Click instead of installing Click.", "Does Typer include the code of Click?"),
+    ("The gates of the car park close at 23:00.", "Do the gates of the car park close at 23:00?"),
+])
+def test_sentences_without_an_exception_are_not_shown(text, question):
+    assert rules_to_check(question, "", [Hit(text, "a.md", 1, 0.5)]) == []
+
+
 def test_the_command_line_shows_the_rule(capsys):
     report_rules("The train takes ten hours. May I fly?", "No [1].", [TRAVEL])
     assert f"“{TRAIN}” [1]" in capsys.readouterr().out
