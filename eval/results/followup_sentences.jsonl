@@ -1,0 +1,60 @@
+{"version": "before", "set": "held", "right": false, "question": "Can you leave the third one out?", "means": "sesame", "searched": "Can you leave the third one out?", "s": 8.4}
+{"version": "before", "set": "held", "right": false, "question": "How many people fit in the second one?", "means": "Library", "searched": "How many people fit in the Oak Room?", "s": 7.2}
+{"version": "before", "set": "held", "right": true, "question": "What is the limit for the second one?", "means": "head of finance", "searched": "What is the limit for the travel request approval by the head of finance?", "s": 9.3}
+{"version": "before", "set": "held", "right": false, "question": "How do I book the second one?", "means": "body scan", "searched": "How do I book the membership that includes unlimited classes, a monthly body scan, sauna access and one guest pass per month?", "s": 11.8}
+{"version": "before", "set": "held", "right": false, "question": "At what times is the last one available?", "means": "Arabic", "searched": "At what times is the hotline available last?", "s": 7.7}
+{"version": "before", "set": "held", "right": true, "question": "What does the third one do?", "means": "idna", "searched": "What does idna do?", "s": 6.6}
+{"version": "before", "set": "held", "right": true, "question": "What is the right value for the first one?", "means": "tyre pressure", "searched": "What is the right value for the tyre pressure before the first ride?", "s": 8.7}
+{"version": "before", "set": "held", "right": true, "question": "Do they have to be on a lead in the second one?", "means": "Battersea", "searched": "Do dogs have to be on a lead in Battersea Park?", "s": 9.5}
+{"version": "before", "set": "held", "right": true, "question": "Is there a fee for the latter?", "means": "credit card", "searched": "Is there a fee for paying by credit card?", "s": 6.9}
+{"version": "before", "set": "held", "right": true, "question": "Who signed the first one?", "means": "Northgate", "searched": "Which contract did Northgate Cleaning sign first?", "s": 7.3}
+{"version": "before", "set": "held", "right": true, "question": "On which floor is the first one?", "means": "Research and Development", "searched": "On which floor is the Research and Development department located?", "s": 7.9}
+{"version": "before", "set": "held", "right": true, "question": "Is lunch included in the third one?", "means": "sunset cruise", "searched": "Is lunch included in the sunset cruise?", "s": 7.4}
+{"version": "before", "set": "held", "right": false, "question": "Who made the second one?", "means": "mirror", "searched": "What made the second opening bid?", "s": 7.3}
+{"version": "before", "set": "held", "right": true, "question": "Who arranges the last one?", "means": "warehouse", "searched": "Who arranges the visit to the warehouse?", "s": 8.6}
+{"version": "before", "set": "held", "right": false, "question": "Can I wash the second one off?", "means": "Nursery Gloss", "searched": "Can I wash Aqua Matt off?", "s": 7.7}
+{"version": "before", "set": "held", "right": true, "question": "Is there a limit on the second one?", "means": "travel card", "searched": "Is there a limit on the travel card?", "s": 8.1}
+{"version": "before", "set": "held", "right": false, "question": "What is the talk of the second one about?", "means": "Li Wei", "searched": "What is the talk about that Dr. Ana Reyes, Prof. Li Wei and Sam O'Neill are giving?", "s": 11.0}
+{"version": "before", "set": "held", "right": false, "question": "Who writes the second to last one?", "means": "staff survey", "searched": "Who writes the energy audit?", "s": 6.8}
+{"version": "before", "set": "held", "right": true, "question": "What is the third one good for?", "means": "colorama", "searched": "What is colorama good for?", "s": 7.1}
+{"version": "before", "set": "held", "right": true, "question": "What is the first train to the airport?", "means": "", "searched": "What is the first train to the airport?", "s": 6.7}
+{"version": "before", "set": "held", "right": true, "question": "When is the last day to hand in an expense claim?", "means": "", "searched": "When is the last day to hand in an expense claim?", "s": 7.5}
+{"version": "before", "set": "held", "right": true, "question": "Who won the second prize in the 2019 photo contest?", "means": "", "searched": "Who won the second prize in the 2019 photo contest?", "s": 8.4}
+{"version": "now", "set": "held", "right": true, "question": "Can you leave the third one out?", "means": "sesame", "searched": "Can you leave out the sesame?", "s": 6.6}
+{"version": "now", "set": "held", "right": true, "question": "How many people fit in the second one?", "means": "Library", "searched": "How many people fit in the Library?", "s": 7.3}
+{"version": "now", "set": "held", "right": true, "question": "What is the limit for the second one?", "means": "head of finance", "searched": "What is the limit for the head of finance?", "s": 2.9}
+{"version": "now", "set": "held", "right": true, "question": "How do I book the second one?", "means": "body scan", "searched": "How do I book the monthly body scan?", "s": 2.7}
+{"version": "now", "set": "held", "right": true, "question": "At what times is the last one available?", "means": "Arabic", "searched": "At what times is the Arabic hotline available?", "s": 7.3}
+{"version": "now", "set": "held", "right": true, "question": "What does the third one do?", "means": "idna", "searched": "What does idna do?", "s": 1.8}
+{"version": "now", "set": "held", "right": true, "question": "What is the right value for the first one?", "means": "tyre pressure", "searched": "What is the right value for the tyre pressure?", "s": 2.9}
+{"version": "now", "set": "held", "right": true, "question": "Do they have to be on a lead in the second one?", "means": "Battersea", "searched": "Do dogs have to be on a lead in Battersea Park?", "s": 3.6}
+{"version": "now", "set": "held", "right": true, "question": "Is there a fee for the latter?", "means": "credit card", "searched": "Is there a fee for paying by credit card?", "s": 2.8}
+{"version": "now", "set": "held", "right": true, "question": "Who signed the first one?", "means": "Northgate", "searched": "Who signed the contract with Northgate Cleaning?", "s": 2.7}
+{"version": "now", "set": "held", "right": true, "question": "On which floor is the first one?", "means": "Research and Development", "searched": "On which floor is Research and Development?", "s": 2.4}
+{"version": "now", "set": "held", "right": true, "question": "Is lunch included in the third one?", "means": "sunset cruise", "searched": "Is lunch included in the sunset cruise?", "s": 2.7}
+{"version": "now", "set": "held", "right": true, "question": "Who made the second one?", "means": "mirror", "searched": "Who made the mirror?", "s": 1.6}
+{"version": "now", "set": "held", "right": true, "question": "Who arranges the last one?", "means": "warehouse", "searched": "Who arranges the visit to the warehouse?", "s": 2.7}
+{"version": "now", "set": "held", "right": true, "question": "Can I wash the second one off?", "means": "Nursery Gloss", "searched": "Can I wash Nursery Gloss off?", "s": 2.1}
+{"version": "now", "set": "held", "right": true, "question": "Is there a limit on the second one?", "means": "travel card", "searched": "Is there a limit on the travel card?", "s": 2.6}
+{"version": "now", "set": "held", "right": true, "question": "What is the talk of the second one about?", "means": "Li Wei", "searched": "What is Prof. Li Wei's talk about?", "s": 2.9}
+{"version": "now", "set": "held", "right": true, "question": "Who writes the second to last one?", "means": "staff survey", "searched": "Who writes the staff survey?", "s": 1.8}
+{"version": "now", "set": "held", "right": true, "question": "What is the third one good for?", "means": "colorama", "searched": "What is colorama good for?", "s": 2.1}
+{"version": "now", "set": "held", "right": true, "question": "What is the first train to the airport?", "means": "", "searched": "What is the first train to the airport?", "s": 7.0}
+{"version": "now", "set": "held", "right": true, "question": "When is the last day to hand in an expense claim?", "means": "", "searched": "When is the last day to hand in an expense claim?", "s": 7.8}
+{"version": "now", "set": "held", "right": true, "question": "Who won the second prize in the 2019 photo contest?", "means": "", "searched": "Who won the second prize in the 2019 photo contest?", "s": 8.7}
+{"version": "before", "set": "dev", "right": true, "question": "What is the second one for?", "means": "python-dateutil", "searched": "What is python-dateutil for?", "s": 10.3}
+{"version": "before", "set": "dev", "right": true, "question": "When does it leave from the third one?", "means": "Hull", "searched": "When does the night bus leave from Hull?", "s": 7.5}
+{"version": "before", "set": "dev", "right": true, "question": "What is the phone number of the first one?", "means": "Maria Lopez", "searched": "What is the phone number of Maria Lopez?", "s": 7.0}
+{"version": "before", "set": "dev", "right": true, "question": "How recent does the second one have to be?", "means": "payslip", "searched": "How recent does the recent payslip have to be?", "s": 7.8}
+{"version": "before", "set": "dev", "right": false, "question": "Does the last one keep the column types?", "means": "Parquet", "searched": "Can the last answer keep the column types when exporting to CSV, JSON or Parquet?", "s": 9.3}
+{"version": "before", "set": "dev", "right": true, "question": "How much does the latter cost?", "means": "Business", "searched": "How much does the Business plan cost?", "s": 6.7}
+{"version": "before", "set": "dev", "right": true, "question": "How long does the second step take?", "means": "descaling", "searched": "How long does the descaling cycle take?", "s": 7.2}
+{"version": "before", "set": "dev", "right": true, "question": "In which year was the first version of orjson released?", "means": "", "searched": "In which year was the first version of orjson released?", "s": 7.3}
+{"version": "now", "set": "dev", "right": true, "question": "What is the second one for?", "means": "python-dateutil", "searched": "What is python-dateutil used for?", "s": 9.2}
+{"version": "now", "set": "dev", "right": true, "question": "When does it leave from the third one?", "means": "Hull", "searched": "When does the night bus leave from Hull?", "s": 2.7}
+{"version": "now", "set": "dev", "right": true, "question": "What is the phone number of the first one?", "means": "Maria Lopez", "searched": "What is the phone number of Maria Lopez?", "s": 2.7}
+{"version": "now", "set": "dev", "right": true, "question": "How recent does the second one have to be?", "means": "payslip", "searched": "How recent does the recent payslip have to be?", "s": 3.2}
+{"version": "now", "set": "dev", "right": true, "question": "Does the last one keep the column types?", "means": "Parquet", "searched": "Does Parquet keep the column types?", "s": 2.3}
+{"version": "now", "set": "dev", "right": true, "question": "How much does the latter cost?", "means": "Business", "searched": "How much does the Business plan cost?", "s": 2.4}
+{"version": "now", "set": "dev", "right": true, "question": "How long does the second step take?", "means": "descaling", "searched": "How long does the step of running a descaling cycle take?", "s": 3.8}
+{"version": "now", "set": "dev", "right": true, "question": "In which year was the first version of orjson released?", "means": "", "searched": "In which year was the first version of orjson released?", "s": 7.8}

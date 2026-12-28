@@ -170,7 +170,7 @@ def test_the_item_an_ordinal_means_is_worked_out_in_code():
         assert referred_item(f"What does {said} do?", answer)[1] == name, said
     assert referred_item("What does the ninth one do?", answer) is None  # no such item
     assert referred_item("What does it do?", answer) is None
-    assert referred_item("What does the last one do?", "It has a, b and c.") is None  # not a list
+    assert referred_item("What does the last one do?", "It has a, b and c.") == ("last", "c")  # see test_series.py
     assert 'In this answer, "the second to last one" is: opt4' in rewrite_prompt(
         "What is the second to last one for?", ["Which options are there?"], answer)
 

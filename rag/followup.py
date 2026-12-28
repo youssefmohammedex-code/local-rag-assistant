@@ -12,6 +12,7 @@ import re
 from collections.abc import Sequence
 
 from rag.bm25 import tokenize
+from rag.series import sentence_items
 
 # Words that point back at the conversation: a rewrite replaces them ("it" and "its" are stopwords already).
 # Ordinals and "last"/"former"/"latter" point at an item of the previous answer ("What does the last one do?").
@@ -29,6 +30,9 @@ _POINTERS = re.compile(
     rf"|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,2}}?ones?\b"  # "the second deprecated one"
     rf"|\b{_ORDINAL}\s+[a-z]+\b"  # "the second function"
     rf"|\b{_YOU_SAID}", re.I)
+# "The second one" may be an item that the answer lists in a sentence; "the first train" is something else.
+_ONE_OF_THEM = re.compile(rf"\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,2}}?(?:ones?|steps?|items?|things?|options?)\b|\bthe\s+(?:former|latter)\b|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,4}}?{_YOU_SAID}", re.I)
+_EARLIER = re.compile(rf"\bback to\b|\b{_YOU_SAID}|\byour\s+(?:\w+\s+)?answer\b", re.I)  # may mean an answer before the last one
 HISTORY_TURNS = 3  # earlier questions shown to the model
 ANSWER_CHARS = 600  # how much of the last answer the rewrite sees (~150 tokens: ~4 s on a laptop CPU)
 EARLIER_ANSWER_CHARS = 250  # the same for each answer before it
@@ -84,7 +88,7 @@ def rewrite_prompt(question: str, history: list[str], last_answer: str | None = 
         shown = outline(reply or "", ANSWER_CHARS if is_last else EARLIER_ANSWER_CHARS)
         if shown:
             lines.append(f"{'Last answer' if is_last else 'Answer'} (shortened):\n{shown}")
-            if meant := referred_item(question, reply or ""):
+            if meant := referred_item(question, reply or "", in_sentence=is_last or _EARLIER.search(question) is not None):
                 lines.append('In this answer, "the {} one" is: {}'.format(*meant))
     return PROMPT.format(history="\n".join(lines), question=question, item_rule=POINTING_RULE)
 
@@ -108,11 +112,13 @@ def answer_items(answer: str) -> list[tuple[str, str]]:
     return items if len(items) > 1 else []
 
 
-def referred_item(question: str, answer: str) -> tuple[str, str] | None:
+def referred_item(question: str, answer: str, in_sentence: bool = True) -> tuple[str, str] | None:
     """(ordinal, item name) when the question says "the sixth one" or "the second to last option" and the answer is
-    a list with that item. Counting is left to code: the model miscounts, above all from the end."""
+    a list with that item, or lists it in a sentence (when that may count). Counting is left to code: the model miscounts, above all from the end."""
     found = re.search(rf"\b{_ORDINAL}\b", question, re.I)
     items = answer_items(answer)
+    if found and not items and in_sentence and _ONE_OF_THEM.search(question):
+        items = [(name, "") for name in sentence_items(_plain(_strip(answer)), found[0].lower() in ("former", "latter"))]
     if not found or not items:
         return None
     ordinal = found[0].lower().replace("-", " ")
@@ -125,7 +131,7 @@ def referred_item(question: str, answer: str) -> tuple[str, str] | None:
         index = 0
     else:
         index = (int(ordinal[:-2]) if ordinal[0].isdigit() else _NUMBER_WORDS.index(ordinal) + 1) - 1
-    return (ordinal, items[index][0]) if 0 <= index < len(items) else None
+    return (ordinal, items[index][0]) if 0 <= index < len(items) and items[index][0] else None
 
 
 def outline(answer: str, limit: int = ANSWER_CHARS) -> str:
