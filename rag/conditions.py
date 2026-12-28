@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from rag.citations import _STOPWORDS, content_words
+from rag.dates import dates_shown, may_ask_dates
 from rag.extremes import (
     _ID,
     EXTREME,
@@ -97,9 +98,9 @@ def may_have_condition(question: str) -> bool:
     """A cheap look, before any table is read."""
     question = _plain(question)
     if _MAY_CHOOSE.search(question):
-        return may_list(question) or _COUNT.search(question) is not None or any(p.search(question) for p in (_TOTAL, _AVERAGE, _MEDIAN, EXTREME))
+        return may_list(question) or _COUNT.search(question) is not None or any(p.search(question) for p in (_TOTAL, _AVERAGE, _MEDIAN, EXTREME)) or may_ask_dates(question)
     return bool((_LIMIT.search(question) or _BETWEEN.search(question) or _IN_YEAR.search(question))
-                and any(p.search(question) for p in (_COUNT, _TOTAL, _AVERAGE, _MEDIAN, EXTREME, _LISTS)))
+                and any(p.search(question) for p in (_COUNT, _TOTAL, _AVERAGE, _MEDIAN, EXTREME, _LISTS)) or may_ask_dates(question))
 
 
 def _plain(question: str) -> str:
@@ -404,12 +405,12 @@ def conditioned(question: str, table: FullTable) -> list[tuple[str, FullTable]]:
 
 def worked_out(table: FullTable, question: str) -> list[tuple[str, str]]:
     """[(what the prompt says, the passage)] for a table that answers the question, over all its rows or over some of them."""
-    if found := totals_shown(table, question) or extremes_shown(table, question) or list_shown(table, question):
+    if found := totals_shown(table, question) or extremes_shown(table, question) or dates_shown(table, question) or list_shown(table, question):
         return found
     if not may_have_condition(question) or _SCALED.search(question) and any(_IN_SCALE.search(x) for x in (*table.names, table.section)):
         return []  # "above 20 million" of a column "Net worth (millions)"
     ways = [(_plain(question), table), *conditioned(question, table)]
-    for shown, (plain, some) in [(s, way) for s in (totals_shown, extremes_shown, list_shown) for way in ways]:
+    for shown, (plain, some) in [(s, way) for s in (totals_shown, extremes_shown, dates_shown, list_shown) for way in ways]:
         try:
             if found := shown(some, plain):
                 return found

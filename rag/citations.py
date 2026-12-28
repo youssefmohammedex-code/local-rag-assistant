@@ -309,10 +309,25 @@ def fix_leaked_id_links(answer: str, n_passages: int, passages: list[str] | None
     return re.sub(r"(\[\d+\])([.,;]?)[ \t]*\1", r"\1\2", answer)  # "#14136 [12]. [12]" -> "#14136 [12]."
 
 
+_ROUND = re.compile(r"(?<=\w)[ \t]+\((\d{1,2})\)")
+
+
+def round_citations(answer: str, n_passages: int, passages: list[str] | None = None) -> str:
+    """"Robert Craft (1), Antal Brown (1), ... [1]" becomes "Robert Craft [1], ...": going through a list, qwen2.5:7b wrote its citation in round
+    brackets, which reads like a number that belongs to the name. Only the same number three times or more, of a passage that the answer also cites
+    the right way, and that no passage writes like this."""
+    found = _ROUND.findall(answer)
+    if len(found) < 3 or len(set(found)) > 1 or not 1 <= int(found[0]) <= n_passages:
+        return answer
+    if int(found[0]) not in {int(n) for m in _CITATION.finditer(answer) for n in re.findall(r"\d+", m[1])} or any(f"({found[0]})" in p for p in passages or []):
+        return answer
+    return _ROUND.sub(r" [\1]", answer)
+
+
 def tidy_citations(answer: str, n_passages: int, passages: list[str] | None = None) -> str:
     """Every clean-up of a finished answer's citations. `passages`: the texts of the passages
     in prompt order, to restore links the model broke."""
-    answer = drop_stray_refusal(answer)
+    answer = round_citations(drop_stray_refusal(answer), n_passages, passages)
     return move_code_citations(fix_leaked_id_links(answer, n_passages, passages), n_passages)
 
 

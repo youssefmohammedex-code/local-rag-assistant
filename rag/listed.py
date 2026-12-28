@@ -7,9 +7,9 @@ for by the table."""
 from __future__ import annotations
 
 import re
-from datetime import date
 
 from rag.citations import all_forms, content_words, word_forms
+from rag.dates import comparable, day, days
 from rag.extremes import (
     _ID,
     EXTREME,
@@ -56,28 +56,10 @@ _NAMES = re.compile(r"\b(?:names?|titles?|who)\b", re.I)
 _ONE = re.compile(r"^\W*(?:what|which)\s+(?:is|was)\b(?!.*\b(?:each|every|all)\b)", re.I)
 _FILLER = FILLER | set("different distinct include including included also well along together respective corresponding listing order sort sorted ordered "
                        "arranged ranked detail details information live lives living".split())
-_MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
 
 
 def may_list(question: str) -> bool:
     return bool(_ASKS.match(question))
-
-
-def _day(cell: str) -> tuple[int, int, int, str] | None:
-    """A date as something to sort by: "2018-03-25 06:58:44", "14 April 1205", "September 24, 2007", "June 1205"."""
-    if m := re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d:\d\d(?::\d\d)?.*))?", cell):
-        year, month, day, time = int(m[1]), int(m[2]), int(m[3]), m[4] or ""
-    elif (m := re.fullmatch(r"(?:(\d{1,2})\.? )?([A-Za-z]{3,9})\.?,? (\d{4})", cell)) and m[2][:3].lower() in _MONTHS:
-        year, month, day, time = int(m[3]), _MONTHS[m[2][:3].lower()], int(m[1] or 1), ""
-    elif (m := re.fullmatch(r"([A-Za-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})", cell)) and m[1][:3].lower() in _MONTHS:
-        year, month, day, time = int(m[3]), _MONTHS[m[1][:3].lower()], int(m[2]), ""
-    else:
-        return None
-    try:
-        date(year, month, day)
-    except ValueError:
-        return None
-    return year, month, day, time
 
 
 def _columns(words: set[str], table: FullTable) -> tuple[list[int], set[str]] | None:
@@ -162,10 +144,12 @@ def _sorted(rows: list[int], column: int, down: bool, letters: bool, table: Full
         keys = {r: n for r in rows if (n := numeric[column][r]) is not None}
     else:
         filled = {r: c for r, c in cells.items() if c}
-        days = {r: _day(c) for r, c in filled.items()}
-        if all(days.values()):
-            keys = dict(days)
-        elif any(days.values()) or re.search(r"\b(?:date|day|time|year)\b", table.names[column], re.I):
+        found = days(list(filled.values()))
+        if found and all(found):
+            if not comparable(sorted(d for d in found if d)):
+                return None
+            keys = dict(zip(filled, found, strict=True))
+        elif any(day(c) for c in filled.values()) or re.search(r"\b(?:date|day|time|year)\b", table.names[column], re.I):
             return None  # "14 April" and "spring 1205"
         elif not letters and any(re.search(r"\d", c) for c in filled.values()):
             return None  # "10 kg" after "9 kg"
