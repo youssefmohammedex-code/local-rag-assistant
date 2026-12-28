@@ -2101,6 +2101,42 @@ Before, the model took the latest date of the passages that it had been shown, o
 
 **Not covered:** "the last visit to each machine", "the second most recent", and versions, because the version released last may be an update of an older one.
 
+### Columns that say yes or no
+
+"Which customer has the most paid orders?" was worked out over **all** orders: "paid" is the name of a column, so the word counted as known, and it chose nothing. The result looked certain and answered another question. Trick questions about shares (next section) found it.
+
+`rag/flags.py` recognises columns that hold both answers (yes/no, Y/N, true/false, ticks). "Paid orders", "were not paid", "without a balcony", "uninsured" and "where pets are allowed" now choose rows. An empty cell means no only next to ticks; otherwise it is left out, and the result says so.
+Used in another way ("the balcony size", "a balcony or furnished"), nothing is worked out.
+
+`eval/table_flags.py` has two made-up tables to work with and two others, written before the code. Real answers to the 12 questions about the second pair, all read (`eval/results/table_flags_answers.jsonl`):
+
+| | Before | First run | Now |
+|---|---|---|---|
+| Right answers | 0 of 12 | **11 of 12** | 12 of 12 |
+| Average time | 29 s | 12 s | 14 s |
+
+The code had all 12 results right at its first run. Once the model said "I don't know" to "16 rows with Projector: no"; "16 rows with no under Projector" is understood. The first count gave the old version 2 right answers, but one names the right sport with a wrong number, and the other says 12 rooms instead of 16.
+
+**Not covered:** other wordings such as "flats that allow pets", and columns with a third answer ("partly").
+
+### Shares
+
+"What percentage of the trips were by train?" is two questions that the code can already answer: how many trips were by train, and how many trips there are. `rag/shares.py` asks both and divides, also for sums ("Oslo's share of the total cost") and for each group ("the percentage of shows per genre").
+Both parts have to be clear by the same rules as before, and count the same things.
+
+`eval/table_shares.py`: 8 questions to work with, and 14 about two other tables, written before the code. At the first run the code had 11 of the 14 right and none wrong; "took place in" and "works in" were added after that. Real answers, all read (`eval/results/table_shares_answers.jsonl`):
+
+| 14 questions on unseen tables | Before | Now |
+|---|---|---|
+| Right answers | 0 | **13** |
+| Average time | 84 s | 29 s |
+
+Before, the model added up the rows it was shown, for up to two and a half minutes, and got 60% instead of 35.6%. The one that is still wrong gets no result: "earned more than €15,000" doesn't name the column "Earnings" clearly enough.
+
+**Nothing is said** when a part isn't in the table ("were cancelled"), for a column with losses, where a share means little, and when the table has percentages of its own. The earlier table questions (42 + 43 and 801 of Spider, 512 ordinary ones) give the same results as before both changes.
+
+**Not covered:** "how many percent more than last year", and shares of a share.
+
 ### 834 unseen table questions
 
 The sections above end with rules that were written after reading the questions. For a fair test, the rest of the [Spider](#table-questions-by-other-people) development set was used: 834 questions about the same 20 databases, none of them read before. One half (10 databases, 500 questions) was opened to
