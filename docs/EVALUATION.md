@@ -2131,7 +2131,7 @@ Both parts have to be clear by the same rules as before, and count the same thin
 | Right answers | 0 | **13** |
 | Average time | 84 s | 29 s |
 
-Before, the model added up the rows it was shown, for up to two and a half minutes, and got 60% instead of 35.6%. The one that is still wrong gets no result: "earned more than €15,000" doesn't name the column "Earnings" clearly enough.
+Before, the model added up the rows it was shown, for up to two and a half minutes, and got 60% instead of 35.6%. The one that is still wrong gets no result: "earned more than €15,000" doesn't name the column "Earnings" clearly enough. It is right since [limits without a column](#limits-without-a-column).
 
 **Nothing is said** when a part isn't in the table ("were cancelled"), for a column with losses, where a share means little, and when the table has percentages of its own. The earlier table questions (42 + 43 and 801 of Spider, 512 ordinary ones) give the same results as before both changes.
 
@@ -2152,12 +2152,33 @@ Before, two answers named the right group, but with made-up totals, so they aren
 
 **When the question has it the wrong way round, the answer says so.** Asked how many more nurses work the day shift, when 6 fewer do, the old version said "3 more". Now it says "not more but 6 fewer".
 
-The question that is still wrong is "How many more nurses over 50 ...": nothing says that 50 is an age, so there is no result and the model guesses.
+The question that is still wrong is "How many more nurses over 50 ...": nothing says that 50 is an age, so there is no result and the model guesses. The next section is about that.
 
 **Nothing is said** when it isn't clear what to compare: "How much more does a trip to Oslo cost?" (an average?), "the cost in 2022" (total or average?), "seals than valves" of a table that also has their stock, three groups, two groups in different years, or "the percentage difference between" two of them (a percentage of which one?).
 Trick questions found the mistake with the stock in the first draft. The earlier table questions give the same results as before, and none of 512 ordinary and 834 Spider questions gets a comparison.
 
 **Not covered:** "how many times more", "than last year" without the year, and more than two groups.
+
+### Limits without a column
+
+"Nurses over 50" doesn't say that 50 is an age, and "earned more than €15,000" doesn't say which column holds the earnings. Both had no result before. `rag/unnamed.py` writes the name of the column into the question, and the rules for limits decide the rest. It is careful about it:
+
+- A bare number is an age only for people ("members over 60"), if the table has one column with ages. For anything else the question has to say so ("aged", "years old"). "Orders over 50" are not 50 years old, and "over 50 hours" is no age either.
+- A verb has to fit the name of a column with that currency: "earned" a salary or takings, "pay" a fee or a rent. "Films that cost more than €15,000" is not about their takings.
+
+`eval/table_unnamed.py`: 6 questions to work with, and 12 about two other tables, written before the code. At its first run the code had 11 of the 12 results right, and none wrong. Real answers, all read (`eval/results/table_unnamed_answers.jsonl`):
+
+| 12 questions on unseen tables | Before | Now |
+|---|---|---|
+| Right answers | 1 | **11** |
+| Average time | 58 s | 13 s |
+
+Before, one answer said that no member is under 18, and that the youngest is 15. The one right answer was for "older than 65", which the code knew already. "How long were the films that earned under €10,000 on average?" still gets no result, because "how long" doesn't name the column "Minutes".
+The two questions that the last two sections left open are right now as well.
+
+**The Spider questions found a mistake.** "What are the different countries with singers above age 20?" listed the singers instead of their countries. "Which countries ..." was right before, and now both are. Of the 834 questions, 3 more get a right result, none a new wrong one, and none of the 512 ordinary questions gets a result.
+
+**Not covered:** "people" in a table of employees, "older than the average", and ages of things without the word ("machines over 10").
 
 ### 834 unseen table questions
 
