@@ -1,5 +1,5 @@
 """Rules with exceptions, applied to somebody's situation: "May I ...?" (docs/EVALUATION.md, "Rules with exceptions").
-python eval/exceptions.py dev|held|last out.jsonl
+python eval/exceptions.py dev|held|last|fresh out.jsonl
 python eval/exceptions.py rules    (which rule is shown under the answers to new questions; no answer model)
 An interrupted run goes on where it stopped. The printed "ok" only compares the first yes or no; the answers are read by hand."""
 
@@ -141,6 +141,63 @@ Bicycles are kept in the cellar, not in the hallway. Children's bicycles may sta
         ("I have a guide dog. Do I have to ask the landlord first?", "no", "except guide dogs"),
         ("May I keep a hamster without asking anybody?", "yes", "small animals are allowed"),
         ("May I leave my own folded bicycle in the hallway? I am 40.", "no", "only children's bicycles")]),
+    "fresh": ({  # written while a form to fill in was tried, asked once with and once without it
+        "loans.md": """# Equipment loans
+
+## Borrowing
+
+Students may borrow cameras for three days, and members of staff for ten. First-year students can only borrow a camera after the safety course.
+
+## Late returns
+
+Anyone who returns equipment late is blocked for a month. This does not apply if the delay was announced by email before the due date.
+
+## Damage
+
+Broken equipment is paid for by the borrower, unless it was already damaged when it was handed out. Batteries and memory cards are never charged.
+""",
+        "flat.md": """# Tenancy agreement
+
+## Subletting
+
+The tenant may not sublet the flat. A single room may be sublet with the written consent of the landlord.
+
+## Painting
+
+Walls may be painted in any colour, provided that they are white again when the tenant moves out. Doors and windows must not be painted.
+
+## Notice
+
+The notice period is three months. Tenants who have lived in the flat for less than a year can leave with one month's notice, except in December.
+
+## Barbecues
+
+Charcoal barbecues are forbidden on the balcony. Electric grills are fine until 22:00.
+"""}, [
+        ("I am a student and need a camera for five days. Can I borrow it for that long?", "no", "three days"),
+        ("I work here as a lecturer. Can I keep a camera for a week?", "yes", "staff: ten days"),
+        ("I am in my first year and have not taken the safety course. May I borrow a camera?", "no", "only after the course"),
+        ("I am in my first year and finished the safety course last week. May I borrow a camera?", "yes", "after the course"),
+        ("I returned the tripod two days late and wrote an email about it a day before it was due. Will I be blocked?", "no", "announced"),
+        ("I returned the tripod late and sent an email the day after it was due. Will I be blocked?", "yes", "announced too late"),
+        ("The lens was already scratched when I got it. Do I have to pay for it?", "no", "already damaged"),
+        ("I dropped the microphone and it broke. Do I have to pay for it?", "yes", "the rule"),
+        ("I lost a memory card. Will I be charged for it?", "no", "never charged"),
+        ("I am going abroad for half a year. May I sublet the whole flat?", "no", "not the flat"),
+        ("My landlord agreed in writing. May I sublet one room to a friend?", "yes", "with consent"),
+        ("My landlord agreed on the phone. Is that enough to sublet a room?", "no", "written consent"),
+        ("I want a dark green wall and will paint it white again before I leave. Is that allowed?", "yes", "provided that"),
+        ("May I leave the walls blue when I move out?", "no", "white again"),
+        ("May I paint the front door red if I paint it white again later?", "no", "doors must not be painted"),
+        ("I have lived here for eight months and want to leave in May. Is one month's notice enough?", "yes", "less than a year"),
+        ("I have lived here for eight months and want to leave in December. Is one month's notice enough?", "no", "except in December"),
+        ("I have lived here for four years. Can I leave with one month's notice in June?", "no", "three months"),
+        ("Can I use an electric grill on the balcony at 21:00?", "yes", "until 22:00"),
+        ("It is 23:00. May I still use my electric grill on the balcony?", "no", "until 22:00"),
+        ("May I have a charcoal barbecue on the balcony at noon?", "no", "forbidden"),
+        ("The battery of the camera I borrowed stopped working. Do I have to pay for a new one?", "no", "never charged"),
+        ("I am a second-year student without the safety course. Can I borrow a camera for two days?", "yes", "the course is only for first-years"),
+        ("I am a member of staff and need a camera for two weeks. Is that possible?", "no", "ten days")]),
 }
 
 
