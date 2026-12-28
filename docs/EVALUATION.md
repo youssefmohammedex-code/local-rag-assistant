@@ -65,6 +65,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Table questions by other people](#table-questions-by-other-people)
   - [Lists of rows](#lists-of-rows)
   - [First and latest dates](#first-and-latest-dates)
+  - [834 unseen table questions](#834-unseen-table-questions)
   - [Two versions of one document](#two-versions-of-one-document)
   - [Rules with exceptions](#rules-with-exceptions)
   - [Unrelated documents](#unrelated-documents)
@@ -2099,6 +2100,37 @@ Before, the model took the latest date of the passages that it had been shown, o
 "Next visit"; that last mistake was in the first draft, and misleading questions found it. As before, none of the 512 ordinary questions gets a result.
 
 **Not covered:** "the last visit to each machine", "the second most recent", and versions, because the version released last may be an update of an older one.
+
+### 834 unseen table questions
+
+The sections above end with rules that were written after reading the questions. For a fair test, the rest of the [Spider](#table-questions-by-other-people) development set was used: 834 questions about the same 20 databases, none of them read before. One half (10 databases, 500 questions) was opened to
+work with; the other (10 databases, 334 questions) stayed closed until the code was committed. Questions about longer tables than 450 rows are left out, which leaves 801: 411 about one table and 390 that need several.
+
+**The code as it was, on both halves:** 142 results, 132 right (**93%**) and 10 not. The first count said 135: the check accepts a result that has the right number anywhere in it, so every result was then read or compared more strictly. The ones that were not right:
+
+- "the number of cartoones written by Joseph Kuhr" and "List all cartoon directed by Ben Jones" (twice) were about the entries of the column that the question gives: 1 instead of 2, and "Ben Jones".
+- "the total number of matches" was the sum of the match numbers, and "the best rank" a list of all rows.
+- "How many different degrees are offered?" counted the degree programs of the students, and "the section named h" gave all sections.
+- "houses or apartments with more than 1 room" can be read in two ways.
+- Two right rows were named by a code or an ID, where the question asks for the name, which only another table has.
+
+**What was changed** with the open half: `rag/wording.py` reads other wordings of counts ("the offices and the number of employees in each", "grades with 4 or more students", "the year with the fewest matches"), "the horsepower of the car with the highest weight", "cars produced in 1974" and "high schoolers" of a table "Highschooler".
+
+**The closed half, opened once after that:** 66 results, 59 right and 7 not. The new wordings gave 4 more results there, all right; the 7 come from the older rules. Then they were fixed, too.
+
+| Code only, 801 questions | Results | Right |
+|---|---|---|
+| Before | 142 | 132 (93%) |
+| Now, after all fixes (no unseen score) | **169** | 168 (the last one names the right employee by ID) |
+
+The benchmark's own SQL is off for 3 of these: it compares a missing horsepower as a word, or counts it as 0. For 2 others it finds nothing because the cells have a space at the end. These results count as right.
+
+**Real answers** to 18 questions whose result has changed, the 9 of the closed half and 9 drawn from the 35 of the open one (`eval/results/table_spider_fair_answers.jsonl`, all read): 8 right before, **17 now**, in 23 s instead of 38 s on average. The one that is still wrong gets no result
+any more ("How many different degrees are offered?"), and the model guesses 5 instead of 3. Two of these answers were first given with IDs instead of names, because two names occur twice; now both are in the result.
+
+**What this says:** on tables and questions that nobody has tuned it to, expect up to about 1 in 10 of the worked-out results to be wrong or not what was asked. The prompt shows the model what was counted ("the number of different entries under Written by"), and so does the source shown with an answer.
+
+**Not covered:** the other 243 questions about one table get no result, and those that need several tables are left to the model.
 
 ### Two versions of one document
 
