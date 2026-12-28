@@ -111,3 +111,8 @@ def test_a_name_of_one_letter():
 def test_one_of_two_kinds_with_a_limit():
     assert note("What are the names of homes that are either houses or apartments with more than 2 rooms?", HOMES) == ""
     assert note("Which homes in Ghent or Lima have more than 2 rooms?", HOMES).split("\n")[1:] == ["park (Rooms: 3)", "vogue (Rooms: 4)"]
+
+
+def test_names_that_occur_twice_stand_beside_the_id():
+    pupils = FullTable("h.md", 1, "Pupils", ["ID", "Name", "Grade"], [["1", "Jo", "9"], ["2", "Al", "10"], ["3", "Jo", "11"]])
+    assert note("What is the grade of each pupil?", pupils).split("\n")[1:] == ["1 (Name: Jo; Grade: 9)", "2 (Name: Al; Grade: 10)", "3 (Name: Jo; Grade: 11)"]

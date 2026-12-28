@@ -238,6 +238,8 @@ def list_out(question: str, table: FullTable) -> tuple[str, list[str]] | None:
             if not 0 < len(entries) <= MAX_SHOWN:
                 return None
             return f"The answer is this list: the {len(entries)} different entries under {table.names[columns[0]]}, over {head}:", entries
+    if show and _ID.search(table.names[name_of]):  # two people called Gabriel: "1689 (Name: Gabriel; Grade: 9)"
+        show = [*(i for i, name in enumerate(table.names) if name.strip().lower() in ("name", "title") and i not in show), *show]
     lines = [table.rows[r][name_of] + (f" ({'; '.join(f'{table.names[i]}: {table.rows[r][i] or chr(45)}' for i in show)})" if show else "") for r in rows]
     if not show:
         lines = list(dict.fromkeys(lines))
