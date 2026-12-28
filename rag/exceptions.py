@@ -1,8 +1,8 @@
 """Yes/no questions about a rule with an exception: "The train takes ten hours. May I fly?"
 
 The model quotes "you take the train, unless the train takes more than eight hours" and may still conclude that flying is not allowed: about
-1 in 4 such answers is wrong, and none of four other prompts did better (docs/EVALUATION.md, "Rules with exceptions"). So the answer is left
-as it is, and the rule is shown under it in the document's own words, for the reader to decide."""
+1 in 4 such answers is wrong, and none of four other prompts did better; a form filled in first gained too little for its time
+(docs/EVALUATION.md, "Rules with exceptions"). So the answer is left as it is, and the rule is shown under it in the document's own words, for the reader to decide."""
 
 from __future__ import annotations
 

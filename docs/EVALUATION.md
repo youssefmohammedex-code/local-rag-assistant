@@ -2228,6 +2228,20 @@ draws the wrong conclusion from one. The sentence must be in one of the best thr
 - **The 36 questions above:** a rule is shown for 24, and for 5 of the 10 wrong answers. The other 5 are about rules without such a word ("Drilling is also not allowed on Sundays").
 - **Ordinary questions:** 1 of the 93 yes/no questions of the public question sets shows a rule, and it is the right one.
 
+**Tried and dropped: a form before the answer.** One extra call had the model fill in the facts, the rule, the exception, whether it applies, and yes, no or "not said". When it came to yes or no, the answer was told so. The form was
+shaped on the 36 questions above. Then 24 new ones (`fresh`), written before the code was finished, were asked once with and once without it. All answers were read by hand; an answer that leaves the question open counts as wrong.
+
+| | Without the form | With it |
+|---|---|---|
+| The 36 questions it was shaped on | 26 | 32 |
+| **24 new questions** | **18** | **20** |
+| Seconds per answer, new questions, average | 20 | 50 |
+
+- **The gain mostly didn't carry over:** on the new questions, three answers got better and one got worse. "I have lived here for four years. Can I leave with one month's notice?" was right before; the form said yes, and the answer followed it.
+- **It answers where the documents don't:** "I have a cold. May I skip the lab?" changed from "the passages do not specify" to "you may not skip the lab". The other 38 ordinary questions show no new mistake of this kind.
+- Two answers better out of 24 can be chance, and every such question would take 2.5 times as long. So the app doesn't have the form.
+- **The rule shown under the answer helps less here:** it appears for only 1 of the 6 wrong answers. "This does not apply if ..." is not among the words it looks for, and four of the rules have no exception or one that concerns somebody else.
+
 ### Unrelated documents
 
 With several documents in one folder, an answer about one can take facts from another. `eval/mixing.py` asks 36 questions about five folders of made-up documents (a gym next to a nursery, a pool next to a museum); the answers are in `eval/results/mixing_answers.jsonl`, read by hand.
