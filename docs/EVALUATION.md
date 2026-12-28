@@ -36,6 +36,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [FAQ items written as bold lines: not worth a chunking change yet](#faq-items-written-as-bold-lines-not-worth-a-chunking-change-yet)
   - [Faster answers: shorter prompts and loading the models early](#faster-answers-shorter-prompts-and-loading-the-models-early)
   - [Follow-ups about a long list or an older answer](#follow-ups-about-a-long-list-or-an-older-answer)
+  - [Items listed in a sentence](#items-listed-in-a-sentence)
   - [Faster list answers: only the chosen list, without borrowed text](#faster-list-answers-only-the-chosen-list-without-borrowed-text)
   - [Questions about one release: its own list first](#questions-about-one-release-its-own-list-first)
   - [List answers keep to the chosen list's text](#list-answers-keep-to-the-chosen-lists-text)
@@ -1211,11 +1212,28 @@ Searching those 14 as typed finds 9, and the hand-written questions find 12. On 
 - **Right but clumsy:** "What do I have to install to use Supports async backends?" copies the item's text. It was found at rank 1.
 
 **Limits:**
-- Items in a sentence ("NumPy, python-dateutil and tzdata") are left to the model, which still miscounts sometimes: "the second one" of that list became NumPy.
+- Items in a sentence ("NumPy, python-dateutil and tzdata") are left to the model, which still miscounts sometimes: "the second one" of that list became NumPy. (Changed, see the next section.)
 - Only the last 3 questions and their answers are considered. On the command line, `--after` takes questions only, so there are no answers to point at.
 - One person wrote the conversations and the code, and 18 held-out conversations are few. These numbers measure the rewrite and the search, not the final answers.
 
 Results: `eval/results/followups_items_{dev,heldout}.jsonl`, and the same names ending in `_1.12.0` for the version before.
+
+### Items listed in a sentence
+
+"pandas requires NumPy, python-dateutil and tzdata": now "What does the second one provide?" is about python-dateutil. `rag/series.py` finds the items in the sentence, counts them, and the rewrite prompt says which one is meant, as it did before for bulleted lists.
+
+`eval/followup_sentences.py`: 8 conversations to work with and 22 held out, written before the code. A rewrite is right if it names the item that is meant and none of the others, or leaves a question alone that points at none ("the first train to the airport").
+
+| 22 held-out conversations | Before | Now |
+|---|---|---|
+| Right item named | 14 (13 when repeated) | **22** |
+
+**Real answers made it stricter.** I wrote the 22 answers myself, and the first version found the item in all of them. In 2,162 real answers from earlier evaluations, it also took "Rain barrels are welcome and may hold up to 500 litres" for a list of two. Now two things only count as a list when they are names, are announced as a pair, or the question says "the latter".
+Half-sentences, bare numbers, "I don't know" answers and answers with two lists never count. That leaves 174 instead of 568 answers with a list. I read a sample of about 40: some 4 still hold something that nobody would point at, such as "large, multi-dimensional arrays".
+
+**Earlier conversations:** of 82, 72 get the same prompt as before. The other 10 were run again: the one that was wrong ("the second one" as NumPy) is right now, and the 9 others still name the right item. "How do I turn off rich globally to show nicely formatted errors?" is clumsy.
+
+**Limits:** this measures which item the rewrite names, not the final answers. A list in an older answer only counts when the question points back at it ("you mentioned earlier").
 
 ### Faster list answers: only the chosen list, without borrowed text
 
