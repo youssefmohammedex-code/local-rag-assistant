@@ -2135,7 +2135,29 @@ Before, the model added up the rows it was shown, for up to two and a half minut
 
 **Nothing is said** when a part isn't in the table ("were cancelled"), for a column with losses, where a share means little, and when the table has percentages of its own. The earlier table questions (42 + 43 and 801 of Spider, 512 ordinary ones) give the same results as before both changes.
 
-**Not covered:** "how many percent more than last year", and shares of a share.
+**Not covered:** shares of a share. "How many percent more than in 2021" came next.
+
+### Two groups compared
+
+"How many more trips went to Oslo than to Lima?" names two entries of one column, so it is two plain questions again. `rag/compared.py` asks the code for both and subtracts. It covers counts, totals and averages, a change from one year to another (also in percent), and "more by train or by plane?".
+
+`eval/table_compared.py`: 8 questions to work with, and 14 about two other tables, written before the code. At its first run the code had 11 of the 14 results right, none wrong and 3 missing; after three wordings were added, 13. Real answers, all read (`eval/results/table_compared_answers.jsonl`):
+
+| 14 questions on unseen tables | Before | Now |
+|---|---|---|
+| Right answers | 0 | **13** |
+| Average time | 63 s | 20 s |
+
+Before, two answers named the right group, but with made-up totals, so they aren't counted. The script's own count differs: it only looks for a name or a number, and it misses names written in small letters.
+
+**When the question has it the wrong way round, the answer says so.** Asked how many more nurses work the day shift, when 6 fewer do, the old version said "3 more". Now it says "not more but 6 fewer".
+
+The question that is still wrong is "How many more nurses over 50 ...": nothing says that 50 is an age, so there is no result and the model guesses.
+
+**Nothing is said** when it isn't clear what to compare: "How much more does a trip to Oslo cost?" (an average?), "the cost in 2022" (total or average?), "seals than valves" of a table that also has their stock, three groups, two groups in different years, or "the percentage difference between" two of them (a percentage of which one?).
+Trick questions found the mistake with the stock in the first draft. The earlier table questions give the same results as before, and none of 512 ordinary and 834 Spider questions gets a comparison.
+
+**Not covered:** "how many times more", "than last year" without the year, and more than two groups.
 
 ### 834 unseen table questions
 

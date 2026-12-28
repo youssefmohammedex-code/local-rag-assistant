@@ -46,7 +46,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, tables rebuilt from the positions of their cells, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 1169 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 1199 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -84,6 +84,7 @@ Every design decision is backed by a measurement like these, usually on question
 | 834 more questions from that benchmark, none read before: results worked out by code | 132 of 142 right (93%) at the first run; the mistakes it found are fixed |
 | First and latest dates ("the most recent security contract"), 8 questions on an unseen table | 1 → **8** right |
 | Shares ("what percentage of the trips were by train?"), 14 questions on unseen tables | 0 → **13** right, worked out by code |
+| Two groups compared ("how many more jars of honey than jam were sold?"), 14 questions on unseen tables | 0 → **13** right, worked out by code |
 | Columns that say yes or no ("how many orders were not paid?"), 12 questions on unseen tables | 0 → **11** right at the first run, 12 now |
 | Two versions of one document in the folder, 5 questions on an unseen one | 1 → **5** right |
 | Tables read back exactly from unseen PDFs, 24 tables | 9 → **24**, with every row under the right heading |
@@ -95,7 +96,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 ## Known limits
 
 - **A list question can be answered from the wrong list:** search offers two candidate lists, and the answer uses only the one the model picks. A question that names one release by its version gets that release's list first (35 of 35 held out, from 24), and so does "the latest release" or "the first release" (4 of 4 held out, from 0). Other wordings ("the previous release") still depend on similarity, and when neither list is right, the answer describes the wrong one with citations that check out.
-- **Calculations over a table only happen for clear questions:** highest, lowest, "the second highest", "the top 3", total, average, median, count and share, also per group ("per city and year"), rows or groups above, below or between limits, and all of these over some of the rows ("trips over 5 days", "since 2022"), when every word of the question fits the table. Anything else ("how much more than in 2021", two tables together) is left to the model, which can't be trusted with it.
+- **Calculations over a table only happen for clear questions:** highest, lowest, "the second highest", "the top 3", total, average, median, count, share and the difference between two groups, also per group ("per city and year"), rows or groups above, below or between limits, and all of these over some of the rows ("trips over 5 days", "since 2022"), when every word of the question fits the table. Anything else ("how many times more", two tables together) is left to the model, which can't be trusted with it.
 - **Applying a rule to your situation is unreliable:** of 60 yes/no questions about rules with exceptions or conditions, 16 were answered wrongly or left open, with correct quotes. When the rule has a wording like "unless", "does not apply" or "only after", it is shown under the answer to check yourself; that happens for 11 of the 16, twice with a rule that doesn't matter.
 - **Versions of one document are recognised by title and wording:** a new version with another title, or one that is mostly rewritten, is treated as a different document, and the answer may not say which rule is current. A list follows the newest version and says below it which parts the others word differently. "What changed?" is answered by comparing sentences, so a sentence that was only reworded is shown as a change too.
 - **Speed:** qwen2.5:7b reads a prompt at about 35–40 tokens/s and writes about 3–4 tokens/s on a laptop CPU, so a list answer spends 1–2 minutes before its first word. Ollama's thread and batch settings didn't change that measurably, and qwen2.5:3b halved the time but fell to 7 of 12 list answers complete (see EVALUATION.md, "Where the time goes"). Ordinary answers read about 14–23% fewer prompt tokens since passages skip repeated lines, list answers read only the list they are about, and the models load in the background when the app starts. A long list answer takes 2–5 minutes, and repairing a 45-item list with filler adds about 15. Only exact repeats (same question, settings and documents) come from the cache; a reworded question is answered again.
@@ -328,7 +329,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 1169 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 1199 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
