@@ -64,6 +64,7 @@ How each part of the [Local RAG Assistant](../README.md) was measured, what fail
   - [Results over some of the rows](#results-over-some-of-the-rows)
   - [Table questions by other people](#table-questions-by-other-people)
   - [Lists of rows](#lists-of-rows)
+  - [First and latest dates](#first-and-latest-dates)
   - [Two versions of one document](#two-versions-of-one-document)
   - [Rules with exceptions](#rules-with-exceptions)
   - [Unrelated documents](#unrelated-documents)
@@ -2072,12 +2073,32 @@ As before, nothing is said when it may be wrong. "Which cities do not have a lof
 | Right | 5 | **25** |
 | Average time | 72 s | 42 s |
 
-The 26th has the 12 conductors in the right order, but writes its citation as "(1)" behind every name, which reads like their years of work. All answers are in `eval/results/table_spider_lists_answers.jsonl`.
+The 26th has the 12 conductors in the right order, but writes its citation as "(1)" behind every name, which reads like their years of work (such a citation is now put into square brackets). All answers are in `eval/results/table_spider_lists_answers.jsonl`.
 
 **These questions are no unseen test:** all 69 had been read before the code was written. The checks against wrong results: the 100 Spider questions that need several tables (still 2 results, both by ID), every question asked of the other databases (4 results, each right for its table),
 512 questions of the other evaluation sets against the tables of the documents (none gets a result), and about 100 misleading questions about four made-up tables, now partly in `tests/test_listed.py`.
 
 **Not covered:** the other 43 questions, 17 of them right. Next to the lookups that work, they ask for the first or latest date, for two results at once, for a part of a word, or for something that is only clear from another table.
+
+### First and latest dates
+
+"How much did the most recent visit cost?", "When was the drill last visited?", "the five latest contracts": the model compares dates no better than other numbers. `rag/dates.py` reads a column of dates ("2024-03-05", "5 March 2024", "March 5, 2024", "05/03/2024" when the
+table shows which number is the day), finds the first or latest rows, and gives them to the model.
+
+`eval/table_dates.py` has two made-up tables: 48 service visits to work with, and 56 contracts with other wordings, written before the code saw them. The code got all 8 results of the second one right at its first run. Real answers, all read (`eval/results/table_dates_answers.jsonl`):
+
+| | Before | Now |
+|---|---|---|
+| Service visits, 7 questions (development) | 3 right | **7 right** |
+| Contracts, 8 questions (unseen) | 1 right | **8 right** |
+| Average time | 35 s | 18 s |
+
+Before, the model took the latest date of the passages that it had been shown, or simply the last row of the table. "How much does the most recent treatment cost?" of the Spider benchmark is right now, too.
+
+**Nothing is said when the date isn't clear:** "the last invoice" of a table with a date sent and a date paid, a "last inspection" when the table also has planned ones, or "05/03/2024" when no row shows the order. "The oldest employee" is not the one who started first, and "the last visit" is not about a column
+"Next visit"; that last mistake was in the first draft, and misleading questions found it. As before, none of the 512 ordinary questions gets a result.
+
+**Not covered:** "the last visit to each machine", "the second most recent", and versions, because the version released last may be an update of an older one.
 
 ### Two versions of one document
 
