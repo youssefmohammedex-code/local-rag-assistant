@@ -46,6 +46,7 @@ from rag.totals import (
     _written,
     totals_shown,
 )
+from rag.wording import code_for_name, counts_shown, joined_words, one_compared
 
 MAX_CONDITIONS = 3
 MAX_CELL = 60  # characters of a cell that a question may name
@@ -68,6 +69,7 @@ _RESULT = re.compile(r"\b(?:average|mean|median|total|combined|sum|highest|lowes
 _NUMBER_OF = re.compile(r"\b(?:number|amount) of\s+$", re.I)
 _BY = re.compile(r"\s+by\s+(?:the\s+)?([^\W\d][\w' -]*?)[\s,]*$", re.I)
 _UNCLEAR = re.compile(r"\b(?:or|not|never|neither|nor|without|except|excluding|unless|if|than|cannot)\b|n['’]t\b", re.I)
+_MADE_IN = re.compile(r"\s(?:(?:that\s+|which\s+)?(?:was|were)\s+)?(?:produced|built|made|held|played|happened|took\s+place)\s+$", re.I)
 _ROWS = frozenset(("row", "rows", "entry", "entries"))
 # "not from the USA", "in grade 9 or 10", "with 8 cylinders"
 _MAY_CHOOSE = re.compile(r"\b(?:or|not|except|excluding|other than|\d+)\b|n['’]t\b", re.I)
@@ -185,8 +187,9 @@ def _conditions(question: str, table: FullTable) -> list[Condition]:
                 continue
             when, number = match["when"].lower(), Decimal(year)
             kinds = {"after": ("gt",), "before": ("lt",), "since": ("ge",)}.get(when, ("ge",) if match["on"] else ("ge", "le"))
+            made = _MADE_IN.search(question[taken:match.start()])  # "cars produced in 1974"
             said = f"{table.names[years[0]]} {'' if len(kinds) == 2 else 'of at least ' if kinds == ('ge',) else f'{when} '}{year}"
-            out.append(Condition(match.start(), match.end(), years[0], tuple((k, number, "") for k in kinds), said))
+            out.append(Condition(taken + made.start() if made else match.start(), match.end(), years[0], tuple((k, number, "") for k in kinds), said))
             taken = match.end()
             continue
         if (limits := _limit_at(match)) is None:
@@ -405,7 +408,11 @@ def conditioned(question: str, table: FullTable) -> list[tuple[str, FullTable]]:
 
 def worked_out(table: FullTable, question: str) -> list[tuple[str, str]]:
     """[(what the prompt says, the passage)] for a table that answers the question, over all its rows or over some of them."""
-    if found := totals_shown(table, question) or extremes_shown(table, question) or dates_shown(table, question) or list_shown(table, question):
+    question = joined_words(question, table)
+    if found := counts_shown(table, question) or totals_shown(table, question):
+        return [] if code_for_name(question, found[0][0]) else found
+    question = one_compared(question, table) or question
+    if found := extremes_shown(table, question) or dates_shown(table, question) or list_shown(table, question):
         return found
     if not may_have_condition(question) or _SCALED.search(question) and any(_IN_SCALE.search(x) for x in (*table.names, table.section)):
         return []  # "above 20 million" of a column "Net worth (millions)"

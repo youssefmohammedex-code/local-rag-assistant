@@ -14,13 +14,14 @@ from rag.followup import REFERENCE_WORDS
 from rag.listed import may_list
 from rag.store import Hit, VectorStore
 from rag.totals import asked_totals
+from rag.wording import may_reword
 
 # Words that may stand for something said earlier in a conversation.
 _POINTS_BACK = re.compile(r"\b(?:it|its|their|this|that|same|other|others|what about|how about)\b|^\W*(?:and|but|or|so)\b", re.I)
 
 
 def may_work_out(question: str) -> bool:
-    return bool(asked_extremes(question)) or asked_totals(question) is not None or may_have_condition(question) or may_list(question) or may_ask_dates(question)
+    return bool(asked_extremes(question)) or asked_totals(question) is not None or may_have_condition(question) or may_list(question) or may_ask_dates(question) or may_reword(question)
 
 
 def add_worked_out(question: str, hits: list[Hit], store: VectorStore) -> list[Hit]:

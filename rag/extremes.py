@@ -23,6 +23,7 @@ _MONEY = ("price", "cost")  # what "cheapest" and "most expensive" compare
 _COMPARED = {"oldest": ("age",), "youngest": ("age",), "heaviest": ("weight",), "lightest": ("weight",), "tallest": ("height",),
              "fastest": ("speed",), "slowest": ("speed",), "longest": ("length", "duration", "minutes", "days")}
 _MOST = re.compile(r"\b(?:most|fewest|least)\s+(?!expensive\b)([^\W\d][\w'-]*)", re.I)
+_WHOSE_MOST = re.compile(r"\b(?:which|what)\s+([^\W\d][\w'-]*)\s+(?:has|had|have)\s+(?:the\s+)?(?:most|fewest|least)\b", re.I)
 _ID = re.compile(r"\b(?:id|uid)\b", re.I)
 # Questions that need more than one comparison, or another one.
 _OTHER = re.compile(r"\b(?:at (?:least|most)|most (?:of|common|recent|likely|important|often)|top \d+|second|third|next|average|mean|median|total|sum|"
@@ -260,6 +261,9 @@ def compare(question: str, table: FullTable) -> list[tuple[str, list[list[str]]]
         return []  # "the oldest singer" of a table without ages
     if (most := _MOST.search(question)) and not match_words(content_words(most[1]), called(table, column)):
         return []  # "the year that had the most concerts" is not the highest year
+    if (whose := _WHOSE_MOST.search(question)) and any(
+            i != column and match_words(content_words(whose[1]), name) and len({r[i] for r in table.rows}) < len(table.rows) for i, name in enumerate(table.names)):
+        return []  # "the teacher with the most students" may have them in several courses
     if (chosen := rows_meant(words, table, numeric, named)) is None:
         return []
     meant, left = chosen
