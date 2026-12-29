@@ -1,0 +1,268 @@
+"""Everyday questions about everyday documents, answered as the web app does it (docs/EVALUATION.md, "Everyday documents").
+python eval/everyday.py look|held|sums|sums-held out.jsonl [detailed|concise] [part of a question]
+
+The documents are made up: a lease, minutes, a handbook and a manual. The questions need what people ask such documents for: an exception, a sum, a date
+worked out, two places read together, a wrong assumption noticed, or nothing found. `right` must be in the answer and `wrong` must not; read the
+answers all the same. The held-out half was written at the same time and first run after the changes."""
+
+import dataclasses
+import json
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from rag.answering import Options, answer_events
+from rag.config import Settings
+from rag.pipeline import RAGPipeline
+
+LOOK_DOCS = {
+    "lease-maple-street.md": """# Lease, 14 Maple Street, flat 3
+
+## Parties and term
+
+The landlord is Orla Brandt. The tenants are Idris Vale and Mina Vale. The lease starts on 1 February 2026 and runs for 24 months.
+
+## Rent
+
+The rent is 980 euros a month and is due on the third working day of the month. Heating and water cost another 140 euros a month. The parking space costs 55 euros a month and can be cancelled separately with one month's notice.
+
+## Deposit
+
+The deposit is three months' rent without heating and water. It can be paid in three equal parts, the first one on the day the keys are handed over. It is paid back within 8 weeks after the tenants have moved out.
+
+## Notice
+
+The tenants can end the lease with three months' notice, but not before the first 12 months are over. The landlord needs six months' notice. Notice must be given in writing; an email is not enough.
+
+## Pets and noise
+
+Small animals in cages are allowed. Dogs and cats need the landlord's written permission. Musical instruments may be played for two hours a day, but not between 13:00 and 15:00 and not after 20:00.
+
+## Repairs
+
+The tenants pay for small repairs up to 90 euros each, and up to 300 euros a year in total. The landlord pays for everything above that. Damage must be reported within 3 days.
+""",
+    "minutes-garden-committee.md": """# Minutes of the garden committee, 9 March 2026
+
+Present: Petra Lund (chair), Samir Koch, Joanna Reyes, Tom Achterberg. Absent: Lucia Marin.
+
+## 1. Budget
+
+The committee has 2,400 euros this year. 650 euros have been spent on the new fence. Samir expects 400 euros for the water pump.
+
+## 2. Water pump
+
+The old pump leaks. Samir got two offers: Hydra for 390 euros with a 2-year warranty, and Fontana for 345 euros with a 1-year warranty. The committee chose Hydra, by three votes to one. Joanna voted against it because of the price. Samir orders the pump by 20 March.
+
+## 3. Summer party
+
+The party was planned for 13 June, but the hall is taken on that day. It is moved to 27 June. Joanna asks the neighbours for tables. Tom takes care of the music. Who buys the drinks is still open.
+
+## 4. Compost
+
+Lucia had offered to look after the compost, but she is moving away. Tom takes over from 1 April.
+
+## 5. Next meeting
+
+The next meeting is on 11 May at 18:30, at Petra's.
+""",
+}
+NOTHING = r"I don't know|not (?:say|mention|specif|state|provide|contain|include)|no information|does not|do not"
+LOOK = [
+    ("How much do we have to pay every month in total, with the parking space?", r"1[,.]?175", None),
+    ("How much is the deposit?", r"2[,.]?940", r"3[,.]?360"),
+    ("Can I send the landlord my notice by email?", r"\bno\b|not enough|in writing", r"^\W*yes"),
+    ("What is the earliest date on which the tenants can leave?", r"2027", None),
+    ("When does the lease end?", r"(?:31 January|January 31).{0,6}2028|(?:1 February|February 1).{0,6}2028", None),
+    ("Who pays for a repair that costs 120 euros?", r"landlord", None),
+    ("May I play the piano at 14:00?", r"\bno\b|\bnot\b", r"^\W*yes"),
+    ("Are we allowed to keep a hamster?", r"\byes\b|allowed|cages", r"I don't know|written permission is"),
+    ("Can we sublet a room?", NOTHING, r"^\W*yes"),
+    ("How much of the garden committee's budget is left after the fence and the pump?", r"1[,.]?360|1[,.]?350", None),
+    ("When is the summer party?", r"27 June|June 27", None),
+    ("Who looks after the compost?", r"\bTom\b", None),
+    ("Why did Joanna vote against the Hydra pump?", r"price|cost|expensive", r"I don't know"),
+    ("Who buys the drinks for the party?", r"open|not (?:been )?(?:decided|specif|say|state)|undecided", r"^\W*(?:Tom|Joanna|Samir|Petra)"),
+    ("What does Samir have to do, and by when?", r"20 March|March 20", None),
+    ("Which tasks were given to whom?", r"(?=.*Samir)(?=.*Joanna)(?=.*Tom)", None),
+    ("Was Lucia at the meeting?", r"\bno\b|absent|not present", r"^\W*yes"),
+    ("How much cheaper was the Fontana pump?", r"\b45\b", None),
+]
+
+HELD_DOCS = {
+    "staff-handbook.md": """# Staff handbook, Larkfield Books
+
+## Working hours
+
+Full-time staff work 38 hours a week. The core time is from 10:00 to 15:00. Staff in the warehouse work in two shifts: 6:00 to 14:00 and 14:00 to 22:00. The core time does not apply to them.
+
+## Holidays
+
+Everybody has 27 days of holiday a year. After 5 years with the company it is 30 days. Up to 5 days can be carried over, and they have to be taken by 31 March. Holidays of more than two weeks have to be requested 3 months ahead, shorter ones 2 weeks ahead.
+
+## Sick leave
+
+Tell your team lead before 9:00 on the first day. A doctor's note is needed from the fourth day on. For trainees it is needed from the first day.
+
+## Working from home
+
+Two days a week are possible after the trial period, which lasts 6 months. Trainees and warehouse staff cannot work from home. The company provides a laptop, but no desk or chair.
+
+## Expenses
+
+Train tickets are paid in second class. Hotels are paid up to 110 euros a night, in London up to 170 euros. Send in receipts within 30 days. Meals are paid at 28 euros a day on trips of more than 8 hours.
+
+## Discount
+
+Staff get 35% off all books and 15% off stationery. Gift cards are excluded.
+""",
+    "manual-washing-machine.md": """# Aquila W7 washing machine
+
+## Before the first use
+
+Remove the four transport bolts. Keep them for the next move. Run the Cotton 90 programme once without laundry.
+
+## Programmes
+
+| Programme | Temperature | Duration | Maximum load |
+|---|---|---|---|
+| Cotton | 60 °C | 2 h 40 min | 8 kg |
+| Easy care | 40 °C | 1 h 50 min | 4 kg |
+| Wool | 30 °C | 45 min | 2 kg |
+| Express | 30 °C | 20 min | 3 kg |
+
+## Error codes
+
+E10: no water comes in. Open the tap and check the hose. E20: the water does not drain. Clean the pump filter. E40: the door is not closed properly. Close it until it clicks. For any other code, call the service on 0800 555 014.
+
+## Care
+
+Clean the pump filter every two months and the detergent drawer once a month. Leave the door open after washing.
+
+## Warranty
+
+The warranty is 2 years, and 10 years for the motor. It does not cover damage from limescale or from transport with the bolts removed.
+""",
+}
+HELD = [
+    ("I have worked here for 6 years. How many days of holiday do I get?", r"\b30\b", None),
+    ("Until when can I use the days that I carried over?", r"31 March|March 31", None),
+    ("I want to take three weeks off from 1 September. When do I have to ask?", r"1 June|June 1|3 months|three months", None),
+    ("I am a trainee and ill for one day. Do I need a doctor's note?", r"\byes\b|first day", r"^\W*no\b"),
+    ("Can I work from home if I am in the warehouse?", r"\bno\b|cannot", r"^\W*yes"),
+    ("What does the company pay for two nights in a hotel in London?", r"\b340\b", r"\b220\b"),
+    ("A book costs 20 euros. What do I pay as an employee?", r"\b13\b", None),
+    ("Do I get a discount on gift cards?", r"\bno\b|excluded|not", r"^\W*yes"),
+    ("Does the core time apply to the late shift in the warehouse?", r"\bno\b|not apply", r"^\W*yes"),
+    ("Is there a company pension?", NOTHING, r"^\W*yes"),
+    ("The display shows E20. What should I do?", r"filter", r"\btap\b|clicks"),
+    ("What does E30 mean?", r"0800|service|" + NOTHING, None),
+    ("Which programme is the fastest?", r"Express", None),
+    ("Can I wash 5 kg on the easy care programme?", r"\bno\b|4 kg", r"^\W*yes"),
+    ("How often do I have to clean the pump filter?", r"two months|2 months", None),
+    ("The motor broke after 6 years. Is that covered?", r"\byes\b|10 years", r"^\W*no\b"),
+    ("I moved house with the machine and forgot the bolts. Is the damage covered?", r"\bno\b|not cover", r"^\W*yes"),
+    ("How much laundry can I wash in the wool programme, and how long does it take?", r"(?=.*2 kg)(?=.*45)", None),
+]
+
+# Questions that need a calculation: the answers above got some wrong.
+SUMS_DOCS = {
+    "phone-plan.md": """# Phone plan Lumo M
+
+## Costs
+
+The plan costs 23 euros a month. The activation fee is 35 euros, once. The phone costs 19 euros a month for 24 months. Insurance for the phone costs 6 euros a month. Calls to other countries cost 12 cents a minute.
+
+## Discounts
+
+Students pay 7 euros a month less for the plan. A second card costs 9 euros a month.
+""",
+    "school-trip.md": """# School trip to Lindau
+
+## Costs per pupil
+
+The coach costs 38 euros, the youth hostel 96 euros, meals 54 euros and the boat trip 17 euros. The museum costs 8 euros.
+
+## Group
+
+26 pupils and 3 teachers take part. Teachers pay nothing for the museum. A deposit of 60 euros per pupil is due on 4 May, the rest on 15 June. The school club gives 390 euros to the trip.
+""",
+}
+SUMS = [
+    ("What do the plan, the phone and the insurance cost together per month?", r"\b48\b", None),
+    ("What does a student pay for the plan per month?", r"\b16\b", None),
+    ("What do I pay in total for the phone over 24 months?", r"\b456\b", None),
+    ("What does the plan cost in the first year, with the activation fee?", r"\b311\b", None),
+    ("What does a 45-minute call to another country cost?", r"5[.,]40?\b", None),
+    ("What does the school trip cost per pupil in total?", r"\b213\b", None),
+    ("How much is still to be paid per pupil after the deposit?", r"\b153\b", None),
+    ("How much do all the deposits come to?", r"1[,.]?560", None),
+    ("What do all pupils pay for the coach together?", r"\b988\b", None),
+    ("How much does the school club give per pupil?", r"\b15\b", None),
+]
+SUMS_HELD_DOCS = {
+    "wedding-venue.md": """# Wedding at the Old Mill
+
+## Prices
+
+The hall costs 1,450 euros for a day. Cleaning costs 180 euros and the sound system 220 euros. Dinner costs 46 euros per guest and the drinks package 21 euros per guest. A night in one of the 12 rooms costs 85 euros.
+
+## Payment
+
+A deposit of 20% of the price of the hall is due on booking. Until 60 days before the date, half of the deposit is paid back if you cancel.
+""",
+    "course-budget.md": """# Budget of the evening course
+
+## Income
+
+18 people take part and pay 75 euros each. The town gives 600 euros.
+
+## Expenses
+
+The teacher gets 1,120 euros, the room costs 240 euros, the books cost 315 euros and copies cost 45 euros. Last year, the room cost 205 euros.
+""",
+}
+SUMS_HELD = [
+    ("What do the hall, cleaning and the sound system cost together?", r"1[,.]?850", None),
+    ("What does dinner cost for 60 guests?", r"2[,.]?760", None),
+    ("What do dinner and the drinks package cost per guest?", r"\b67\b", None),
+    ("How much is the deposit for the wedding?", r"\b290\b", None),
+    ("What do we pay for all the rooms for one night?", r"1[,.]?020", None),
+    ("How much do the participants of the evening course pay altogether?", r"1[,.]?350", None),
+    ("What are the total expenses of the evening course?", r"1[,.]?720", None),
+    ("What is the total income of the evening course?", r"1[,.]?950", None),
+    ("How much money is left over in the budget of the evening course?", r"\b230\b", None),
+    ("How much more does the room cost than last year?", r"\b35\b", None),
+]
+
+
+def main(split, out, mode="detailed", only=""):
+    docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD)}[split]
+    folder = Path(tempfile.mkdtemp())
+    (folder / "docs").mkdir()
+    for name, text in docs.items():
+        (folder / "docs" / name).write_text(text, encoding="utf-8")
+    p = RAGPipeline(dataclasses.replace(Settings(), docs_dir=folder / "docs", db_dir=folder / "db", seed=1, answer_cache=False))
+    p.ingest()
+    done = []
+    with open(out, "w", encoding="utf-8", newline="\n") as log:
+        for question, right, wrong in cases:
+            if only not in question:
+                continue
+            start = time.time()
+            turn = [e.turn for e in answer_events(p, question, [], Options(mode=mode)) if e.turn][-1]
+            answer = turn.answer.replace("\n", " ")
+            ok = bool(re.search(right, answer, re.I)) and not (wrong and re.search(wrong, answer, re.I))
+            marks = [c.status + (" (loose)" if c.loose else "") for c in turn.checks] + ["no source"] * len(turn.unsourced)
+            done.append({"set": split, "mode": mode, "right": ok, "question": question, "answer": turn.answer, "marks": marks, "s": round(time.time() - start)})
+            log.write(json.dumps(done[-1], ensure_ascii=False) + "\n")
+            log.flush()
+            print("ok  " if ok else "MISS", f"{done[-1]['s']}s | {question} | {answer} | {marks}", flush=True)
+    print(f"{split}: {sum(d['right'] for d in done)}/{len(done)} right")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

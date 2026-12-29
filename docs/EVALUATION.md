@@ -2481,6 +2481,38 @@ Two manuals of one maker, two rental agreements, two plans of one service: their
 - **False sentences that reuse the passage's words still pass:** "The night bus also runs on Sundays" is shown as proven, and "The laser cutter can be used without an introduction" is not underlined.
 - **This only marks such sentences.** Getting the model to write fewer of them is the next section.
 
+### Everyday documents, and calculations done again
+
+`eval/everyday.py`: made-up everyday documents (a lease, minutes, a staff handbook, a manual and others) and questions that people ask them, answered in the app's default mode. I read every answer; this is the state before the change below, which adds a note and leaves the answers as they are.
+
+| Questions | Right |
+|---|---|
+| 18 about a lease and minutes | 14 |
+| 18 about a handbook and a manual, held out | 16 |
+| 10 that need a calculation | 5 |
+| 10 that need a calculation, held out | 7 |
+
+**The worst mistake** was a rent of "1,675 euros", added up from 980, 140 and 55 euros. It is 1,175. The sentence with the three numbers was marked as proven, since they are right, and nothing was said about the total.
+
+**Now code does the calculations again** (`rag/sums.py`): the ones written with signs ("565 + 639 + 694 = 1,900"), and sums and differences in words ("by adding ...", "subtracting ... from ..."). If the result is another one, it is put behind the line: "Calculated again: 565 + 639 + 694 = 1,898, not 1,900." A later step that uses the wrong sum is noted too.
+The answer's own number stays, because sometimes the steps are the mistake: the lease's deposit was right, and explained as "3 * (980 - 140)".
+
+| Answers | With a calculation | Wrong result, noted | Missed | False alarms |
+|---|---|---|---|---|
+| Earlier evaluations, 6,436 different lines | 39 lines | **16** | 0 | 0 |
+| The 28 questions to work with | - | 5 answers, one of them only after a fix | 0 | 0 |
+| The 28 held-out questions | - | 0 | 0 | 0 |
+
+So the held-out questions don't show a benefit: no answer there had a wrong calculation in it. How often it helps depends on the question. Most of the 16 lines add up long columns of a table, and many such questions are worked out by code by now.
+
+**What it doesn't solve:**
+- **Results that are never calculated.** Asked what dinner and drinks cost per guest, the model listed 46 and 21 euros and stopped. Five of the held-out questions went wrong, and all of them left out the calculation or a part of it.
+- **Wrong steps.** "38 + 96 + 54 + 17" is added up right now, but the museum's 8 euros are missing.
+- **Right results look unproven.** "26 * 60 = 1,560 euros" is grey, because no passage has the number 1,560.
+- Percentages of a number ("20% of 1,450"), dates, and calculations in words other than sums and differences aren't checked.
+
+Results: `eval/results/everyday.jsonl`.
+
 ### Fewer made-up claims
 
 **Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".
