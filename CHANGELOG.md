@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.15.0 (2026-12-29)
 
 - **The shelf stays with you:** when you ask, it sinks to the bottom edge of the window. The books being read rise from it, and the ones that prove the answer stay up. Point at one for its name, or click it to open it.
 - **When the documents don't say,** the answer shows where it looked, so you can check for yourself.
