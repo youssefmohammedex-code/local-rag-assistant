@@ -1233,7 +1233,31 @@ Half-sentences, bare numbers, "I don't know" answers and answers with two lists 
 
 **Earlier conversations:** of 82, 72 get the same prompt as before. The other 10 were run again: the one that was wrong ("the second one" as NumPy) is right now, and the 9 others still name the right item. "How do I turn off rich globally to show nicely formatted errors?" is clumsy.
 
-**Limits:** this measures which item the rewrite names, not the final answers. A list in an older answer only counts when the question points back at it ("you mentioned earlier").
+**Limits:** this measures which item the rewrite names, not the final answers (they are in the next section). A list in an older answer only counts when the question points back at it ("you mentioned earlier").
+
+### Answers to follow-ups
+
+The two sections before measure what is searched. `eval/followup_answers.py` replays a short conversation, answers its last question as the web app does, and I read every answer. The documents are made up so that the neighbour of the item that is meant has another value: a mix-up shows.
+
+| Conversations | Before | Now |
+|---|---|---|
+| 22 held out, written before any change | 19 (18 when repeated) | **20** |
+| 8 more with short wordings ("And the other one?", "How much is the last?"), written after the fix | 2 | **7** |
+
+**What was wrong** was again the searched question, not the answer step. Once the right item is searched, its value is right too, although the answer model doesn't see the earlier answers. Changed:
+- An ordinal at the end of the question ("And the second to last?") points at an item, also without "one".
+- "The other one" is the one of two listed things that no later question named.
+- "You can borrow books, films and board games": the first item is "books", not "You can borrow books".
+
+**A fix that was dropped.** "Where do I put empty cartridges?", after a question about the library, was searched as "... at the city library?" and refused. (The refusal does quote the right sentence of the printer's document.) A check that searches such a question as typed solved it, and undid exactly the two wrong rewrites recorded in 82 earlier conversations.
+But on 10 new conversations, 5 of them with a new topic, all 10 answers were right without it. With it, "How much does a ticket cost?" got "A lost ticket costs 20 euros" from another document, instead of a refusal.
+
+**Still wrong:**
+- "And the third?", when the list is two answers back.
+- "And with a bicycle?" after the price of a ferry ticket: the bicycle's 4 euros are left out (right in the first run, wrong in every repeat).
+- "Do I need a deposit for the first one?": the model answers yes, although the document asks for an ID card there. This was one of the 7 conversations to work with (6 right, before and now).
+
+**Limits:** I wrote the documents, the conversations and the code, and the sets are small. The earlier answers are fixed and well-formed; real ones are messier. Results: `eval/results/followup_answers.jsonl`.
 
 ### Faster list answers: only the chosen list, without borrowed text
 

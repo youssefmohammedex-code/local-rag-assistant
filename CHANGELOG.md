@@ -20,6 +20,7 @@
 - **Lists of table rows are complete and in order.** "List the employees by age", "Which conductors are not from the USA?", "homes in Ghent or Bruges with 4 rooms": code picks and sorts the rows, where the model left some out. On 26 such questions from the Spider benchmark, 25 answers are right, from 5.
 - **More wordings of table questions, and fewer wrong results.** "Which offices have at least two employees?", "the grades and the number of students in each", "the horsepower of the car with the highest weight". A test with 834 unseen questions by other people found 10 wrong or unhelpful results among 142, for example "cartoons directed by Ben Jones" listing the director; their causes are fixed.
 - **"What does the second one do?"** picks the right item when the answer listed them in a sentence, such as "NumPy, python-dateutil and tzdata". In 22 held-out conversations it is right in all, from 14.
+- **"And the other one?", "And the second to last?", "How much is the last?"** are understood too. On 8 unseen conversations, 7 answers are right, from 2.
 - **First and latest dates.** "When was the drill last visited?", "the five latest contracts", "the first contract signed in 2022": code compares the dates. On an unseen table, 8 of 8 answers are right, from 1.
 - **A citation written as "(1)" behind every name of a list** gets its square brackets. It read like a number that belongs to the name.
 - **"The youngest", "older than 30", "over 100 million" and "the average, minimum and maximum age"** are understood.
