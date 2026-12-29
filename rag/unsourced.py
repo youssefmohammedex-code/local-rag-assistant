@@ -34,6 +34,7 @@ from rag.citations import (
     content_words,
 )
 from rag.second_search import _MORE, _SAYS_NOTHING, _says_nothing
+from rag.sums import MARK
 
 SAID = 0.9  # share of a sentence's words in 1-3 neighbouring lines of a passage that say it without a doubt
 CITED = 0.75  # the same for a sentence that cites the passage: less is asked, as it doesn't hide where it comes from
@@ -82,7 +83,7 @@ def uncited(answer: str) -> list[Sentence]:
             start = end.end()
         stops.append((start, len(line.rstrip())))
         for n, (first, last) in enumerate(stops):
-            text = line[first:last]
+            text = line[first:last].partition(MARK)[0]
             if _CITATION.search(text) or (n == len(stops) - 1 and _LONE_CITATION.match(following)):
                 continue
             if text.rstrip(" *").endswith(":") or _POINTER.fullmatch(text) or _NAMED.search(text) or _says_nothing(text):

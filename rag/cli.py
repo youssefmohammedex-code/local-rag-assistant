@@ -7,7 +7,7 @@ import dataclasses
 import sys
 import time
 
-from rag import citations, ui
+from rag import citations, sums, ui
 from rag.config import Settings
 from rag.errors import LOCKED_HINT, friendly_error
 from rag.exceptions import rules_to_check
@@ -96,6 +96,8 @@ def cmd_ask(args: argparse.Namespace) -> None:
     if corrected:
         print(f"\n\n--- {len(corrected)} citation number(s) corrected: "
               + "; ".join(f"“{c.claim[:50]}” [{', '.join(map(str, c.cited))}] → [{c.fix}]" for c in corrected), end="")
+    for again in sums.notes(answer):
+        print(f"\n\n--- calculated again: {again} ---", end="")
     if pipeline.cache:
         pipeline.cache.put(pipeline.answer_key(question, conversation=conversation), answer.strip(), hits, time.perf_counter() - start)
     report_rules(question, answer, hits)

@@ -44,6 +44,7 @@ from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_ref
 from rag.similar import add_missing_sections
 from rag.store import Hit, VectorStore
 from rag.subject import about_subject, not_used_note
+from rag.sums import calculated_again
 from rag.unsourced import loosely_cited, only_says_nothing, unsourced
 from rag.versions import ListedVersion, add_versions, other_versions_note
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
@@ -498,11 +499,12 @@ class RAGPipeline(ListAnswers, FillerRepair):
                 for _, section in self.store.outline(source) if section}
 
     def fix_citations(self, answer: str, hits: list[Hit]) -> tuple[str, list[CitationCheck]]:
-        """Correct the citation numbers that are certainly wrong (see rag.citations.correct_citations).
+        """Correct the citation numbers that are certainly wrong (see rag.citations.correct_citations), and put the right result behind
+        calculations that are wrong (rag.sums).
         Returns (answer, the checks whose citation was replaced)."""
         checks = self.check_citations(answer, hits, meaning=False)
         fixed, _ = correct_citations(answer, checks)
-        return fixed, [c for c in checks if c.fix is not None]
+        return calculated_again(fixed), [c for c in checks if c.fix is not None]
 
     def check_citations(self, answer: str, hits: list[Hit], meaning: bool = True) -> list[CitationCheck]:
         """Verify an answer's citations against the passages it was given (see rag.citations).
