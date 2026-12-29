@@ -20,6 +20,16 @@ def test_a_calculation_with_numbers_from_the_passages_is_done(reply, result):
     assert result in worked_out_note(reply, "What do dinner and drinks cost for two guests, or for 60?", HITS)
 
 
+@pytest.mark.parametrize("reply, result", [
+    ("240 (euros a year) / 2", "240 / 2 = 120."), ("(240 (yearly rent without water)) * 0.5", "= 120."), ("15 (euros per hour) * 4 (hours missing)", "15 * 4 = 60."),
+    ("24 (euros, for the first 3 days) * 3 (days) + 16 (from day 4 on) * 2 (days)", "24 * 3 + 16 * 2 = 104."), ("15 * 9", ""), ("240 (yearly rent)", ""),
+])
+def test_numbers_can_be_named_or_follow_from_the_question(reply, result):
+    text = "The rent is 240 euros a year. The deposit is half a year's rent. 12 hours of work a year, 15 euros for each missing one. Skis 24, from day 4 on 16. 3 days."
+    note = worked_out_note(reply, "I worked 8 hours. What do 5 days cost for 2 people?", [dataclasses.replace(HITS[0], text=text)])
+    assert result in note if result else note == ""
+
+
 @pytest.mark.parametrize("reply", ["NONE", "None.", "", "46", "46 + 99", "1450 * 0.3", "1450 - 20%", "46 / 0", "The passages do not say it.", "46 + x", "21 - 46", "__import__('os')"])
 def test_other_replies_are_not_used(reply):
     assert worked_out_note(reply, "What do dinner and drinks cost?", HITS) == ""
@@ -68,6 +78,7 @@ def test_right_results_are_known():
 @pytest.mark.parametrize("answer, results", [
     ("Dinner costs 575 euros. This is calculated by dividing the 46 euros by 2.", set()),
     ("The hall costs 120.83 euros a month. This is calculated by dividing the price (1,450 euros) by the 12 months.", {"120.83"}),
+    ("It is 725 euros a year, 1,450 euros divided by 2 [1].", {"725"}),
     ("It is 552 euros, calculated by multiplying the 46 euros by 12.", {"552"}),
     ("They pay 25 euros. This is calculated by subtracting the 21 euros for drinks from the 46 euros [1].", {"25"}),
     ("The deposit is 290 euros, which is 20% of the price of 1,450 euros [1].", {"290"}),

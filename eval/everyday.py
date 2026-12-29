@@ -1,5 +1,5 @@
 """Everyday questions about everyday documents, answered as the web app does it (docs/EVALUATION.md, "Everyday documents").
-python eval/everyday.py look|held|sums|sums-held|sums-new|absent out.jsonl [detailed|concise] [part of a question]
+python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held out.jsonl [detailed|concise] [part of a question]
 
 The documents are made up: a lease, minutes, a handbook and a manual. The questions need what people ask such documents for: an exception, a sum, a date
 worked out, two places read together, a wrong assumption noticed, or nothing found. `right` must be in the answer and `wrong` must not; read the
@@ -316,9 +316,96 @@ ABSENT = [
     ("How much does the insurance of the moving company cost?", NOTHING, r"= \d|costs? 1?50"),
 ]
 
+# Amounts with a condition that is easy to misread: what is left out, what only some pay, from when on. Half to work with, half held out.
+CONDITIONS_DOCS = {
+    "allotment.md": """# Allotment garden, rules and costs
+
+## Costs
+
+The rent for a plot is 240 euros a year, without water. Water costs 60 euros a year. New members also pay a joining fee of 90 euros once.
+
+## Deposit
+
+The deposit is half a year's rent without water.
+
+## Work
+
+Every member works 12 hours a year for the club. For each hour that is missing, 15 euros have to be paid.
+""",
+    "ski-hire.md": """# Ski hire Nordhang
+
+## Prices
+
+Skis cost 24 euros a day, boots 11 euros a day. From the fourth day on, skis cost 16 euros a day. A helmet costs 5 euros a day and is free for children under 14.
+
+## Insurance
+
+The insurance costs 3 euros a day and covers the skis only, not the boots.
+
+## Late return
+
+After 18:00, one more day is charged for everything that was hired.
+""",
+}
+CONDITIONS = [
+    ("How much is the deposit for a plot?", r"\b120\b", r"deposit[^.]*\b(?:90|150) euros"),
+    ("What does a plot cost a year with water?", r"\b300\b", r"\b390\b"),
+    ("What does a new member pay in the first year for a plot and water?", r"\b390\b", None),
+    ("What does a member pay in the second year for a plot and water?", r"\b300\b", r"\b390\b"),
+    ("I worked 8 hours for the club this year. What do I have to pay?", r"\b60\b", r"\b120 euros"),
+    ("What do skis and boots cost for one day?", r"\b35\b", r"\b38\b|\b40\b"),
+    ("What do skis cost for five days?", r"\b104\b", r"\b120\b"),
+    ("What does it cost to hire a helmet for my 10-year-old for three days?", r"\bfree\b|\b0 euros|\bnothing\b", r"\b15 euros"),
+    ("What do skis with insurance cost for two days?", r"\b54\b", None),
+    ("What do boots cost for two days?", r"\b22\b", r"\b28\b"),
+]
+CONDITIONS_HELD_DOCS = {
+    "hostel.md": """# Hostel Seeblick
+
+## Prices
+
+A bed costs 28 euros a night. Breakfast is not included and costs 9 euros. Sheets cost 6 euros once per stay. The tourist tax is 2 euros a night for adults, children don't pay it.
+
+## Discount
+
+Groups of ten or more get 10% off the beds, not off breakfast.
+
+## Cancellation
+
+Until two weeks before arrival, cancelling is free. After that, 50% of the price of the beds is charged, without breakfast.
+""",
+    "music-school.md": """# Music school Allegro
+
+## Fees
+
+Single lessons cost 82 euros a month, group lessons 45 euros a month. No fee is charged in August. The school orchestra is free for pupils who take lessons, others pay 10 euros a month.
+
+## Instruments
+
+A violin can be hired for 14 euros a month. The first three months are free. The deposit for a hired violin is 100 euros and is paid back at the end.
+
+## Brothers and sisters
+
+The second child of a family pays half the fee for lessons, but the full price for a hired instrument.
+""",
+}
+CONDITIONS_HELD = [
+    ("What does one adult pay for a bed for three nights, with the tourist tax?", r"\b90\b", r"\b96\b|\b117\b"),
+    ("What do a bed and breakfast cost for one night, without the tourist tax?", r"\b37\b", r"\b39\b"),
+    ("What does a child pay for a bed for two nights?", r"\b56\b", r"\b60\b"),
+    ("We are 12 people. What do the beds cost for one night?", r"\b302[.,]40?\b", None),
+    ("One bed for two nights with breakfast is booked. What do I pay if I cancel the day before?", r"\b28\b", r"\b37\b|\b46\b"),
+    ("What do single lessons cost in a whole year?", r"\b902\b", r"\b984\b"),
+    ("What does it cost to hire a violin for five months?", r"\b28\b", r"\b70 euros|\b128\b"),
+    ("What do group lessons and the orchestra cost a month?", r"\b45\b", r"\b55\b"),
+    ("What does the second child of a family pay a month for single lessons?", r"\b41\b", None),
+    ("What does the second child pay a month for group lessons and a hired violin, after the first three months?", r"36[.,]50?\b", None),
+]
+
 
 def main(split, out, mode="detailed", only=""):
-    docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT)}[split]
+    docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
+          "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():

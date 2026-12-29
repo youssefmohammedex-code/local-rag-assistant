@@ -46,6 +46,20 @@ def test_what_is_right_or_unclear_is_left_alone(line):
     assert mistakes(line) == []
 
 
+@pytest.mark.parametrize("line, wrong", [
+    (r"This totals to \(18 \times 75 + 600 = 1800 + 600 = 2400\) euros [2].", ["18 × 75 + 600 = 1,950, not 2400"]),
+    ("2 * 28 euros + 2 * 9 euros = 56 euros + 18 euros = 75 euros", ["2 × 28 + 2 × 9 = 74, not 75"]),
+    ("3 * (980 - 140) = 3 * 840 = 2,940", ["3 × (980 - 140) = 2,520, not 2,940"]),
+    ("18 * 75 + 600 = 1350 + 600 = 1,950", []),
+    ("100 / 3 * 2 = 33.33 * 2 = 66.66", []),
+    ("38 + 96 = 134 + 54 = 188", []),  # running totals: careless signs, right results
+    ("12 * 30 = 360 * 2 = 720", []),
+    ("18 * 75 = 1350 + 600 = 1950", []),
+])
+def test_a_calculation_with_a_step_in_the_middle(line, wrong):
+    assert mistakes(line) == wrong
+
+
 def test_the_right_result_stands_behind_the_wrong_one():
     answer = "## Costs\n- Two nights: 85 + 85 = 160 euros [1].\n- Three nights: 255 euros [1].\n```\n1 + 1 = 3\n```\n| 1 + 1 = 3 |"
     fixed = calculated_again(answer)

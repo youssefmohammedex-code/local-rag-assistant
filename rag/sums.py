@@ -12,10 +12,12 @@ from __future__ import annotations
 import ast
 import re
 from collections.abc import Iterator
+from itertools import chain
 from typing import NamedTuple
 
 MARK = "*(Calculated again: "
 _WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
+_USUAL = {1.0, 12.0, 52.0, 60.0, 100.0}  # in no document, but in many calculations: months, weeks, minutes, percent
 MAX_SHOWN = 60  # characters of a calculation that are repeated
 ROUGHLY = 0.02  # how far "about 470" may be off
 
@@ -24,6 +26,7 @@ _UNIT = r"(?:\s*(?:[€$£¥%]|(?![x×]\s)(?!(?:is|are|was|and|or|then|so)\b)[A-
 _NOTE = r"(?:\s*\([^()\d=]*\))?"  # "18 euros (for the pitch)"
 _TERM = rf"[(\s]*{_NUMBER}{_UNIT}{_NOTE}[)\s]*"
 _CALCULATION = re.compile(rf"(?P<left>{_TERM}(?:[-+*/−–×÷·x]{_TERM})+)(?P<sign>=|≈)\s*(?P<about>about|roughly|approximately|around|~)?\s*(?P<right>-?{_NUMBER})(?P<unit>\s*%)?")
+_CHAIN = re.compile(rf"(?P<left>{_TERM}(?:[-+*/−–×÷·x]{_TERM})+)=(?P<middle>{_TERM}(?:[-+*/−–×÷·x]{_TERM})+)=\s*(?P<right>-?{_NUMBER})")
 _BEFORE = re.compile(r"(?:[-+*/−–×÷·=≈…,]|\.\.|\d)\s*$")  # the calculation starts further to the left than what was read
 _AFTER = re.compile(rf"{_UNIT}{_NOTE}\s*(?:[+*/×÷·=≈]|[-−–]\s*\d|\.\.)")  # and goes on to the right
 _ADDING = re.compile(r"\b(?:by\s+adding|adding\s+up|adding|(?:the\s+)?sum\s+of)\b", re.I)
@@ -31,6 +34,7 @@ _TAKING = re.compile(r"\bsubtract(?:ing|ed)?\s+(?P<less>[^.;]*?\d[^.;]*?)\s+from
 _MONEY = re.compile(r"(?P<sign>[€$£¥])?(?P<number>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(?P<unit>[€$£¥%]|[A-Za-z]+))?")
 _LESS = re.compile(r"\b(?:subtract|deduct)\w*", re.I)
 _STEP = re.compile(r"\b(?P<add>adding|sum\s+of)\b|\b(?P<less>subtracting|deducting)\b|\b(?P<times>multiplying)\b|\b(?P<by>dividing)\b|(?P<share>\d+(?:\.\d+)?)\s*%\s+of\b", re.I)
+_DIVIDED = re.compile(rf"({_NUMBER})[^.;\d]*\bdivided\s+by\b[^.;\d]*({_NUMBER})", re.I)
 _GIVES = re.compile(r"\b(?:is|are|equals|gives|makes|get|gets|totals?|totall?ing|comes\s+to|results?\s+in)\b|=", re.I)
 _SENTENCE = re.compile(r"(?<=[.!?])(?:\s*\[[\d,\s]+\])*\s+(?=[A-Z*(])")
 _NOT_A_SUM = re.compile(r"[*/×÷=≈]|\d\s*[-+−–]\s*\d|\b(?:times|multipl\w+|divid\w+|each|every|per|average|minus|less|percent)\b|%", re.I)
@@ -111,11 +115,33 @@ def _calculations(line: str, instead: dict[str, str]) -> Iterator[_Written]:
         yield _Written(shown, steps, value, m["right"], bool(m["unit"]), right)
 
 
+def _chains(line: str) -> Iterator[_Written]:
+    """"18 × 75 + 600 = 1800 + 600 = 2400": the first calculation with the last result, when the middle is the same calculation, a step further."""
+    for m in _CHAIN.finditer(line):
+        if _BEFORE.search(line[:m.start()]) and not re.match(r"\s*[-*+]\s*$", line[:m.start()]) or _AFTER.match(line, m.end()):
+            continue
+        (shown, steps), (_, middle) = without_units(m["left"]), without_units(m["middle"])
+        value, between, said = value_of(steps), value_of(middle), _number(m["right"])
+        if value is None or between is None or "%" in shown or not re.search(r"[*/]", steps) or _terms(steps) != _terms(middle):
+            continue
+        if abs(float(re.findall(_NUMBER, middle)[0]) - value) < 0.011:
+            continue  # a running total: "12 * 30 = 360 * 2 = 720"
+        room = abs(value) * ROUGHLY if "/" in steps else 0.011  # a quotient may be rounded on the way
+        yield _Written(shown, steps, value, m["right"], False, abs(value - said) <= room)
+
+
+def _terms(steps: str) -> int:
+    """How many numbers or products are added and subtracted, those in brackets not counted."""
+    while (less := re.sub(r"\([^()]*\)", "1", steps)) != steps:
+        steps = less
+    return len(re.split(r"[-+]", steps))
+
+
 def _written_out(line: str, instead: dict[str, str]) -> list[str]:
     """What is wrong in "565 + 639 + 694 = 1,900". `instead`: right results by the wrong ones, which later steps go on with. Those of plain sums
     are added to it; in other calculations the steps may be the mistake."""
     found = []
-    for c in _calculations(line, instead):
+    for c in chain(_calculations(line, instead), _chains(line)):  # one after the other: `instead` grows
         if c.right:
             continue
         shown = re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", c.shown)).replace("*", "×")  # an asterisk would end the italics of the note
@@ -197,12 +223,21 @@ def numbers(text: str) -> set[float]:
     return words | {_number(n) for n in re.findall(_NUMBER, text)}
 
 
+def usable(source: str, question: str) -> set[float]:
+    """The numbers that a calculation may use: those of the passages and the question, usual ones, and what follows from the question."""
+    asked, given = numbers(question), numbers(source)
+    known = asked | given | _USUAL | {round(abs(a - b), 6) for a in asked for b in given}  # 8 hours worked of 12: 4 are missing
+    return known | {2.0, 0.5} if re.search(r"\bhalf\b", f"{source} {question}", re.I) else known
+
+
 def _number(text: str) -> float:
     return float(text.strip("€$£¥").replace(",", ""))
 
 
 def _explained(sentence: str, known: set[float]) -> float | None:
     """The result of "dividing the total cost (114 euros) by the number of lessons (12)", with the numbers that are known."""
+    if (m := _DIVIDED.search(sentence)) and {a := _number(m[1]), b := _number(m[2])} <= known and b:
+        return a / b
     if not (steps := list(_STEP.finditer(sentence))):
         return None
     parts = [[v for n in re.findall(_NUMBER, sentence[m.end():after]) if (v := _number(n)) in known]
@@ -227,11 +262,10 @@ def calculated(answer: str, source: str, question: str = "") -> set[str]:
     """The numbers of an answer, as it writes them, that don't stand in the passages (`source`) but come out of a right calculation with numbers
     that do, and the numbers of the question in it: "46 * 60 = 2,760", asked about 60 guests. Also a sum without signs: "1,450, 180 and 220
     euros. Together, that is 1,850 euros", and one explained in words (see _explained)."""
-    given, asked = numbers(source), numbers(question)
-    known, found = given | asked, set()
+    given, known, found = numbers(source), usable(source, question), set()
     before: dict[str, list[float]] = {}  # the numbers of each kind so far
     for line in _plain(answer).split("\n"):
-        for c in _calculations(line, {}):
+        for c in chain(_calculations(line, {}), _chains(line)):
             steps = re.findall(_NUMBER, c.shown)
             if c.right and all(_number(n) in known for n in steps):
                 found |= {n.strip("€$£¥") for n in (c.said, *steps) if _number(n) not in given}

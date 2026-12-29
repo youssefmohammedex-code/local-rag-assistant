@@ -12,17 +12,18 @@ import re
 
 from rag.prompts import CITATION_RULE, MODES
 from rag.store import Hit
-from rag.sums import numbers, value_of, without_units
+from rag.sums import usable, value_of, without_units
 
-MAX_TOKENS = 60
-# In no document, but in many calculations: months, percent, minutes, weeks
-_USUAL = {1.0, 12.0, 52.0, 60.0, 100.0}
+MAX_TOKENS = 100
+_NAME = re.compile(r"(?<=[\d%])\s*\([A-Za-z][^()]*\)")  # "24 (euros, for the first 3 days)"
 _AMOUNT = re.compile(r"\bhow\s+(?:much|many)\b|\b(?:in\s+total|total|altogether|together|sum|left\s+over|remain\w*|difference|on\s+average)\b|"
                      r"\bwhat\b.*\b(?:costs?|pays?|paid|spen[dt]|price|fees?|rent|earns?|earned)\b", re.I)
 
 # Offered the word NONE for "nothing to calculate", the model gave it to 16 of 22 questions that needed a calculation.
-PROMPT = """Do not answer the question yet. Write the arithmetic that gives its answer, as one line with numbers and + - * / only, for example \
-12 * 30 + 45. If a single number from the passages is the answer, write only that number."""
+# Naming each number makes it read the conditions: 13 of 15 calculations right, 9 without ("three months' rent without heating").
+PROMPT = """Do not answer the question yet. Write the arithmetic that gives its answer, as one line, with what each number is in brackets, \
+for example 12 (months) * 30 (fee per month) + 45 (joining fee). Leave out what the question does not ask for. If a single number from the \
+passages is the answer, write only that number."""
 
 
 def may_calculate(question: str, hits: list[Hit]) -> bool:
@@ -40,12 +41,12 @@ def worked_out_note(reply: str, question: str, hits: list[Hit]) -> str:
     line = next((x for x in reply.strip().splitlines() if x.strip()), "").strip("`*$ .")
     if re.search(r"\bnone\b", line, re.I):
         return ""
-    shown, steps = without_units(re.sub(r"\\\\times|×", "*", line.partition("=")[0]))
+    shown, steps = without_units(re.sub(r"\\\\times|×", "*", _NAME.sub("", line).partition("=")[0]))
     if re.search(r"(?<!\b1)(?<!%)[-+]\d+(?:\.\d+)?%", steps.replace(" ", "")):
         return ""  # "1450 - 20%": of what?
     if not re.search(r"\d\D*[-+*/]\D*\d", steps) or (value := value_of(steps)) is None or value < 0:
         return ""
-    known = numbers(question + "\n" + "\n".join(h.text for h in hits)) | _USUAL
+    known = usable("\n".join(h.text for h in hits), question)
     for n in map(float, re.findall(r"\d+(?:\.\d+)?", steps)):
         if n not in known and not (0 < n < 1 and {round(n * 100, 6), round(100 - n * 100, 6)} & known):  # 0.2 for 20%, 0.8 for 20% off
             return ""
