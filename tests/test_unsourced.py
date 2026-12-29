@@ -88,16 +88,16 @@ def test_the_prompt_asks_to_say_what_the_passages_do_not_say():
 
 def test_the_command_line_lists_both_kinds(capsys):
     class Pipeline:
-        def check_citations(self, answer, hits):
+        def check_citations(self, answer, hits, question=""):
             checks = check_citations(answer, [h.text for h in hits])
             checks[0].loose = True
             return checks
 
-        def unsourced(self, answer, hits):
+        def unsourced(self, answer, hits, question=""):
             return unsourced(answer, [h.text for h in hits])
 
     hit = Hit(text=TICKETS, source="ferry.md", page=1, score=1.0, section="Ferry Aurora > Tickets")
-    report_sources(Pipeline(), f"A ticket costs 14 euros [1]. {INVENTED}", [hit])
+    report_sources(Pipeline(), "What does a ticket cost?", f"A ticket costs 14 euros [1]. {INVENTED}", [hit])
     said = capsys.readouterr().out
     assert "Compare the cited sentence with the passage yourself" in said and "1 of 1" not in said
     assert "~ A ticket costs 14 euros [1]" in said and f"? {INVENTED}" in said

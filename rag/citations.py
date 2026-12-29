@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -495,14 +496,16 @@ def _belongs(segment_heading: str | None, claim: str, under: str | None) -> bool
 
 def check_citations(answer: str, passages: list[str], sections: list[str] | None = None,
                     paths: set[str] | frozenset[str] = frozenset(),
-                    contradicts: Callable[[list[tuple[str, str]]], list[bool]] | None = None) -> list[CitationCheck]:
+                    contradicts: Callable[[list[tuple[str, str]]], list[bool]] | None = None,
+                    calculated: AbstractSet[str] = frozenset()) -> list[CitationCheck]:
     """Check every cited sentence of `answer` against `passages` (passage id i is passages[i-1]).
     With `sections` (each passage's section path) and `paths` (every section path in their
     documents), a passage supports a claim only with its own section's text, plus any text it runs
     on into from the section the claim is written under. Without them, the whole passage counts.
     With `contradicts` ((passage text, sentence) pairs -> does the text say the opposite?), each
     supported sentence is also compared with its best-matching span of the cited passages, and
-    marked "contradicted" when that span says otherwise."""
+    marked "contradicted" when that span says otherwise.
+    `calculated`: numbers that no passage has to hold, the results of right calculations (rag.sums)."""
     split = [segments(p, s, paths) if sections and paths else [(None, p)]
              for p, s in zip(passages, sections or passages, strict=True)]
     split_words = [[(h, w, all_forms(w)) for h, t in parts for w in [content_words(t)]] for parts in split]
@@ -511,7 +514,7 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
         claim, cited, under = found.text, found.ids, found.heading
         if under is None and _POINTER.fullmatch(claim):  # under a heading, it may be a section with nothing in it (failed_sections)
             continue
-        words = content_words(_PREAMBLE.sub("", claim))
+        words = content_words(_PREAMBLE.sub("", claim)) - calculated
         if len(words) < MIN_WORDS:
             continue
         allowed = [[h is None or under is None or _belongs(h, claim, under) for h, _ in parts] for parts in split]
@@ -540,7 +543,7 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
                 fix = best if best_score >= LONE_FIX else None
         results.append(CitationCheck(claim, cited, status, round(score, 2), best, round(best_score, 2),
                                      supporting, fix, index))
-        if contradicts and status == "supported":
+        if contradicts and status == "supported" and not content_words(claim) & calculated:  # the inference model can't calculate
             texts = ["\n".join(t for (_, t), ok in zip(split[i - 1], allowed[i - 1]) if ok) for i in valid]
             spans.append((results[-1], best_span(claim, texts)))
     if spans and contradicts:

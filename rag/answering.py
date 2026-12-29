@@ -79,9 +79,9 @@ def answer_events(pipeline: RAGPipeline, question: str, earlier: list[Turn], opt
 
     def finished(answer: str, hits: list[Hit], took: str, details: list[str], saved: bool = False) -> Event:
         refused = is_refusal(answer)
-        return Event("done", turn=Turn(asked, question, answer, hits, [] if refused else pipeline.check_citations(answer, hits),
+        return Event("done", turn=Turn(asked, question, answer, hits, [] if refused else pipeline.check_citations(answer, hits, question=question),
                                        rules_to_check(question, answer, hits), took, details, saved, refused,
-                                       [] if refused else pipeline.unsourced(answer, hits)))
+                                       [] if refused else pipeline.unsourced(answer, hits, question)))
 
     def key() -> str:
         return pipeline.answer_key(question, options.top_k, options.mode, options.retrieval, options.rerank, conversation=conversation)

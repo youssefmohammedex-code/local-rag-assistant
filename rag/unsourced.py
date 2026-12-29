@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from typing import NamedTuple
 
 from rag.citations import (
@@ -93,9 +94,9 @@ def uncited(answer: str) -> list[Sentence]:
     return out
 
 
-def closest(sentence: str, passages: list[list[tuple[str, set[str], set[str]]]]) -> tuple[float, str]:
+def closest(sentence: str, passages: list[list[tuple[str, set[str], set[str]]]], calculated: AbstractSet[str] = frozenset()) -> tuple[float, str]:
     """(share of the sentence's words, the text) of the 1-3 neighbouring lines that hold most of them. `passages`: `read` of each."""
-    words = content_words(_PREAMBLE.sub("", sentence))
+    words = content_words(_PREAMBLE.sub("", sentence)) - calculated or content_words(sentence)
     best, lines = 0.0, ""
     for units in passages:
         held = [{w for w in words if (w in own if _is_code(w) else _known(w, forms))} for _, own, forms in units]
@@ -112,13 +113,13 @@ def read(passage: str) -> list[tuple[str, set[str], set[str]]]:
     return [(unit, words, all_forms(words)) for unit in _units(passage) for words in [content_words(unit)]]
 
 
-def unsourced(answer: str, passages: list[str], entails: Entails | None = None) -> list[str]:
+def unsourced(answer: str, passages: list[str], entails: Entails | None = None, calculated: AbstractSet[str] = frozenset()) -> list[str]:
     """The sentences of `answer` that cite nothing and that no passage backs, in its order."""
     found = uncited(answer)
     if not found:
         return []
     units = [read(p) for p in passages]
-    near = [(s.text, *closest(s.text, units)) for s in found]
+    near = [(s.text, *closest(s.text, units, calculated)) for s in found]
     doubtful = [(lines, text) for text, share, lines in near if share < SAID]
     return [text for (_, text), ok in zip(doubtful, _entailed(doubtful, entails), strict=True) if not ok]
 
@@ -127,13 +128,15 @@ def _entailed(pairs: list[tuple[str, str]], entails: Entails | None) -> list[boo
     return [p >= ENTAILED for p in entails(pairs)] if entails and pairs else [False] * len(pairs)
 
 
-def loosely_cited(checks: list[CitationCheck], passages: list[str], entails: Entails | None = None) -> None:
+def loosely_cited(checks: list[CitationCheck], passages: list[str], entails: Entails | None = None, calculated: AbstractSet[str] = frozenset()) -> None:
     """Set `loose` on the supported checks whose cited passages don't clearly say the sentence."""
     units = {n: read(passages[n - 1]) for c in checks if c.status == "supported" for n in c.cited if 1 <= n <= len(passages)}
     near = [(c, *closest(c.claim, [units[n] for n in c.cited if n in units])) for c in checks if c.status == "supported"]
     doubtful = [(c, lines) for c, share, lines in near if share < CITED]
     for (c, _), ok in zip(doubtful, _entailed([(lines, c.claim) for c, lines in doubtful], entails), strict=True):
         c.loose = not ok
+    for c in checks:  # the calculation is right, but whether it is the right one to do is for the reader to see
+        c.loose = c.loose or c.status == "supported" and bool(content_words(c.claim) & calculated)
 
 
 def only_says_nothing(claim: str) -> bool:

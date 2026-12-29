@@ -23,6 +23,7 @@ from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import LOCKED_HINT, NoDocumentsError
 from rag.filler import sections
 from rag.followup import clean_rewrite, last_question_again, rewrite_prompt
+from rag.formula import MAX_TOKENS, formula_prompt, may_calculate, with_note, worked_out_note
 from rag.lists import (
     LIST_ANSWERS,
     LIST_ITEMS_PER_CALL,
@@ -38,13 +39,13 @@ from rag.lists import (
 from rag.loaders import SUPPORTED_LABEL, document_files, file_hash, load_file
 from rag.loops import LoopDetector
 from rag.pdf import scanned_pages
-from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt
+from rag.prompts import MODES, SYSTEM_PROMPT, Conversation, build_prompt, question_block
 from rag.repair import FillerRepair, follows_list
 from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_refusal, keywords_prompt
 from rag.similar import add_missing_sections
 from rag.store import Hit, VectorStore
 from rag.subject import about_subject, not_used_note
-from rag.sums import calculated_again
+from rag.sums import calculated, calculated_again
 from rag.unsourced import loosely_cited, only_says_nothing, unsourced
 from rag.versions import ListedVersion, add_versions, other_versions_note
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
@@ -421,7 +422,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
         strategy = self.settings.list_answers
         items = self.list_items(question, hits) if mode == "detailed" and strategy != "single" else []
         if not items:
-            yield from self._answer_call(self._request(question, hits, mode, conversation=conversation))
+            request = self._request(question, hits, mode, conversation=conversation)
+            yield from self._answer_call(self._with_calculation(request, question, hits, mode, conversation))
             return
         if strategy == "checklist":
             choice = self.choose_list(question)
@@ -451,6 +453,18 @@ class RAGPipeline(ListAnswers, FillerRepair):
             yield from self._answer_call(request)
             yield "\n\n"
 
+
+    def _with_calculation(self, request: dict, question: str, hits: list[Hit], mode: str, conversation: Conversation | None) -> dict:
+        """The request for an answer, with the result of the calculation that the question asks for, if it does (rag.formula)."""
+        if not may_calculate(question, hits):
+            return request
+        system, asked = request["messages"]
+        ask = {**request, "messages": [system, {**asked, "content": formula_prompt(asked["content"], mode)}],
+               "options": {**request["options"], "temperature": 0, "num_predict": MAX_TOKENS}}
+        left_out, shortened = self.last_stats.left_out, self.last_stats.shortened
+        note = worked_out_note("".join(self._stream_call(ask)), question, hits)
+        self.last_stats = GenerationStats(left_out=left_out, shortened=shortened)  # of the answer only
+        return {**request, "messages": [system, {**asked, "content": with_note(asked["content"], note, question_block(question, conversation))}]}
 
     def list_passages(self, question: str, hits: list[Hit], choice: int | None, items: list[ListItem]
                       ) -> tuple[list[int], list[ListItem], Callable[[Hit, list[str | None]], list[bool]] | None]:
@@ -506,7 +520,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         fixed, _ = correct_citations(answer, checks)
         return calculated_again(fixed), [c for c in checks if c.fix is not None]
 
-    def check_citations(self, answer: str, hits: list[Hit], meaning: bool = True) -> list[CitationCheck]:
+    def check_citations(self, answer: str, hits: list[Hit], meaning: bool = True, question: str = "") -> list[CitationCheck]:
         """Verify an answer's citations against the passages it was given (see rag.citations).
         `meaning`: also run the meaning check (rag.entailment), when it is on. Generation's own
         checks (section repair, citation correction) use the word check alone, so the meaning check
@@ -515,15 +529,17 @@ class RAGPipeline(ListAnswers, FillerRepair):
         # "valid from 1 March 2025" is on the document's first page, and was shown with every passage of it. Below the first line: at
         # the end it would belong to the next section, when the passage runs on into it.
         texts = [h.text.replace("\n", f"\n{h.version}\n", 1) if h.version and "\n" in h.text else f"{h.text}\n{h.version}" for h in hits]
-        checks = check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits), contradicts)
+        results = calculated(answer, "\n".join(texts), question)
+        checks = check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits), contradicts, results)
         if meaning:
             checks = [c for c in checks if not only_says_nothing(c.claim)]
-            loosely_cited(checks, texts, self._entails if self.entailment else None)
+            loosely_cited(checks, texts, self._entails if self.entailment else None, results)
         return checks
 
-    def unsourced(self, answer: str, hits: list[Hit]) -> list[str]:
+    def unsourced(self, answer: str, hits: list[Hit], question: str = "") -> list[str]:
         """The sentences of an answer that cite nothing and that none of its passages backs (see rag.unsourced)."""
-        return unsourced(answer, [f"{h.text}\n{h.version}" if h.version else h.text for h in hits], self._entails if self.entailment else None)
+        texts = [f"{h.text}\n{h.version}" if h.version else h.text for h in hits]
+        return unsourced(answer, texts, self._entails if self.entailment else None, calculated(answer, "\n".join(texts), question))
 
     def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:
         return [p >= CONTRADICTION for p in self._meaning(pairs, "contradiction")]

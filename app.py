@@ -269,7 +269,8 @@ if question:
             reply = {"role": "assistant", "content": saved.answer, "hits": saved.hits, "question": question,
                      "took": f"Saved answer from {when}",
                      "details": ["Same question, settings and documents", f"Writing it took {saved.seconds:.0f} seconds"],
-                     "checks": pipeline.check_citations(saved.answer, saved.hits), "unsourced": pipeline.unsourced(saved.answer, saved.hits),
+                     "checks": pipeline.check_citations(saved.answer, saved.hits, question=question),
+                            "unsourced": pipeline.unsourced(saved.answer, saved.hits, question),
                      "rules": rules_to_check(question, saved.answer, saved.hits)}
         else:
             try:
@@ -326,7 +327,7 @@ if question:
                 if corrected:
                     details.append("Citation numbers corrected: " + ", ".join(f"{', '.join(map(str, c.cited))} to {c.fix}" for c in corrected))
                 reply = {"role": "assistant", "content": text.strip(), "hits": hits, "took": took, "details": details,
-                         "checks": pipeline.check_citations(text, hits), "unsourced": pipeline.unsourced(text, hits), "rules": rules_to_check(question, text, hits)}
+                         "checks": pipeline.check_citations(text, hits, question=question), "unsourced": pipeline.unsourced(text, hits, question), "rules": rules_to_check(question, text, hits)}
                 if pipeline.cache:  # keyed after retrieval: re-ranking may have switched itself off
                     pipeline.cache.put(pipeline.answer_key(question, top_k, mode, retrieval, rerank, conversation=conversation),
                                        reply["content"], hits, seconds)

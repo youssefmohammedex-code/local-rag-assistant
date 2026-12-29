@@ -66,7 +66,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
         print(saved.answer)
         print(f"\n(Saved answer from {when}; it took {saved.seconds:.0f}s. Use --no-cache for a new one.)")
         report_rules(question, saved.answer, saved.hits)
-        report_sources(pipeline, saved.answer, saved.hits)
+        report_sources(pipeline, question, saved.answer, saved.hits)
         return
     hits = pipeline.retrieve(question)
     answer = ""
@@ -101,7 +101,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
     if pipeline.cache:
         pipeline.cache.put(pipeline.answer_key(question, conversation=conversation), answer.strip(), hits, time.perf_counter() - start)
     report_rules(question, answer, hits)
-    report_sources(pipeline, answer, hits)
+    report_sources(pipeline, question, answer, hits)
 
 
 def report_rules(question: str, answer: str, hits: list) -> None:
@@ -111,8 +111,8 @@ def report_rules(question: str, answer: str, hits: list) -> None:
             print(f"  “{rule}” [{i}]")
 
 
-def report_sources(pipeline: RAGPipeline, answer: str, hits: list) -> None:
-    checks = pipeline.check_citations(answer, hits)
+def report_sources(pipeline: RAGPipeline, question: str, answer: str, hits: list) -> None:
+    checks = pipeline.check_citations(answer, hits, question=question)
     if checks:
         loose = [c for c in checks if c.loose]
         print(f"\n\nCitation check: {ui.verdict(checks) if loose else citations.summary(checks)}")
@@ -122,7 +122,7 @@ def report_sources(pipeline: RAGPipeline, answer: str, hits: list) -> None:
             print("\nThe passage doesn't clearly say this. Compare it yourself:")
             for c in loose:
                 print(f"  ~ {c.claim} [{', '.join(map(str, c.cited))}]")
-    if own := [] if is_refusal(answer) else pipeline.unsourced(answer, hits):
+    if own := [] if is_refusal(answer) else pipeline.unsourced(answer, hits, question):
         print(f"\n\n{note(own)}")
         for sentence in own:
             print(f"  ? {sentence}")
