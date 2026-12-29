@@ -1,5 +1,5 @@
 """The final answers to follow-ups in short conversations about made-up documents (docs/EVALUATION.md, "Answers to follow-ups").
-python eval/followup_answers.py dev|held|topics|wordings out.jsonl [detailed]
+python eval/followup_answers.py dev|held|topics|wordings|older|same|neighbours out.jsonl [detailed]
 
 Every conversation is replayed from fixed earlier answers, and only the last question is answered, as the web app does it. In the documents, the item
 next to the one that is meant has another value, so a mix-up shows. `right` must be in the answer, `wrong` must not; read the answers all the same."""
@@ -239,9 +239,151 @@ WORDING = [
     ([FOOD, ("What do the pancakes cost?", "The pancakes cost 6 euros [1].")], "And the third?", r"\b5\b", r"\b[36]\b"),
 ]
 
+# Lists further back than the last answer, written before the code looked for them there.
+OLDER_DOCS = {
+    "sailing-club.md": """# Sailing club
+
+## Boats
+
+The club has three boats: Heron, Puffin and Gannet. Heron carries 4 people, Puffin 6 people and Gannet 9 people. Heron was built in 1998, Puffin in 2011 and Gannet in 2004.
+
+## Licences
+
+There are three licences: the inland licence, the coastal licence and the night licence. The inland licence costs 90 euros, the coastal licence 160 euros and the night licence 45 euros.
+
+## Clubhouse
+
+The clubhouse opens at 8:00. The first race of the season starts on 12 April. The keys are with the harbour master.
+""",
+    "music-school.md": """# Music school
+
+## Instruments
+
+You can learn piano, cello, flute or drums. Piano is taught on Mondays, cello on Tuesdays, flute on Thursdays and drums on Fridays.
+
+## Rooms
+
+There are two concert rooms: the Blue Hall and the Attic. The Blue Hall seats 120 and the Attic seats 35.
+
+## Fees
+
+A lesson costs 28 euros. The first lesson is free. Lessons that are cancelled a day before are not charged.
+""",
+}
+BOATS = ("Which boats does the sailing club have?", "The club has three boats: Heron, Puffin and Gannet [1].")
+LICENCES = ("Which licences are there at the sailing club?", "There are three licences: the inland licence, the coastal licence and the night licence [1].")
+PLAY = ("Which instruments can I learn at the music school?", "You can learn piano, cello, flute or drums [1].")
+OLDER = [
+    ([BOATS, ("How many people does Heron carry?", "Heron carries 4 people [1].")], "And the third one?", r"\b9\b", r"\b6\b"),
+    ([BOATS, ("When was the first one built?", "Heron was built in 1998 [1].")], "And the second one?", r"\b2011\b", r"\b2004\b"),
+    ([BOATS, ("When was Heron built?", "Heron was built in 1998 [1]."), ("And Puffin?", "Puffin was built in 2011 [1].")], "And the last one?", r"\b2004\b", r"\b1998\b|\b2011\b"),
+    ([LICENCES, ("What does the inland licence cost?", "The inland licence costs 90 euros [1].")], "What does the last one cost?", r"\b45\b", r"\b160\b|\b90\b"),
+    ([LICENCES, ("When does the clubhouse open?", "The clubhouse opens at 8:00 [1].")], "What does the second licence cost?", r"\b160\b", r"\b45\b|\b90\b"),
+    ([PLAY, ("On which day is piano taught?", "Piano is taught on Mondays [1].")], "And the fourth one?", r"Friday", r"Tuesday|Thursday"),
+    ([PLAY, ("What does a lesson cost?", "A lesson costs 28 euros [1].")], "On which day is the second one taught?", r"Tuesday", r"Monday|Thursday|Friday"),
+    ([PLAY, ("On which day is cello taught?", "Cello is taught on Tuesdays [1].")], "And the third?", r"Thursday", r"Monday|Friday"),
+    ([BOATS, LICENCES], "What does the first one cost?", r"\b90\b", r"\b160\b|\b45\b"),  # the later of two lists
+    ([PLAY, ("What does a lesson cost?", "A lesson costs 28 euros [1].")], "Is the first one free?", r"\byes\b|is free", r"\bno\b|piano"),  # a lesson
+    ([BOATS, ("When does the clubhouse open?", "The clubhouse opens at 8:00 [1].")], "When is the first race?", r"12 April|April 12", r"1998"),
+    ([LICENCES, ("Where are the keys?", "The keys are with the harbour master [1].")], "And the first lesson at the music school, is it free?", r"\byes\b|is free", r"\b90\b"),
+]
+# Written after OLDER showed that the model often misreads "And the third one?", and before the code that repeats the last question was run on it.
+SAME_DOCS = {
+    "bus-lines.md": """# Village buses
+
+## Lines
+
+Four lines stop in the village: the Red Line, the Green Line, the Blue Line and the Night Line. The Red Line goes to the hospital, the Green Line to the lake, the Blue Line to the university and the Night Line to the airport.
+
+## Times
+
+The Red Line runs every 10 minutes, the Green Line every 25 minutes, the Blue Line every 15 minutes and the Night Line every 60 minutes.
+""",
+    "cheese-dairy.md": """# Mountain dairy
+
+## Cheeses
+
+The dairy makes Alpino, Brisa, Corvo and Dorata. Alpino is aged for 3 months, Brisa for 2 weeks, Corvo for 12 months and Dorata for 6 months. Alpino is made from cow's milk, Brisa from goat's milk, Corvo from sheep's milk and Dorata from cow's milk.
+
+## Tours
+
+There are two tours: the cellar tour and the pasture tour. The cellar tour costs 12 euros and the pasture tour 18 euros.
+""",
+}
+LINES = ("Which bus lines stop in the village?", "Four lines stop in the village: the Red Line, the Green Line, the Blue Line and the Night Line [1].")
+CHEESE = ("Which cheeses does the mountain dairy make?", "The dairy makes Alpino, Brisa, Corvo and Dorata [1].")
+BULLETS = ("Which cheeses does the mountain dairy make?", "The dairy makes:\n- **Alpino**\n- **Brisa**\n- **Corvo**\n- **Dorata** [1]")
+SAME = [
+    ([LINES, ("Where does the Red Line go?", "The Red Line goes to the hospital [1].")], "And the third one?", r"university", r"lake|airport"),
+    ([LINES, ("How often does the Green Line run?", "It runs every 25 minutes [1].")], "And the last one?", r"\b60\b", r"\b10\b|\b15\b|\b25\b"),
+    ([LINES, ("How often does the Red Line run?", "It runs every 10 minutes [1]."), ("How often does the Green Line run?", "It runs every 25 minutes [1].")], "And the third?", r"\b15\b", r"\b60\b"),
+    ([CHEESE, ("How long is Alpino aged?", "Alpino is aged for 3 months [1].")], "And the third one?", r"\b12\b", r"2 weeks|\b6\b"),
+    ([CHEESE, ("Which milk is Brisa made from?", "Brisa is made from goat's milk [1].")], "What about the last one?", r"\bcow", r"sheep"),
+    ([BULLETS, ("How long is Brisa aged?", "Brisa is aged for 2 weeks [1].")], "And the fourth?", r"\b6 months", r"\b12\b|\b3\b"),
+    ([("Which tours does the dairy offer?", "There are two tours: the cellar tour and the pasture tour [1]."), ("What does the pasture tour cost?", "It costs 18 euros [1].")], "And the other one?", r"\b12\b", r"\b18\b"),
+    ([CHEESE, ("How long is Corvo aged?", "Corvo is aged for 12 months [1].")], "And the second to last?", r"\b12\b", r"\b6\b|\b3\b"),  # it is Corvo
+    ([CHEESE, ("What does the cellar tour cost?", "The cellar tour costs 12 euros [1].")], "And the pasture tour?", r"\b18\b", r"\b12\b"),
+    ([LINES, ("How long is Alpino aged?", "Alpino is aged for 3 months [1].")], "Where does the second line go?", r"lake", r"hospital|university|airport"),
+]
+# What the document says about one thing only, or differently about its neighbour. No conversation.
+NEIGHBOUR_DOCS = {
+    "tool-rental.md": """# Tool rental
+
+## Drills
+
+A drill costs 12 euros a day. A deposit of 50 euros is needed for the drill. For the sander, a credit card is kept at the desk.
+
+## Ladders
+
+Ladders can be delivered for 15 euros. The cement mixer has to be collected. The mixer needs a trailer.
+
+## Training
+
+For the chainsaw, a training certificate is needed. The hedge trimmer comes with a printed guide.
+
+## Returns
+
+Tools can be returned until 18:00. The chainsaw has to be returned with a full tank. The lawn mower has to be cleaned before it is returned.
+""",
+    "campsite.md": """# Lakeside campsite
+
+## Pitches
+
+Pitches by the lake have electricity. Pitches in the wood have a water tap and a table.
+
+## Pets
+
+Dogs are allowed on the pitches in the wood. Cabins can be booked with a cot for a baby.
+
+## Fires
+
+Open fires are allowed on the beach until 22:00. On the pitches, gas cookers can be used.
+
+## Boats
+
+Life jackets are free with a canoe. With a rowing boat, you get a map of the lake.
+""",
+}
+NEIGHBOUR = [  # even ones to work with, odd ones held out
+    ([], "Do I need a deposit for the sander?", r"credit card|not (?:say|mention|specif|state)|I don't know", r"^\W*yes"),
+    ([], "Do I need a training certificate for the hedge trimmer?", NONE + r"|guide", r"^\W*yes"),
+    ([], "Can the cement mixer be delivered?", r"\bno\b|collected", r"^\W*yes"),
+    ([], "Does the lawn mower have to be returned with a full tank?", NONE + r"|clean", r"^\W*yes"),
+    ([], "Do the pitches in the wood have electricity?", NONE + r"|\bwater tap", r"^\W*yes"),
+    ([], "Do the pitches by the lake have a water tap?", NONE + r"|electricity", r"^\W*yes"),
+    ([], "Are dogs allowed in the cabins?", NONE, r"^\W*yes"),
+    ([], "Can I make an open fire on my pitch?", r"\bno\b|\bnot\b|beach", r"^\W*yes"),
+    ([], "Are life jackets free with a rowing boat?", NONE + r"|\bmap\b", r"^\W*yes"),
+    ([], "Do I need a trailer for the ladder?", NONE + r"|mixer", r"^\W*yes"),
+    ([], "Do I need a deposit for the drill?", r"\byes\b|\b50\b", r"I don't know"),
+    ([], "Do I need a training certificate for the chainsaw?", r"\byes\b|needed", r"I don't know"),
+    ([], "Are dogs allowed on the pitches in the wood?", r"\byes\b|are allowed", r"I don't know"),
+    ([], "Are life jackets free with a canoe?", r"\byes\b|are free", r"I don't know"),
+]
+
 
 def main(split, out, mode="concise"):
-    docs, cases = {"dev": (DEV_DOCS, DEV), "held": (HELD_DOCS, HELD), "topics": (TOPIC_DOCS, TOPIC), "wordings": (WORDING_DOCS, WORDING)}[split]
+    docs, cases = {"dev": (DEV_DOCS, DEV), "held": (HELD_DOCS, HELD), "topics": (TOPIC_DOCS, TOPIC), "wordings": (WORDING_DOCS, WORDING), "older": (OLDER_DOCS, OLDER), "same": (SAME_DOCS, SAME), "neighbours": (NEIGHBOUR_DOCS, NEIGHBOUR)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():

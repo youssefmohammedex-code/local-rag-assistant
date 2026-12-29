@@ -1253,11 +1253,33 @@ The two sections before measure what is searched. `eval/followup_answers.py` rep
 But on 10 new conversations, 5 of them with a new topic, all 10 answers were right without it. With it, "How much does a ticket cost?" got "A lost ticket costs 20 euros" from another document, instead of a refusal.
 
 **Still wrong:**
-- "And the third?", when the list is two answers back.
-- "And with a bicycle?" after the price of a ferry ticket: the bicycle's 4 euros are left out (right in the first run, wrong in every repeat).
+- "And the third?", when the list is two answers back. (Fixed, see the next section.)
+- "And with a bicycle?" after the price of a ferry ticket: the bicycle's 4 euros are left out (it varies: right in two runs, wrong in most).
 - "Do I need a deposit for the first one?": the model answers yes, although the document asks for an ID card there. This was one of the 7 conversations to work with (6 right, before and now).
 
 **Limits:** I wrote the documents, the conversations and the code, and the sets are small. The earlier answers are fixed and well-formed; real ones are messier. Results: `eval/results/followup_answers.jsonl`.
+
+### The last question again, about another item
+
+"Which boats are there?" "How many people does Heron carry?" "And the third one?" The model often rewrote this as a question about the list, or repeated the last question with the old item. Now code does it: when a follow-up is nothing but an item, it repeats the last question with the name changed, "How many people does Gannet carry?" (`last_question_again` in `rag/followup.py`).
+It only does so when an answer listed the items, and the last question names exactly one of them. The model isn't asked for a rewrite, so the search starts at once.
+
+| Conversations (`eval/followup_answers.py`) | Before | Now |
+|---|---|---|
+| `same`: 10 written before this code was run on them | 4 | **10** |
+| `older`: 12 that showed the problem, so not unseen | 9 | 11 |
+
+**Tried first and dropped:** telling the model in the prompt which item is meant, as for lists in the last answer. On `older`, 8 answers were right with it, against 9 without.
+
+**Unchanged:** the 22 held-out conversations (21 right this time, because the answer about the bicycle, which varies, was right), and the prompts of 82 earlier conversations.
+
+**Limits:** a follow-up with more words goes to the model: "On which day is the second one taught?", asked after a question about something else, still fails. The new name is put in as it stands in the list, so the question can be clumsy ("On which day is drums taught?"). The command line's `--after` knows no answers, so nothing changes there.
+
+### What is only said about a neighbour
+
+"Do I need a certificate for the hedge trimmer?", when the document asks for one only for the chainsaw. On 14 such questions (`neighbours`), the model gave 4 flat answers like "No, it does not have to be returned with a full tank", where the document says nothing about it. A fifth was muddled: "Yes, you need a trailer for the cement mixer", asked about the ladder. With the meaning check on, as it is by default, all 4 flat answers carry a warning; the muddled one doesn't. So does 1 correct "no", about open fires on a pitch. Nothing was changed.
+
+Results of both sections: `eval/results/followup_last_question.jsonl`.
 
 ### Faster list answers: only the chosen list, without borrowed text
 
