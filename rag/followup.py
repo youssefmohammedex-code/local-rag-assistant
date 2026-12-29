@@ -29,9 +29,12 @@ _POINTERS = re.compile(
     rf"|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,4}}?{_YOU_SAID}"  # "the third dependency you named"
     rf"|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,2}}?ones?\b"  # "the second deprecated one"
     rf"|\b{_ORDINAL}\s+[a-z]+\b"  # "the second function"
+    rf"|\bthe\s+{_ORDINAL}(?=\s*[?.!]*$)"  # "And the second to last?"
+    r"|\bthe\s+other(?:\s+one\b|(?=\s*[?.!]*$))"  # "And in the other one?"
     rf"|\b{_YOU_SAID}", re.I)
 # "The second one" may be an item that the answer lists in a sentence; "the first train" is something else.
-_ONE_OF_THEM = re.compile(rf"\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,2}}?(?:ones?|steps?|items?|things?|options?)\b|\bthe\s+(?:former|latter)\b|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,4}}?{_YOU_SAID}", re.I)
+_THE_OTHER = re.compile(r"\bthe\s+other(?:\s+one\b|(?=\s*[?.!]*$))", re.I)
+_ONE_OF_THEM = re.compile(rf"\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,2}}?(?:ones?|steps?|items?|things?|options?)\b|\bthe\s+(?:former|latter)\b|\bthe\s+{_ORDINAL}(?=\s*[?.!]*$)|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,4}}?{_YOU_SAID}", re.I)
 _EARLIER = re.compile(rf"\bback to\b|\b{_YOU_SAID}|\byour\s+(?:\w+\s+)?answer\b", re.I)  # may mean an answer before the last one
 HISTORY_TURNS = 3  # earlier questions shown to the model
 ANSWER_CHARS = 600  # how much of the last answer the rewrite sees (~150 tokens: ~4 s on a laptop CPU)
@@ -82,6 +85,7 @@ def rewrite_prompt(question: str, history: list[str], last_answer: str | None = 
     answers = [None] * (len(history) - 1 - len(before)) + before + [last_answer]
     turns = [(h.strip(), a) for h, a in zip(history, answers, strict=True) if h.strip()][-HISTORY_TURNS:]
     lines = []
+    other = the_other(question, turns)
     for i, (asked, reply) in enumerate(turns):
         lines.append(f"- {asked}")
         is_last = i == len(turns) - 1
@@ -90,6 +94,8 @@ def rewrite_prompt(question: str, history: list[str], last_answer: str | None = 
             lines.append(f"{'Last answer' if is_last else 'Answer'} (shortened):\n{shown}")
             if meant := referred_item(question, reply or "", in_sentence=is_last or _EARLIER.search(question) is not None):
                 lines.append('In this answer, "the {} one" is: {}'.format(*meant))
+            elif other and other[0] == i:
+                lines.append(f'In this answer, "the other one" is: {other[1]}')
     return PROMPT.format(history="\n".join(lines), question=question, item_rule=POINTING_RULE)
 
 
@@ -132,6 +138,21 @@ def referred_item(question: str, answer: str, in_sentence: bool = True) -> tuple
     else:
         index = (int(ordinal[:-2]) if ordinal[0].isdigit() else _NUMBER_WORDS.index(ordinal) + 1) - 1
     return (ordinal, items[index][0]) if 0 <= index < len(items) and items[index][0] else None
+
+
+def the_other(question: str, turns: Sequence[tuple[str, str | None]]) -> tuple[int, str] | None:
+    """(which turn, item) for "the other one": of the two things that an answer listed, the one that no later question named."""
+    if not _THE_OTHER.search(question):
+        return None
+    for i in reversed(range(len(turns) - 1)):
+        text = turns[i][1] or ""
+        items = [name for name, _ in answer_items(text)] or sentence_items(_plain(_strip(text)), pair=True)
+        if len(items) != 2 or not all(items):
+            continue
+        later = set(tokenize(" ".join(asked for asked, _ in turns[i + 1:])))
+        named = [bool(words := set(tokenize(item)) - set(tokenize(items[1 - n]))) and words <= later for n, item in enumerate(items)]
+        return (i, items[named.index(False)]) if sum(named) == 1 else None
+    return None
 
 
 def outline(answer: str, limit: int = ANSWER_CHARS) -> str:

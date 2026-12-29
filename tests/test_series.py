@@ -20,6 +20,7 @@ from rag.series import sentence_items
      ["rich to show formatted errors", "shellingham to detect the shell", "colorama on Windows"]),
     ("pandas depends on NumPy, python-dateutil and tzdata, which is only required on Windows.", ["NumPy", "python-dateutil", "tzdata"]),
     ("Requests can be approved by your line manager, the head of finance or the director.", ["line manager", "head of finance", "director"]),
+    ("You can borrow books, films and board games.", ["books", "films", "board games"]),
     ("Two contracts end this year: Northgate Cleaning and Bluebird Catering.", ["Northgate Cleaning", "Bluebird Catering"]),
     ("The paints Aqua Matt, Nursery Gloss and Clearcoat are safe. They dry in 2, 4 and 6 hours.", ["Aqua Matt", "Nursery Gloss", "Clearcoat"]),
 ])
@@ -63,3 +64,19 @@ def test_an_older_answer_only_when_the_question_points_back():
     older = "It contains celery, mustard and sesame [1]."
     assert "In this answer" not in rewrite_prompt("When does the second one work?", asked, "Ana cooks it [1].", [older])
     assert 'the second one" is: mustard' in rewrite_prompt("Is the second one you mentioned earlier spicy?", asked, "Ana cooks it [1].", [older])
+
+
+def test_an_ordinal_at_the_end_of_the_question():
+    answer = "The printer has four lights: the red light, the orange light, the blue light and the white light [1]."
+    prompt = rewrite_prompt("And the second to last?", ["Which lights are there?", "What does the first one mean?"], answer)
+    assert 'the second to last one" is: blue light' in prompt
+    assert referred_item("And the third?", answer) == ("third", "blue light")
+    assert referred_item("When is the ferry on the 3rd of May?", answer) is None
+
+
+def test_the_other_one():
+    asked = ["Which rooms can I book?", "How many people fit in the media lab?"]
+    rooms = "Two rooms can be booked: the reading room and the media lab [1]."
+    assert 'the other one" is: reading room' in rewrite_prompt("And in the other one?", asked, "It seats 6 [1].", [rooms])
+    assert "the other one\" is" not in rewrite_prompt("And in the other one?", asked, "It seats 6 [1].", ["There are the hall, the attic and the media lab [1]."])
+    assert "the other one\" is" not in rewrite_prompt("And in the other one?", ["Which rooms can I book?", "Is there wifi?"], "Yes [1].", [rooms])

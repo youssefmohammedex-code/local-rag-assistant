@@ -21,6 +21,7 @@ _LEADS = re.compile(r"\b(?:is|are|was|were|be|includ(?:e|es|ing)|contains?|requi
 # The verb whose object is the list: "Typer needs | rich to show nicely formatted errors"
 _VERB = re.compile(r"\b(?:is|are|was|were|include[sd]?|including|contains?|requires?|needs?|gets?|has|have|serves?|covers?|offers?|supports?|accepts?|uses?|(?:depends?|relies|rely)\s+on|consists?\s+of)\s+"
                    r"(?:(?:either|both)\s+)?", re.I)
+_CAN = re.compile(r"^(?:you|we|they|it|guests|members)\s+(?:can|may|must|should|have\s+to|need\s+to)\s+(?:(?:also|only|either)\s+)?[a-z]+\s+(?=\S)", re.I)  # "You can borrow | books"
 _NO_ITEM = re.compile(r"^(?:which|who|whose|where|that|such|for\s+example|e\.g|including|however|if|when|as|since|because|so|but|then|while|not|it|they|he|she|we|you|there|"
                       r"written|made|called|known|located|based|depending|respectively|especially|particularly|only|either|both|with|without|for|provided|can|could|cannot|may|must|need|needs|just|also|aiming)\b", re.I)
 _CLAUSE = re.compile(r"[:;=]|\b(?:is|are|was|were|has|have|had|can|cannot|may|must)\b", re.I)
@@ -39,7 +40,7 @@ _ARTICLE = re.compile(r"^(?:the|an?|your|our|their|its)\s+", re.I)
 def _first(text: str, second: str) -> str:
     """The first item, at the end of what stands before the first comma; "" when its start isn't clear."""
     _, colon, text = text.rpartition(":")
-    text = text.strip()
+    text = _CAN.sub("", text.strip())
     if same := re.match(rf"[$€£¥]?{_NAME}\s+(in|to|of|for|with|by|at|from)\b", second):  # "R303 in Ghent": then "R391 in Bruges", not "Bruges"
         starts = list(re.finditer(rf"(?<!\S)[$€£¥]?{_NAME}\s+{same[1]}\b", text))
         return text[starts[-1].start():] if starts else ""
@@ -84,7 +85,7 @@ def _in_sentence(sentence: str, pair: bool) -> list[str]:
     items = [_ARTICLE.sub("", _first(parts[0], rest[0])), *rest]
     items[0] = re.sub(r"^(?:either|both)\s+", "", items[0], flags=re.I)
     items[0] = "" if items[0].isdigit() or _CLAUSE.search(items[0]) else items[0]
-    if len({bool(_DOING.match(i)) for i in items}) > 1:
+    if len({bool(_DOING.match(i)) and len(i.split()) != 2 for i in items}) > 1:  # "reading room" is a thing
         return []  # "a rework of httpcore, addressing issues in the pool and redesigning the API"
     if len(items) == 2 and not pair and not _PAIR.search(sentence) and not all(_LIKE_A_NAME.match(i) for i in items):
         return []  # "Rain barrels are welcome and may hold up to 500 litres"
