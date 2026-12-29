@@ -2543,6 +2543,35 @@ Of the 36 questions about the lease, minutes, handbook and manual, 8 get the fir
 
 Results for the 46 questions in the table: `eval/results/everyday_calculated.jsonl`.
 
+### Saying what each number is
+
+**Why:** the step above sometimes calculated the wrong thing, because the model misread a condition ("three months' rent without heating and water").
+
+**What changed** (`rag/formula.py`): the model now writes what each number is, "980 (euros per month) * 3 (months)", instead of the bare arithmetic. A calculation may also use a number that follows from the question (8 hours worked of 12, so 4 are missing) and half of something.
+
+| Full answers, right (read by hand) | Before | Now |
+|---|---|---|
+| 10 new questions with conditions, used while working on it | 8 | 9 |
+| 10 more, held out and run once | 5 | **7** |
+| 20 older ones that need a calculation | **15** | 13 |
+| 18 older ones, 12 of which need a calculation | 18 | 18 |
+| 8 about amounts that the documents don't give | 7 | 7 |
+
+"Before" is the version of the section above. That is 53 of 66 before and 54 now: better on conditions, worse on the older sums, and too few questions to call it more than a small gain.
+
+- **Right again:** the lease's deposit, 2,940 euros.
+- **Newly wrong:** "What do the plan, the phone and the insurance cost together per month?" The phone costs "19 euros a month for 24 months", and the model divides the 19 by 24. In the other one, the calculation was right (230 euros left over), but the answer did its own and got 680.
+- **Still wrong:** the phone over 24 months. The calculation is right now (456), but the answer takes off a student discount that nobody asked about. The automatic check of `eval/everyday.py` counts it as right, because 456 is mentioned.
+- **Held out, wrong both times:** the 10% off for a group of 12, the month without a fee in a year of lessons, and the deposit added to the price of a violin.
+
+An answer to the held-out questions took 45 seconds instead of 33. The two runs were at different times, and an answer with the same words took 58 seconds in one and 41 in the other, so only part of that is the longer request.
+
+**Tried and dropped,** comparing only the calculation on 15 questions known by then. The bare request got 9 right and the chosen one 13. Copying the sentences that matter first got 12, two longer wordings 12 and 10, and "if it costs nothing, write 0" 11. Small changes in the wording matter, so 13 of 15 is flattering.
+
+**Fixed:** the check of written-out calculations skipped a chain such as "18 × 75 + 600 = 1800 + 600 = 2400". It now puts "1,950, not 2400" behind it. The answers above are from before this fix, which changes no answer but adds that note to the one with 680. On 12,852 lines from earlier evaluations, it marks the same 22 as before.
+
+Results for all 66 questions: `eval/results/everyday_conditions.jsonl`.
+
 ### Fewer made-up claims
 
 **Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".
