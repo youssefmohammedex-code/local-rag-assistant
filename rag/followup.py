@@ -35,6 +35,8 @@ _POINTERS = re.compile(
 # "The second one" may be an item that the answer lists in a sentence; "the first train" is something else.
 _THE_OTHER = re.compile(r"\bthe\s+other(?:\s+one\b|(?=\s*[?.!]*$))", re.I)
 _ONE_OF_THEM = re.compile(rf"\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,2}}?(?:ones?|steps?|items?|things?|options?)\b|\bthe\s+(?:former|latter)\b|\bthe\s+{_ORDINAL}(?=\s*[?.!]*$)|\b{_ORDINAL}\s+(?:[\w-]+\s+){{0,4}}?{_YOU_SAID}", re.I)
+_ONLY_AN_ITEM = re.compile(rf"\W*(?:(?:and|but|or|so)\s+)?(?:(?:what|how)\s+about\s+)?(?:(?:for|in|at|with|to|of|on|from)\s+)?the\s+(?:{_ORDINAL}|other)(?:\s+one)?\W*", re.I)
+_LEANS = re.compile(r"\W*(?:and|but|or|so|what\s+about|how\s+about)\b", re.I)  # says little without the question before it
 _EARLIER = re.compile(rf"\bback to\b|\b{_YOU_SAID}|\byour\s+(?:\w+\s+)?answer\b", re.I)  # may mean an answer before the last one
 HISTORY_TURNS = 3  # earlier questions shown to the model
 ANSWER_CHARS = 600  # how much of the last answer the rewrite sees (~150 tokens: ~4 s on a laptop CPU)
@@ -138,6 +140,31 @@ def referred_item(question: str, answer: str, in_sentence: bool = True) -> tuple
     else:
         index = (int(ordinal[:-2]) if ordinal[0].isdigit() else _NUMBER_WORDS.index(ordinal) + 1) - 1
     return (ordinal, items[index][0]) if 0 <= index < len(items) and items[index][0] else None
+
+
+def last_question_again(question: str, history: Sequence[str], last_answer: str | None, earlier_answers: Sequence[str | None] = ()) -> str | None:
+    """"And the third one?", after "How many people does Heron carry?", is the same question about the third boat that an answer listed: "How many
+    people does Gannet carry?". The model often asked for the list again. None when it isn't as clear as that."""
+    if not _ONLY_AN_ITEM.fullmatch(question.strip()):
+        return None
+    answers = ([*earlier_answers, last_answer] + [None] * len(history))[:len(history)] if len(earlier_answers) + 1 == len(history) else []
+    turns = list(zip(history, answers, strict=False))[-HISTORY_TURNS:]
+    for i in reversed(range(len(turns))):
+        text = turns[i][1] or ""
+        items = [name for name, _ in answer_items(text)] or sentence_items(_plain(_strip(text)), pair=_THE_OTHER.search(question) is not None)
+        if not items:
+            continue
+        asked = next((q for q, _ in reversed(turns[i + 1:]) if not _LEANS.match(q)), "")
+        named = [n for n, item in enumerate(items) if item and re.search(rf"(?<!\w){re.escape(item)}(?!\w)", asked, re.I)]
+        if _THE_OTHER.search(question):
+            other = the_other(question, turns)
+            meant = other[1] if other and other[0] == i else ""
+        else:
+            meant = (referred_item(question, text) or ("", ""))[1]
+        if len(named) != 1 or not meant:
+            return None
+        return re.sub(rf"(?<!\w){re.escape(items[named[0]])}(?!\w)", lambda _: meant, asked, count=1, flags=re.I)
+    return None
 
 
 def the_other(question: str, turns: Sequence[tuple[str, str | None]]) -> tuple[int, str] | None:

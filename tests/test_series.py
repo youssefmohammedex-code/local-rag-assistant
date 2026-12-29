@@ -2,7 +2,7 @@
 
 import pytest
 
-from rag.followup import referred_item, rewrite_prompt
+from rag.followup import last_question_again, referred_item, rewrite_prompt
 from rag.series import sentence_items
 
 
@@ -80,3 +80,25 @@ def test_the_other_one():
     assert 'the other one" is: reading room' in rewrite_prompt("And in the other one?", asked, "It seats 6 [1].", [rooms])
     assert "the other one\" is" not in rewrite_prompt("And in the other one?", asked, "It seats 6 [1].", ["There are the hall, the attic and the media lab [1]."])
     assert "the other one\" is" not in rewrite_prompt("And in the other one?", ["Which rooms can I book?", "Is there wifi?"], "Yes [1].", [rooms])
+
+
+def test_the_last_question_is_asked_again_about_another_item(pipeline, monkeypatch):
+    boats, four = "The club has three boats: Heron, Puffin and Gannet [1].", "Heron carries 4 people [1]."
+    asked = ["Which boats are there?", "How many people does Heron carry?"]
+    again = "How many people does {} carry?"
+    assert last_question_again("And the third one?", asked, four, [boats]) == again.format("Gannet")
+    assert last_question_again("What about the second?", asked, four, [boats]) == again.format("Puffin")
+    assert last_question_again("And the last?", asked, four, ["- **Heron**\n- **Puffin** [1]"]) == again.format("Puffin")
+    assert last_question_again("And the third?", [*asked, "And Puffin?"], "6 [1].", [boats, four]) == again.format("Gannet")  # not "And Gannet?"
+    assert last_question_again("And the other one?", asked, four, ["There are two boats: Heron and Puffin [1]."]) == again.format("Puffin")
+    monkeypatch.setattr(pipeline, "_stream_call", lambda request: iter(["model"]))
+    assert pipeline.standalone_question("And the third one?", asked, four, [boats]) == again.format("Gannet")
+    for question, history, last, earlier in (
+        ("When was the third one built?", asked, four, [boats]),  # more than an item
+        ("And the fifth one?", asked, four, [boats]),
+        ("And the third one?", ["Which boats are there?", "When does the clubhouse open?"], "At 8:00 [1].", [boats]),  # about no boat
+        ("And the third one?", ["Which boats are there?", "Is Heron bigger than Puffin?"], "No [1].", [boats]),  # about two of them
+        ("And the third one?", asked[:1], boats, []),
+        ("And the third one?", asked, None, []),  # the command line knows no answers
+    ):
+        assert last_question_again(question, history, last, earlier) is None

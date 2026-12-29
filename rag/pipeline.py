@@ -22,7 +22,7 @@ from rag.entailment import CONTRADICTION, Entailment, EntailmentUnavailable
 from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import LOCKED_HINT, NoDocumentsError
 from rag.filler import sections
-from rag.followup import clean_rewrite, rewrite_prompt
+from rag.followup import clean_rewrite, last_question_again, rewrite_prompt
 from rag.lists import (
     LIST_ANSWERS,
     LIST_ITEMS_PER_CALL,
@@ -281,6 +281,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
             return question
         if may_work_out(question) and stands_alone(question, self.retrieve(question)):
             return question
+        if again := last_question_again(question, history, last_answer, earlier_answers):
+            return again
         request = {"model": self.settings.rewrite_model or self.settings.llm_model,
                    "messages": [{"role": "user", "content": rewrite_prompt(question, history, last_answer,
                                                                           earlier_answers)}],
