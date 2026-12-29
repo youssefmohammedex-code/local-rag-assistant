@@ -1,5 +1,5 @@
 """Everyday questions about everyday documents, answered as the web app does it (docs/EVALUATION.md, "Everyday documents").
-python eval/everyday.py look|held|sums|sums-held out.jsonl [detailed|concise] [part of a question]
+python eval/everyday.py look|held|sums|sums-held|sums-new|absent out.jsonl [detailed|concise] [part of a question]
 
 The documents are made up: a lease, minutes, a handbook and a manual. The questions need what people ask such documents for: an exception, a sum, a date
 worked out, two places read together, a wrong assumption noticed, or nothing found. `right` must be in the answer and `wrong` must not; read the
@@ -238,16 +238,94 @@ SUMS_HELD = [
     ("How much more does the room cost than last year?", r"\b35\b", None),
 ]
 
+# Written before code worked out such results: 12 that need a calculation, and 6 that look as if they did.
+SUMS_NEW_DOCS = {
+    "swimming-pool.md": """# Riverside pool
+
+## Tickets
+
+A single ticket costs 6.50 euros for adults and 4 euros for children. A ticket for ten visits costs 55 euros for adults. A family ticket costs 17 euros for two adults and up to three children. The sauna costs 9 euros extra.
+
+## Swimming courses
+
+A course has 12 lessons and costs 114 euros. Up to 8 children take part in a course.
+
+## Lost items
+
+A lost locker key costs 25 euros. A lost wristband costs 5 euros.
+""",
+    "moving-company.md": """# Offer from Hartmann Removals
+
+## Services
+
+The van with two movers costs 95 euros an hour. We expect 6 hours. Packing costs 210 euros. Putting up the kitchen costs 340 euros. Boxes cost 2.50 euros each. The stairs cost 15 euros extra per floor.
+
+## Insurance
+
+The insurance covers damage up to 5,000 euros. You pay the first 150 euros of any damage yourself.
+
+## Payment
+
+The total of the offer without boxes is 1,120 euros. 30% is due before the move, the rest within 14 days after it.
+""",
+    "book-club.md": """# Book club accounts 2025
+
+## Money in
+
+Membership fees came to 540 euros. The book sale brought in 285 euros. A donation of 150 euros came from the library.
+
+## Money out
+
+The room cost 360 euros, the author's evening 275 euros and biscuits 64 euros.
+
+## Members
+
+There are 27 members. 9 of them joined in 2025. The fee is 20 euros a year.
+""",
+}
+SUMS_NEW = [
+    ("What do two adults and one child pay for single tickets at the pool?", r"\b17(?:\.00?)? euros|= ?17\b", None),
+    ("What does an adult pay for a single ticket and the sauna?", r"15[.,]50?\b", None),
+    ("How much does one lesson of the swimming course cost?", r"\b9[.,]50?\b", None),
+    ("What do I pay if I lose both my locker key and my wristband?", r"\b30\b", None),
+    ("What does the van cost for the expected hours?", r"\b570\b", None),
+    ("How much do 40 boxes cost?", r"\b100\b", None),
+    ("How much is due before the move?", r"\b336\b", None),
+    ("There is damage of 900 euros. How much does the insurance pay?", r"\b750\b", None),
+    ("What was the total income of the book club in 2025?", r"\b975\b", None),
+    ("What did the book club spend altogether?", r"\b699\b", None),
+    ("How much did the book club have left at the end of 2025?", r"\b276\b", None),
+    ("How many members had joined before 2025?", r"\b18\b", None),
+    ("How much is a family ticket for two adults and two children?", r"\b17\b", r"\b21\b"),
+    ("What does a ticket for ten visits cost?", r"\b55\b", r"\b65\b|\b40\b"),
+    ("What is the total of the offer without boxes?", r"1[,.]?120", None),
+    ("How much does the insurance cover at most?", r"5[,.]?000", r"4[,.]?850"),
+    ("How much more does the sauna cost?", r"\b9\b", None),
+    ("How much did the room of the book club cost per month?", r"\b30\b|" + NOTHING, None),
+]
+
+# Amounts that the documents above don't give, also written before the first run: there must be no result.
+ABSENT = [
+    ("What does parking at the pool cost for three hours?", NOTHING, r"= \d"),
+    ("How much do two adults pay for a yearly pass at the pool?", NOTHING, r"= \d"),
+    ("How much does the moving company charge for storing furniture for 2 months?", NOTHING, r"= \d"),
+    ("What does it cost to move a piano up 3 floors?", NOTHING + r"|\b45\b", None),  # the stairs cost 45 euros, the piano isn't mentioned
+    ("How much did the book club spend on books?", NOTHING, r"= \d"),
+    ("What was the average attendance at the book club meetings?", NOTHING, r"= \d"),
+    ("What does the aqua fitness class cost per month?", NOTHING, r"= \d"),
+    ("How much does the insurance of the moving company cost?", NOTHING, r"= \d|costs? 1?50"),
+]
+
 
 def main(split, out, mode="detailed", only=""):
-    docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD)}[split]
+    docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():
         (folder / "docs" / name).write_text(text, encoding="utf-8")
     p = RAGPipeline(dataclasses.replace(Settings(), docs_dir=folder / "docs", db_dir=folder / "db", seed=1, answer_cache=False))
     p.ingest()
-    done = []
+    done: list[dict] = []
     with open(out, "w", encoding="utf-8", newline="\n") as log:
         for question, right, wrong in cases:
             if only not in question:

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **"What do two adults and one child pay?"** gets a calculated result: the model says what to calculate, and code does it before the answer is written. On 18 unseen questions about amounts, all answers are right, from 14. A condition that the model misreads can still lead to a wrong amount.
+- **Right calculations no longer look wrong:** "26 × 60 = 1,560 euros" was marked as unsupported, because no passage has the number 1,560. Now it is a sentence to compare yourself.
+- **Fixed: a right result called wrong,** when the answer explained it as adding some amounts and then subtracting others.
+
 ## 1.15.0 (2026-12-29)
 
 - **The shelf stays with you:** when you ask, it sinks to the bottom edge of the window. The books being read rise from it, and the ones that prove the answer stay up. Point at one for its name, or click it to open it.

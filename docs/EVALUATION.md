@@ -2511,7 +2511,37 @@ So the held-out questions don't show a benefit: no answer there had a wrong calc
 - **Right results look unproven.** "26 * 60 = 1,560 euros" is grey, because no passage has the number 1,560.
 - Percentages of a number ("20% of 1,450"), dates, and calculations in words other than sums and differences aren't checked.
 
-Results: `eval/results/everyday.jsonl`.
+The first and third of these are the subject of the next section. Results: `eval/results/everyday.jsonl`.
+
+### Calculations done before the answer is written
+
+**What changed** (`rag/formula.py`): when a question asks for an amount, the model is first asked only for the arithmetic ("46 + 21"). Code does the calculation, and the answer is written with the result in view. A calculation is used only if every number in it stands in the passages or the question, or is a usual one such as 12 months. The passages come first in both requests, so Ollama reads them once.
+
+| Questions | 1.15.0, right | Now, right |
+|---|---|---|
+| 18 new ones, written before the change: 12 need a calculation, 6 only look like it | 14 | **18** |
+| 20 that need a calculation, from the section above | 12 | 15 |
+| 8 about amounts that the documents don't give | 7 | 7 |
+
+An answer to the 18 took 44 seconds instead of 42. Of the 8, the same question goes wrong both times: a price for storing furniture is made up from the price of the van.
+
+**Some answers got worse.** The model misreads some conditions, and now a wrong sum looks finished:
+- The lease's deposit, "three months' rent without heating and water", was 2,940 euros, which is right. Now it is 2,520, because the model subtracts the heating.
+- "The phone over 24 months" gets the plan's activation fee added.
+
+Of the 36 questions about the lease, minutes, handbook and manual, 8 get the first request. The other prompts are unchanged. Three of the 8 are newly right (the rent of 1,175 euros, two nights in London, 35% off a book) and one is newly wrong (the deposit). Of 6 questions about the sample handbook, three got a calculation that didn't belong, and the answer ignored it each time.
+
+**Tried and dropped:**
+- **A first request that offers the word NONE** for "nothing to calculate". The model took it for 16 of 22 questions.
+- **A more careful note** ("It may have left something out ...: compare each number with the passages first"). On six questions it lost two right answers, the school trip and the family ticket, and the deposit was argued both ways.
+
+**Right results are marked differently.** "26 * 60 = 1,560 euros" was marked as unsupported, because no passage has the number 1,560. If the calculation is right and its numbers are in the passages or the question, the sentence is now one to compare yourself, like others that no passage clearly says. It isn't marked as proven: whether it was the right calculation to do is for the reader to see. This also covers totals of amounts listed before, and results explained in words ("dividing 114 euros by 12").
+
+**Fixed:** "adding the income, and then subtracting the costs" was read as one long sum, and a right result was called wrong.
+
+**What it doesn't solve:** questions with "all" ("What do all pupils pay for the coach?") are answered as lists and get no first request. Sometimes the answer ignores a right result. A bare result without its calculation is still marked as unsupported.
+
+Results for the 46 questions in the table: `eval/results/everyday_calculated.jsonl`.
 
 ### Fewer made-up claims
 

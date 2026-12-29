@@ -46,7 +46,7 @@ Every design decision is backed by a measurement like these, usually on question
 - **Conversations:** a follow-up is rewritten into a standalone question from the earlier questions and answers, so "What does the last one do?" and "the third option you mentioned earlier" work. A guard stops a topic switch from being rewritten back into the old topic, and the answer model sees the question as typed.
 - **Real-world documents:** PDF headings recovered from font size and weight, tables rebuilt from the positions of their cells, running headers and footers removed, heading-aware Markdown chunks, and encoding, BOM and front-matter quirks handled.
 - **Fast updates and repeat questions:** re-indexing embeds only new and edited files (26 s instead of 4 minutes after editing one file), and a repeated question gets its saved answer instantly. Ordinary answers are 11–27% faster on held-out questions: passages skip lines an earlier passage already showed, and the models load when the app starts instead of on the first question. List answers are 27% faster, because only the chosen list's passages are read.
-- **Engineering:** 1288 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
+- **Engineering:** 1323 tests run on GitHub Actions without Ollama, plus lint, type checking and an end-to-end Docker job; the list benchmark reruns with one command per document set, with a fixed seed and no cached prompts (answers usually repeat exactly; in one rerun, 2 first drafts came out different).
 
 ## Results at a glance
 
@@ -113,7 +113,7 @@ Everything runs on a Ryzen 7 4750U laptop with 16 GB RAM and no GPU.
 - **Lists are kept to the document the question is about by its name:** a list is dropped if its document never mentions a word of the question that names another found document. "List every fsspec release" used to get httpcore's releases; now it says there are none. This relies on documents having distinct names. When the name and the search disagree, the search's top result wins.
 - **Broken links are restored only from the passages:** in 1 of 33 answers at the app's real setting, the model replaced every link with a passage number (`https://12`). The clean-up puts back the URL a passage gives that link text. When no passage has one (text extracted from a PDF usually loses its links), the link is shown as plain text with its citation.
 - **The citation checker mostly compares words:** the meaning check only catches a sentence its passage line contradicts, is often wrong about ordinary answers (11 of 13 warnings were on true sentences, so it asks you to compare), and misses most swapped version numbers (31 of 78 caught on held-out documents). A sentence its passage simply doesn't contain passes this check on shared words. Most are now shown in grey instead of as proven, and so are about a fifth of all citations, many of them fair rewordings. What reuses the passage's words can still look proven: "The night bus also runs on Sundays" does. It also can't tell a true sentence from the wrong section: in 1.1.0 a Typer section rewritten from another section's passages passed the check (fixed in 1.1.1, found by reading the answers). Nor does it see what an answer leaves out. `eval/compare_answers.py` flags sections that got shorter between two runs, so those are read.
-- **The model's own calculations can be wrong or missing:** code does the ones an answer writes out again and puts the right result next to a wrong one (16 of 39 such lines in earlier answers were wrong). It can't tell when a number was left out, or when the model should have calculated and didn't.
+- **Calculations can start from a misread condition:** for a question about an amount, the model says what to calculate and code does it (18 of 18 new questions right, 14 before). If the model picks the wrong numbers, the result is wrong too: a deposit of "three months' rent without heating" came out too low. Questions with "all" don't get this step. Calculations that an answer writes out are done again, and the right result is put next to a wrong one.
 - **A summary section's length can vary:** charset-normalizer's top-level Changelog summary came out with 13, 6 or 3 bullets, all correct, from the same passages. It depends on which other section is repaired in the same call and, in the app (which doesn't use `--cold`), on Ollama's prompt cache. Benchmark runs use `--cold`, so their answers don't depend on question order.
 - **Follow-up rewrites can pick the wrong item:** items of a bulleted, numbered or headed answer are counted in code, and so are items listed in one clear sentence ("NumPy, python-dateutil and tzdata"). With two such lists in an answer, or an unclear one, the model decides, and it sometimes picks the wrong item. Only the last 3 questions and their answers are considered. The app shows the searched question so you can rephrase. Each follow-up adds about 10 s on a laptop CPU (`RAG_FOLLOWUPS=0` turns it off).
 - **Long releases are shown in part:** a release's kinds of changes get a passage each, so a long one (Fixes, with 40+ changes) is cut short: 72% of the change lines of 35 held-out releases reach the model, and the answer lists 1-3 per kind.
@@ -289,6 +289,7 @@ rag/
   loops.py       stops an answer once the model starts repeating itself
   citations.py   checks each cited sentence against the passages it cites
   entailment.py  meaning check: does the cited line say the opposite? (ONNX, CPU)
+  formula.py     asks what to calculate for an amount, and does the calculation
   sums.py        does the calculations in an answer again
   unsourced.py   what the model adds of its own: sentences without a source, citations that don't clearly say it
   filler.py      finds the filler sections of a list answer (regenerated by the pipeline)
@@ -336,7 +337,7 @@ tests/           unit tests (pytest, no Ollama needed)
 ## Tests
 
 ```bash
-pytest          # 1288 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
+pytest          # 1323 tests, no Ollama, re-ranking or meaning-check model needed (fakes stand in for them)
 mypy            # type check of rag/ and app.py (settings in mypy.ini)
 ```
 
