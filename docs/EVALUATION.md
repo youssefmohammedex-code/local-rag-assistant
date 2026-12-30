@@ -2572,6 +2572,32 @@ An answer to the held-out questions took 45 seconds instead of 33. The two runs 
 
 Results for all 66 questions: `eval/results/everyday_conditions.jsonl`.
 
+### Answers that use the calculation
+
+**Why:** in the section above, some answers had the right result in view and still gave another one. Of about 50 calculations, 6 were right and not used: 2 of those questions never got one in the app, because "all" made them list questions. In 4 other answers, the model was right to ignore a wrong calculation, so "always use it" would trade one mistake for another.
+
+**What changed:**
+- **The answer sees what the numbers stand for** (`rag/formula.py`): "19 (monthly phone cost) * 24 (months) = 456" instead of "19 * 24 = 456". It is told to compare that with the question, to use the result if it fits, and to calculate itself if it doesn't.
+- **Code also does the step before the result:** "(38 + 96 + 54 + 17 + 8) - 60 = 213 - 60 = 153". Answers that went through the steps often got the middle one wrong.
+- **One amount for all of something is not a list** (`rag/lists.py`): "What do we pay for all the rooms?", "together", "in total", "come to". With "each", "every", "per" or "which" it still is one. Of the 135 list questions in the evaluations and tests, 5 are read differently, all of them rightly.
+
+| Full answers, right (read by hand) | Before | Now |
+|---|---|---|
+| 14 new questions with discounts and fees next to the amount, held out | 12 | 12 |
+| 10 new questions with long sums, remainders and "all", written after the change, run once | 5 | **7** |
+| The 66 questions of the section above | 54 | 59 |
+
+- **The gain on the 66 is partly tuning:** the 6 unused results are among them and were used to compare wordings.
+- **On the new questions, both gains come from the list rule.** The earlier version ignored no right calculation there, so they don't show whether the new note helps, only that it does no harm.
+- **Right now:** the phone (456 euros), what is left of the budget (230), what is still to be paid after the deposit (153), dinner with drinks (67), and the two with "all". None of the 66 got worse.
+- **Still wrong:** the monthly total with the phone's price divided by 24, a helmet that is free for children, "What does all the food cost?" (still a list), a price per person that counts one of three nights, and a question whose remainder needs that price.
+
+Answers take one second longer (40 instead of 39). In 48 answers, 17 sentences are marked as unsupported instead of 34, but 44 have no source instead of 33, because more steps are written out.
+
+**Tried and dropped:** showing the names without asking for a comparison. On the 10 most telling questions, answers then followed 3 of 4 wrong calculations.
+
+Questions without a calculation were not run again, because their request is the same. Results: `eval/results/everyday_used.jsonl`.
+
 ### Fewer made-up claims
 
 **Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".
