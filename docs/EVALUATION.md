@@ -2641,6 +2641,7 @@ The 12 questions of `terms-held` in `eval/everyday.py` were written for this rou
 
 - **The first runs are the fair numbers:** 29 of 39, from 11. Each set was written before the change it was meant to judge, and the mistakes found in it led to the next change, so "Now" is partly tuning.
 - **Still wrong:** the notice period after the probation instead of the two weeks during it. Proof of insurance counted from the opening, because "the handover" and "is handed over" share no word. The end of a guarantee that starts with a delivery that has to be counted first. And one answer that contradicts itself: "it is not too late ... so it is too late".
+- **Newly wrong:** of 7 older everyday questions that this affects, one got worse. "Holidays of more than two weeks have to be requested 3 months ahead, shorter ones 2 weeks ahead": for three weeks from 1 September, the answer says "3 months ahead" and then "by 18 August", which is 2 weeks before. Without counting it gave no date. The automatic check missed it. With two rules in one sentence, the model can count with the wrong one.
 - **Not counted:** working days, and anything that depends on today's date.
 
 Answers take 27 seconds on average, from 31, with the first request included; other work on the computer makes such times rough. A counted date is marked as a sentence to compare yourself, not as proven: the counting is right, but whether it is the right rule is for you to see.
