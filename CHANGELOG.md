@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **"By when do I have to register?"** gets a date. If the documents only say "10 days before the first evening", the model names the date and the period, and code counts. That also works for weekdays, the days between two dates, "Is it still in time on 20 August?" and a date in your question ("I arrive on 10 March. Until when can I cancel?"). On 39 unseen questions, 29 answers were right at the first run, from 11.
+- **Fixed: dates added up as numbers.** "14 September 2026 + 10 weeks" got the note "2026 + 10 = 2,036". Dates counted in an answer are now checked as dates.
 - **"What do two adults and one child pay?"** gets a calculated result: the model says what to calculate, and code does it before the answer is written. On 18 unseen questions about amounts, all answers are right, from 14. The model also says what each number is, so it misreads fewer conditions ("three months' rent without heating"): 7 of 10 held-out questions right, from 5 without that. The answer sees what the numbers stand for and the step before the result, so it can tell whether a calculation fits. On 20 older questions about amounts, 18 are right, from 12 in 1.15.0; some of them were used to choose the wording.
 - **"What do we pay for all the rooms?"** and "What does all the food cost?" ask for one amount. Such a question is no longer answered as a list. On 10 new questions with long sums, 7 answers are right, from 5.
 - **Right calculations no longer look wrong:** "26 × 60 = 1,560 euros" was marked as unsupported, because no passage has the number 1,560. Now it is a sentence to compare yourself.

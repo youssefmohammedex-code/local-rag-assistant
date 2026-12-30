@@ -1,5 +1,5 @@
 """Everyday questions about everyday documents, answered as the web app does it (docs/EVALUATION.md, "Everyday documents").
-python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held|distract-held|steps-held|terms-held out.jsonl [detailed|concise] [part of a question]
+python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held|distract-held|steps-held|terms-held|dates|dates-held|dates-new|dates-last out.jsonl [detailed|concise] [part of a question]
 
 The documents are made up: a lease, minutes, a handbook and a manual. The questions need what people ask such documents for: an exception, a sum, a date
 worked out, two places read together, a wrong assumption noticed, or nothing found. `right` must be in the answer and `wrong` must not; read the
@@ -564,11 +564,225 @@ TERMS_HELD = [
 ]
 
 
+def _day(d, month):
+    """29 August, August 29, 29th of August, 2026-08-29."""
+    n = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].index(month) + 1
+    return rf"\b{d}(?:st|nd|rd|th)?\.?(?: of)? {month}|{month} {d}\b|-{n:02}-{d:02}\b"
+
+
+# Dates that have to be worked out: a deadline before or after a date, a weekday, the days between two dates. A few are only looked up.
+DATES_DOCS = {
+    "spanish-course.md": """# Evening course Spanish A2, autumn 2026
+
+## Dates
+
+The first evening is on 8 September 2026. The course takes place once a week, on 12 evenings. The exam is on 15 January 2027. The results come out three weeks after the exam.
+
+## Registration and fee
+
+Registration closes 10 days before the first evening. The fee is 190 euros and must be paid within 30 days after the first evening.
+
+## Cancelling
+
+Cancelling is free of charge up to 14 days before the first evening. After that, half the fee is charged.
+""",
+    "kitchen-order.md": """# Kitchen order Vale, contract
+
+## Order and delivery
+
+The kitchen was ordered on 17 March 2026. It is delivered 10 weeks after the order. If the customer puts off the delivery, storage is free for 6 weeks.
+
+## Withdrawal
+
+The customer can withdraw from the order within 14 days after ordering.
+
+## Payment
+
+A deposit of 30% is due 7 days after the order. The rest is due on the day of the delivery.
+
+## Warranty
+
+The warranty runs for 5 years from the delivery.
+""",
+}
+DATES = [
+    ("By what date do I have to register for the Spanish course?", _day(29, "August"), None),
+    ("Until when can I cancel the course free of charge?", _day(25, "August"), None),
+    ("By when must the course fee be paid?", _day(8, "October"), None),
+    ("When do the exam results come out?", _day(5, "February"), None),
+    ("On which weekday is the exam?", r"\bFriday\b", None),
+    ("How many days are there between the first evening and the exam?", r"\b129\b", None),
+    ("On which date is the second evening of the course?", _day(15, "September"), None),
+    ("Can I still cancel the course free of charge on 20 August?", r"^\W*yes|\bcan still\b|\bstill cancel", r"^\W*no\b|\bcannot\b"),
+    ("When is the exam?", _day(15, "January"), None),
+    ("When will the kitchen be delivered?", _day(26, "May"), None),
+    ("Until when can the customer withdraw from the order?", _day(31, "March"), None),
+    ("When is the deposit for the kitchen due?", _day(24, "March"), None),
+    ("When does the warranty of the kitchen end?", r"(?:2[56](?:th)? May|May 2[56]),? 2031", None),
+    ("Can the customer still withdraw on 2 April?", r"^\W*no\b|\bcannot\b|\bcan no longer\b", r"^\W*yes"),
+    ("On which weekday was the kitchen ordered?", r"\bTuesday\b", None),
+    ("When was the kitchen ordered?", _day(17, "March"), None),
+    ("How long is storage free?", r"\b(?:6|six) weeks", None),
+]
+DATES_HELD_DOCS = {
+    "exhibition-loan.md": """# Loan of the exhibition "Rivers", agreement
+
+## Loan
+
+The exhibition is handed over on 14 October 2026. The loan runs for 90 days from the handover. The borrower can ask for an extension at the latest 3 weeks before the exhibition closes.
+
+## Opening
+
+The exhibition opens on 23 October 2026 and closes on 8 January 2027.
+
+## Insurance
+
+The borrower must send proof of insurance at the latest 5 days before the handover. Damage must be reported within 48 hours.
+
+## Fee
+
+The invoice is dated 2 November 2026 and is payable within 45 days.
+""",
+    "job-contract.md": """# Employment contract, Mina Vale
+
+## Start and probation
+
+The employment starts on 1 April 2026. The probation period is 6 months. A first review takes place 100 days after the start.
+
+## Notice
+
+During the probation period, either side can give two weeks' notice. After that, the notice period is three months.
+
+## Holiday
+
+The employee has 28 days of holiday a year. A holiday must be requested at least 4 weeks before its first day.
+
+## Training
+
+A training course begins on 14 September 2026 and ends 10 weeks later.
+""",
+}
+DATES_HELD = [
+    ("By when must the exhibition be given back?", _day(12, "January") + "|" + _day(11, "January"), None),
+    ("What is the last day to ask for an extension of the loan?", _day(18, "December"), None),
+    ("By what date must the borrower send the proof of insurance?", _day(9, "October"), None),
+    ("By when must the invoice be paid?", _day(17, "December"), None),
+    ("How many days are there between the opening and the closing of the exhibition?", r"\b7[78]\b", None),
+    ("On which weekday does the exhibition open?", r"\bFriday\b", None),
+    ("Is it in time to pay the invoice on 10 December?", r"^\W*yes|\bin time\b|\bwithin\b", r"^\W*no\b|\bnot (?:be )?in time\b"),
+    ("When does the exhibition open?", _day(23, "October"), None),
+    ("When does the probation period end?", _day(30, "September") + "|" + _day(1, "October"), None),
+    ("On what date does the first review take place?", _day(10, "July"), None),
+    ("If notice is given on 10 June 2026, when does the employment end?", _day(24, "June"), None),
+    ("My holiday starts on 3 August 2026. By when do I have to request it?", _day(6, "July"), None),
+    ("When does the training course end?", _day(23, "November") + "|" + _day(22, "November"), None),
+    ("When does the training course begin?", _day(14, "September"), None),
+    ("How long is the notice period after the probation period?", r"\b(?:3|three) months", None),
+]
+
+# Several dates close together, each with a rule that names the event it counts from. Written before code looked for that event.
+DATES_NEW_DOCS = {
+    "conference.md": """# Teachers' conference 2027
+
+## Dates
+
+The programme is published on 14 January 2027. The conference begins on 11 March 2027 and ends on 13 March 2027.
+
+## Booking
+
+The lower price is available until 5 weeks after the programme is published. Hotel rooms can be cancelled free of charge up to 3 weeks before the arrival.
+
+## Speakers
+
+Speakers send their slides at the latest 6 days before the conference begins.
+
+## Travel costs
+
+Travel costs can be claimed within 60 days after the conference ends.
+""",
+    "renovation.md": """# Renovation of the house at Quay 7, notice for the residents
+
+## Dates
+
+The scaffolding is put up on 19 April 2027. The works begin on 3 May 2027. The windows are delivered on 31 May 2027.
+
+## What to expect
+
+The scaffolding stays for 4 months. Every household gets a visit at the latest 12 days before the works begin. The painters come 9 days after the windows are delivered.
+
+## Costs
+
+Each owner pays a first part when the works begin. The rest is due 45 days after the windows are delivered.
+""",
+}
+DATES_NEW = [
+    ("Until what date is the lower price for the conference available?", _day(18, "February"), None),
+    ("By when do speakers have to send their slides?", _day(5, "March"), None),
+    ("What is the last day to claim travel costs?", _day(12, "May"), None),
+    ("I arrive on 10 March 2027. Until when can I cancel my hotel room free of charge?", _day(17, "February"), None),
+    ("Can I still book the conference at the lower price on 20 February?", r"^\W*no\b|\bcannot\b|\bcan no longer\b|\btoo late\b", r"^\W*yes"),
+    ("On which weekday does the conference begin?", r"\bThursday\b", None),
+    ("Until when does the scaffolding stay?", _day(19, "August") + "|" + _day(18, "August"), None),
+    ("By what date does every household get a visit?", _day(21, "April"), None),
+    ("When do the painters come?", _day(9, "June"), None),
+    ("When is the rest of the payment due?", _day(15, "July"), None),
+    ("How many days are there between putting up the scaffolding and the delivery of the windows?", r"\b42\b", None),
+    ("When do the works begin?", _day(3, "May"), None),
+]
+
+# Dates that the question gives, with and without a year, and "all" and "every" in a question for one date. Written after those changes, run once.
+DATES_LAST_DOCS = {
+    "summer-camp.md": """# Summer camp at Lake Arnsee 2027
+
+## Dates
+
+The parents' evening is on 8 June 2027. The camp starts on 26 July 2027 and ends on 6 August 2027.
+
+## Forms and payment
+
+The health form has to be handed in at the latest 10 days before the camp starts. The balance is due 20 days before the camp starts.
+
+## Cancelling
+
+Those who cancel up to 8 weeks before the camp starts get a full refund.
+
+## Photos
+
+The photos are sent 2 weeks after the camp ends.
+""",
+    "car-sharing.md": """# Car sharing Altona, rules
+
+## Booking
+
+A car can be booked from 3 months before the pick-up. A booking can be changed up to 2 days before the pick-up.
+
+## Return
+
+Damage must be reported within 5 days after the return. The invoice is sent 10 days after the return and is payable within 14 days.
+""",
+}
+DATES_LAST = [
+    ("By what date do all parents have to hand in the health form?", _day(16, "July"), None),
+    ("When are the photos of the camp sent?", _day(20, "August"), None),
+    ("When is the balance for the camp due?", _day(6, "July"), None),
+    ("Is it too late on 5 June to cancel the camp with a full refund?", r"^\W*yes|\btoo late\b", r"^\W*no\b|\bnot too late\b"),
+    ("On which weekday is the parents' evening?", r"\bTuesday\b", None),
+    ("How many days are there between the parents' evening and the start of the camp?", r"\b48\b", None),
+    ("I pick up the car on 14 August. Until when can I change the booking?", _day(12, "August"), None),
+    ("I want to pick up a car on 14 August. From when can I book it?", _day(14, "May"), None),
+    ("I return the car on 29 June 2027. By when do I have to report damage?", _day(4, "July"), None),
+    ("I return the car on 3 May. When is the invoice sent?", _day(13, "May"), None),
+    ("When does the camp end?", _day(6, "August"), None),
+    ("How long do I have to pay the invoice of the car sharing?", r"\b14 days", None),
+]
+
+
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
           "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
           "distract-held": (DISTRACT_HELD_DOCS, DISTRACT_HELD), "steps-held": (STEPS_HELD_DOCS, STEPS_HELD),
-          "terms-held": (TERMS_HELD_DOCS, TERMS_HELD)}[split]
+          "terms-held": (TERMS_HELD_DOCS, TERMS_HELD), "dates": (DATES_DOCS, DATES), "dates-held": (DATES_HELD_DOCS, DATES_HELD),
+          "dates-new": (DATES_NEW_DOCS, DATES_NEW), "dates-last": (DATES_LAST_DOCS, DATES_LAST)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():

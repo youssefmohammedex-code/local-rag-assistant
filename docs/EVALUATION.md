@@ -2619,6 +2619,38 @@ The 17 looked like progress, but a slightly different choice of sentences took i
 
 The 12 questions of `terms-held` in `eval/everyday.py` were written for this round and have not been run, so they can still judge another attempt.
 
+### Dates that have to be worked out
+
+**Why:** contracts and notices rarely state a deadline. They say "10 days before the first evening". Asked "By what date do I have to register?", the app repeated that rule, or counted wrong: "5 weeks after 14 January 2027 is 28 February 2027".
+
+**What changed** (`rag/deadlines.py`), in the same way as for amounts:
+- **The model names the date and the period,** "8 September 2026 (first evening) - 10 days (registration)", and code counts. Both have to stand in the passages or the question. For a weekday the model only names the date, and for the days between two dates it names both.
+- **The passages decide the direction.** The model wrote "+ 10 days" for "10 days before". If the passages only say "before" with a period, code subtracts it.
+- **The passages decide what to count from.** For "3 weeks before the exhibition closes", code takes the date in the sentence that says when the exhibition closes. The model had taken the handover.
+- **A date in the question comes first:** "I arrive on 10 March. Until when can I cancel?" is counted from 10 March, also without a year.
+- **"Is it still in time on 20 August?"** is compared by code.
+- **The date stands at the very end of the request.** Before the question, 5 answers still repeated the rule with the right date in view.
+- **"By what date does every household get a visit?" is not a list question** (`rag/lists.py`), as it asks for one date.
+
+| Full answers, right | Before | First run | Now |
+|---|---|---|---|
+| 17 questions used for tuning | 6 | | 16 |
+| 15 held-out questions (`dates-held`) | 6 | 12 | 13 |
+| 12 new questions, several dates close together (`dates-new`) | 1 | 9 | 12 |
+| 12 new questions, dates given in the question (`dates-last`) | 4 | 8 | 11 |
+
+- **The first runs are the fair numbers:** 29 of 39, from 11. Each set was written before the change it was meant to judge, and the mistakes found in it led to the next change, so "Now" is partly tuning.
+- **Still wrong:** the notice period after the probation instead of the two weeks during it. Proof of insurance counted from the opening, because "the handover" and "is handed over" share no word. The end of a guarantee that starts with a delivery that has to be counted first. And one answer that contradicts itself: "it is not too late ... so it is too late".
+- **Not counted:** working days, and anything that depends on today's date.
+
+Answers take 27 seconds on average, from 31, with the first request included; other work on the computer makes such times rough. A counted date is marked as a sentence to compare yourself, not as proven: the counting is right, but whether it is the right rule is for you to see.
+
+**Also found:** the check of written calculations read "14 September 2026 + 10 weeks = 28 November 2026" as 2026 + 10 and "corrected" it to 2,036. Dates are now counted as dates: "23 November 2026, not 28 November 2026". On 25 answers with marked calculations in the older results, nothing changed.
+
+**Tried and dropped:** listing the passages' dates in the request, and asking for the wording of the passages in brackets. Both made the model pick wrong dates that it had got right before.
+
+Results: `eval/results/everyday_dates.jsonl`.
+
 ### Fewer made-up claims
 
 **Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".
