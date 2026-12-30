@@ -4,11 +4,13 @@ from datetime import date
 
 import pytest
 
+from rag.citations import check_citations
 from rag.deadlines import (
     BETWEEN_PROMPT,
     WEEKDAY_PROMPT,
     counted,
     counted_note,
+    counted_words,
     date_prompt,
     known_dates,
     known_periods,
@@ -18,6 +20,7 @@ from rag.deadlines import (
 from rag.prompts import CITATION_RULE, MODES
 from rag.store import Hit
 from rag.sums import mistakes
+from rag.unsourced import loosely_cited, unsourced
 
 COURSE = ("Course\nThe first evening is on 8 September 2026. The course takes place once a week. The exam is on January 15, 2027, the results come three weeks "
           "later. Registration closes 10 days before the first evening. The fee is due within one month. Two working days are needed. The hall is hired for a year.")
@@ -270,3 +273,54 @@ def test_a_right_date_is_to_be_compared_and_not_unsupported(pipeline):
 
     assert mark("Registration closes on 29 August 2026, 10 days before the first evening on 8 September 2026 [1].") == ("supported", True)
     assert mark("Registration closes on 28 August 2026, 10 days before the first evening on 8 September 2026 [1].")[0] == "unsupported"
+
+
+TOURNAMENT = ["Summer tournament\nThe tournament takes place on 12 June 2027.",
+              "Registration\nMembers can register until 10 days before the tournament, guests until 4 weeks before it.",
+              "Leave\nHolidays have to be requested 3 months ahead."]
+
+
+def _marks(answer, question):
+    source = "\n".join(TOURNAMENT)
+    words = counted_words(answer, source, question)
+    checks = check_citations(answer, TOURNAMENT, calculated=words)
+    loosely_cited(checks, TOURNAMENT, calculated=words)
+    return [c.status + (" (loose)" if c.loose else "") for c in checks] + ["no source"] * len(unsourced(answer, TOURNAMENT, calculated=words))
+
+
+@pytest.mark.parametrize(("answer", "question"), [
+    ("Members can register until Wednesday, 2 June 2027 [2].", "Until when can members register?"),  # nothing says what it is counted from
+    ("You can register until 2 June 2027, which is 10 days before the tournament on 12 June 2027 [2].", "Until when can I register?"),
+    ("- Guests can register until Saturday, 15 May 2027 [2].", "Until when can guests register?"),
+    ("You need to ask by Monday, 5 July 2027 [3].", "My holiday starts on 5 October 2027. By when do I have to ask?"),
+    ("You need to ask by 5 July [3].", "My holiday starts on 5 October. By when do I have to ask?"),
+])
+def test_a_date_that_is_counted_right_is_to_be_compared_not_unsupported(answer, question):
+    assert _marks(answer, question) == ["supported (loose)"]
+
+
+@pytest.mark.parametrize(("answer", "question"), [
+    ("Members can register until Wednesday, 3 June 2027 [2].", "Until when can members register?"),  # a day off
+    ("Members can register until Friday, 2 June 2027 [2].", "Until when can members register?"),  # it is a Wednesday
+    ("You can register until 15 May 2027, which is 10 days before the tournament [2].", "Until when can I register?"),  # that is 4 weeks
+    ("You need to ask by 5 August 2027 [3].", "My holiday starts on 5 October 2027. By when do I have to ask?"),
+    ("You need to ask by 12 March 2027 [3].", "My holiday starts on 5 October 2027. By when do I have to ask?"),  # right from the tournament only
+    ("You need to ask by 5 July 2027 [3].", "My holiday starts on 5 October. By when do I have to ask?"),  # which year, nobody said
+    ("You can still register on 5 June 2027 [2].", "Can I still register on 5 June 2027?"),
+])
+def test_other_dates_stay_unsupported(answer, question):
+    assert _marks(answer, question) == ["unsupported"]
+
+
+def test_a_sentence_on_how_a_date_is_counted_needs_no_source_when_it_leads_to_it():
+    question = "I pick up the car on 14 August. Until when can I register?"
+    right = "Register by 4 August [2]. This is calculated by subtracting 10 days from the pick-up date of 14 August."
+    assert "no source" not in _marks(right, question)
+    assert "no source" in _marks(right.replace("subtracting 10 days", "subtracting 12 days"), question)
+    assert "no source" in _marks(right.replace("Register by 4 August", "Register in time"), question)
+
+
+def test_a_plain_date_of_a_passage_is_checked_as_before():
+    words = counted_words("The tournament takes place on 12 June 2027 [1].", "\n".join(TOURNAMENT), "When is the tournament?")
+    assert words("The tournament takes place on 12 June 2027") == set()
+    assert _marks("The tournament takes place on 12 June 2027 [1].", "When is the tournament?") == ["supported"]

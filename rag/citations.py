@@ -144,7 +144,7 @@ def content_words(text: str) -> set[str]:
 
 _SOURCES = r"(?:documents?|documentation|passages?|text|context|information)"
 # "Based on the provided documents, ...": about the answer, not part of what it claims
-_PREAMBLE = re.compile(rf"^\W*(?:based on|according to)\s+(?:the\s+)?(?:(?:provided|given|cited)\s+)?{_SOURCES}(?:\s+provided)?"
+_PREAMBLE = re.compile(rf"^\W*(?:based on|according to)\s+(?:(?:the|this|these)\s+)?(?:(?:provided|given|cited)\s+)?{_SOURCES}(?:\s+provided)?"
                        r"(?:\s+\d+)?\s*,\s+", re.IGNORECASE)
 # Sentences that only say where something is: "Here is the relevant code snippet", "These steps are detailed in passage 1",
 # "This can be seen in the example provided". Nothing in them can match a passage's words.
@@ -497,7 +497,7 @@ def _belongs(segment_heading: str | None, claim: str, under: str | None) -> bool
 def check_citations(answer: str, passages: list[str], sections: list[str] | None = None,
                     paths: set[str] | frozenset[str] = frozenset(),
                     contradicts: Callable[[list[tuple[str, str]]], list[bool]] | None = None,
-                    calculated: AbstractSet[str] = frozenset()) -> list[CitationCheck]:
+                    calculated: Callable[[str], AbstractSet[str]] = lambda claim: frozenset()) -> list[CitationCheck]:
     """Check every cited sentence of `answer` against `passages` (passage id i is passages[i-1]).
     With `sections` (each passage's section path) and `paths` (every section path in their
     documents), a passage supports a claim only with its own section's text, plus any text it runs
@@ -505,7 +505,7 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
     With `contradicts` ((passage text, sentence) pairs -> does the text say the opposite?), each
     supported sentence is also compared with its best-matching span of the cited passages, and
     marked "contradicted" when that span says otherwise.
-    `calculated`: numbers that no passage has to hold, the results of right calculations (rag.sums)."""
+    `calculated`: a sentence's words that no passage has to hold, the results of right calculations (rag.sums, rag.deadlines)."""
     split = [segments(p, s, paths) if sections and paths else [(None, p)]
              for p, s in zip(passages, sections or passages, strict=True)]
     split_words = [[(h, w, all_forms(w)) for h, t in parts for w in [content_words(t)]] for parts in split]
@@ -514,15 +514,19 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
         claim, cited, under = found.text, found.ids, found.heading
         if under is None and _POINTER.fullmatch(claim):  # under a heading, it may be a section with nothing in it (failed_sections)
             continue
-        words = content_words(_PREAMBLE.sub("", claim)) - calculated
-        if len(words) < MIN_WORDS:
+        words = content_words(_PREAMBLE.sub("", claim))
+        worked_out = words & calculated(claim)
+        if len(words) < MIN_WORDS or len(words - worked_out) < MIN_WORDS and not worked_out:
             continue
+        words -= worked_out
+        if worked_out and len(words) < MIN_WORDS and not any(map(_is_code, words)):
+            words = set()  # "You need to ask by 21 September 2026", counted right: "need" alone is nothing to judge by
         allowed = [[h is None or under is None or _belongs(h, claim, under) for h, _ in parts] for parts in split]
         passage_words = [set().union(*(w for (h, w, _), ok in zip(parts, oks) if ok))
                          for parts, oks in zip(split_words, allowed)]
         passage_forms = [set().union(*(f for (h, _, f), ok in zip(parts, oks) if ok))
                          for parts, oks in zip(split_words, allowed)]
-        scores = [overlap(words, pw, pf) for pw, pf in zip(passage_words, passage_forms, strict=True)]
+        scores = [overlap(words, pw, pf) if words else 1.0 for pw, pf in zip(passage_words, passage_forms, strict=True)]
         valid = [i for i in cited if 1 <= i <= len(passages)]
         score = max((scores[i - 1] for i in valid), default=0.0)
         best = max(range(len(scores)), key=scores.__getitem__) + 1 if scores else None
@@ -543,7 +547,7 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
                 fix = best if best_score >= LONE_FIX else None
         results.append(CitationCheck(claim, cited, status, round(score, 2), best, round(best_score, 2),
                                      supporting, fix, index))
-        if contradicts and status == "supported" and not content_words(claim) & calculated:  # the inference model can't calculate
+        if contradicts and status == "supported" and not worked_out:  # the inference model can't calculate
             texts = ["\n".join(t for (_, t), ok in zip(split[i - 1], allowed[i - 1]) if ok) for i in valid]
             spans.append((results[-1], best_span(claim, texts)))
     if spans and contradicts:

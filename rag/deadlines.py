@@ -11,7 +11,7 @@ import calendar
 import re
 from collections.abc import Callable
 from datetime import date, timedelta
-from itertools import permutations
+from itertools import permutations, product
 
 from rag.citations import all_forms, content_words, word_forms
 from rag.dates import day
@@ -51,6 +51,11 @@ _LAST = re.compile(r"\b(?:still|in\s+time|too\s+late)\b", re.I)
 _YES_NO = re.compile(r"(?:can|could|is|are|am|was|were|may|do|does|did|will|would|has|have|should|must)\b", re.I)
 _WEEKDAY = re.compile(r"\bweekday|\b(?:what|which)\s+day\b|\bday\s+of\s+the\s+week\b", re.I)
 _BETWEEN = re.compile(r"\bhow\s+(?:many\s+(?:days|weeks)|long|much\s+time)\b.*\b(?:between|from|until|till|before|after)\b", re.I)
+
+# What a sentence says about the counting itself: "This is calculated by subtracting 2 days from the pick-up date of 14 August."
+_COUNTING = frozenset("""date dates day days period deadline calculated calculation counted counting adding added subtracting subtracted plus minus
+result resulting results means mean therefore thus since case specified latest start""".split())
+_HOW = re.compile(r"\b(?:calculat|count|add|subtract)(?:ed|ing)\b", re.I)
 
 PROMPT = """Do not answer the question yet. Write how the date that it asks for is worked out, as one line: the date that the passages count from, \
 then + or - the period, with what each one is in brackets. For example 3 May 2024 (start) + 6 weeks (duration), or 3 May 2024 (party) - 5 days \
@@ -185,6 +190,12 @@ def _direction(period: re.Match, text: str) -> int:
     """-1 when the passages only say "10 days before ...", 1 when they only say "10 days after ...", else 0. The model mixes up + and -."""
     ways = {way for p in _PERIOD.finditer(text) if _period(p) == _period(period) and (way := _way(p, text))}
     return ways.pop() if len(ways) == 1 else 0
+
+
+def _says(n: int, unit: str, text: str) -> int:
+    """The same for a period as (10, "day")."""
+    m = _PERIOD.search(f"{n} {unit}s")
+    return _direction(m, text) if m else 0
 
 
 def _event_day(period: re.Match, texts: list[str]) -> tuple[date, str] | None:
@@ -419,20 +430,29 @@ def without_dates(line: str) -> str:
     return _DATE.sub("…", _COUNTED.sub("…", line))
 
 
-def counted(answer: str, source: str, question: str = "") -> set[str]:
-    """The words of the dates and weekdays in an answer that no passage (`source`) states, but that are counted right from a date and one or two
-    periods which the answer names and the passages or the question hold. Also the days between two such dates."""
-    known = known_dates(f"{source}\n{question}")
-    named = known_dates(answer)
+def _ways(answer: str, source: str, question: str) -> list[tuple[tuple[int, str], ...]]:
+    """One or two of the periods that the answer names and the passages or the question hold, forward and back."""
     periods = known_periods(answer) & known_periods(f"{source}\n{question}")
-    ways = [p for size in (1, 2) for p in permutations([(n * sign, unit) for n, unit in periods for sign in (1, -1)], size)] if len(periods) < 6 else []
+    return [p for size in (1, 2) for p in permutations([(n * sign, unit) for n, unit in periods for sign in (1, -1)], size)] if len(periods) < 6 else []
+
+
+def _reached(answer: str, source: str, question: str) -> set[date]:
+    """The days that these periods lead to from a known date in the answer."""
     reached = set()
-    for start in named & known:
-        for way in ways:
+    for start in known_dates(answer) & known_dates(f"{source}\n{question}"):
+        for way in _ways(answer, source, question):
             end: date | None = start
             for step in way:
                 end = moved(end, *step) if end else None
             reached |= {end} if end else set()
+    return reached
+
+
+def counted(answer: str, source: str, question: str = "") -> set[str]:
+    """The words of the dates and weekdays in an answer that no passage (`source`) states, but that are counted right from a date and one or two
+    periods which the answer names and the passages or the question hold. Also the days between two such dates."""
+    known = known_dates(f"{source}\n{question}")
+    named, reached, ways = known_dates(answer), _reached(answer, source, question), _ways(answer, source, question)
     out: set[str] = set()
     apart = {abs((a - b).days) for a in named & known for b in named & known if a != b}
     for m in re.finditer(r"\b(\d+) (?:days|weeks(?: and (\d) days)?)\b", answer):
@@ -450,3 +470,59 @@ def counted(answer: str, source: str, question: str = "") -> set[str]:
     right = {calendar.day_name[d.weekday()] for d in named & (known | reached)}
     wrong = {w for w in calendar.day_name if re.search(rf"\b{w}\b", answer)} - right
     return out | (set() if wrong else {w for name in right if re.search(rf"\b{name}\b", answer) for w in content_words(name)})
+
+
+def _leads_to(sentence: str, named: set[date], bare: set[tuple[int, int]]) -> bool:
+    """Does "subtracting 2 days from the pick-up date of 14 August" come to one of the dates in the answer?"""
+    ways = [(n * sign, unit) for m in _PERIOD.finditer(sentence) for n, unit in [_period(m)] for sign in (1, -1)]
+    starts = known_dates(sentence)
+    ends = {moved(start, *way) for start in starts for way in ways} | {moved(date(2002, *when), *way) for when in without_year(sentence) - {(2, 29)} for way in ways}
+    return any(end in named - starts if starts else (end.month, end.day) in bare for end in ends if end)
+
+
+def counted_words(answer: str, source: str, question: str = "") -> Callable[[str], set[str]]:
+    """For a sentence of the answer: its words that no single passage has to hold, because its dates are counted right. "You can cancel until 25 August
+    2026, 14 days before the first evening on 8 September 2026": the rule and the first evening may stand in different places, and the 25th in none.
+    Only the dates themselves (see counted) when the sentence has a date, a weekday or a period that is neither known nor right."""
+    known, stated, given = known_dates(source), without_year(source), _given(question)
+    told = {d for d in known_dates(question) if given and (d.month, d.day) == given[0]}
+    told_bare = {given[0]} if given and not told else set()
+    named, periods = known_dates(answer), known_periods(f"{source}\n{question}")
+    starts = told or named & known or (set() if told_bare else known)  # an answer that says what it counts from has to be right from there
+
+    def steps(sentence: str) -> list[tuple[int, str]]:
+        own = {_period(m) for m in _PERIOD.finditer(sentence) if _WAY.match(sentence, m.end())} & periods  # not "your one-week holiday"
+        return [(n * sign, unit) for n, unit in own or periods for sign in (1, -1) if _says(n, unit, source) in (0, sign)]
+
+    def words(sentence: str) -> set[str]:
+        return anywhere | in_sentence(sentence)
+
+    def in_sentence(sentence: str) -> set[str]:
+        ways = steps(sentence)
+        reached = {end for start, step in product(starts, ways) if (end := moved(start, *step))} | (counted_dates & named)
+        ends = {(end.month, end.day) for (month, day_), step in product(told_bare, ways) if (month, day_) != (2, 29)
+                and (end := moved(date(2002, month, day_), *step))}
+        dates, bare = known_dates(sentence), without_year(sentence)
+        apart = {abs((a - b).days) for a in dates | named for b in dates if a != b}
+        lengths = [_period(m) for m in _PERIOD.finditer(sentence)]
+        between = [p for p in lengths if p[1] in ("day", "week") and p[0] * (7 if p[1] == "week" else 1) in apart]
+        asked = {d for d in known_dates(answer) if (d.month, d.day) in without_year(question) | {(q.month, q.day) for q in known_dates(question)}}
+        fine = known | told | reached - asked | (asked if between else set())  # not "No, it is not too late on 5 June 2027"
+        days = {calendar.day_name[d.weekday()] for d in dates or named & fine}
+        if not dates <= fine or not bare <= stated | told_bare | ends or any(p not in periods and p not in between for p in lengths):
+            return set()
+        if any(re.search(rf"\b{name}\b", sentence) and name not in days for name in calendar.day_name):
+            return set()
+        new, how = dates - known or bare - stated, _HOW.search(sentence)
+        if not (dates - known - told or bare - stated - told_bare) and (how or not new) and not (how and _leads_to(sentence, named, without_year(answer))):
+            return set()  # nothing is counted here: the usual check
+        shown = [m.group() for m in _PERIOD.finditer(sentence)]
+        # "from the handover date of 23 October 2026": that this is the handover is for a passage to say
+        shown += [m.group() for m in _DATE.finditer(sentence) if new or _read(m.group()) not in known]
+        shown += [m.group() for m in _NO_YEAR.finditer(sentence) if new or not without_year(m.group()) <= stated]
+        found = content_words(" ".join(shown)) | {n.lower() for n in days}
+        return found | {w for w in content_words(sentence) if w in _COUNTING or new and word_forms(w) & asked_for}
+
+    counted_dates, asked_for = _reached(answer, source, question), all_forms(content_words(question))
+    anywhere = counted(answer, source, question)
+    return words

@@ -552,10 +552,11 @@ class RAGPipeline(ListAnswers, FillerRepair):
         return unsourced(answer, texts, self._entails if self.entailment else None, self._worked_out(answer, texts, question))
 
     @staticmethod
-    def _worked_out(answer: str, texts: list[str], question: str) -> set[str]:
-        """The numbers and dates of an answer that are worked out right from the passages (rag.sums, rag.deadlines)."""
+    def _worked_out(answer: str, texts: list[str], question: str) -> Callable[[str], set[str]]:
+        """For a sentence of the answer: its numbers and dates that are worked out right from the passages (rag.sums, rag.deadlines)."""
         source = "\n".join(texts)
-        return calculated(answer, source, question) | deadlines.counted(answer, source, question)
+        amounts, dates = calculated(answer, source, question), deadlines.counted_words(answer, source, question)
+        return lambda sentence: amounts | dates(sentence)
 
     def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:
         return [p >= CONTRADICTION for p in self._meaning(pairs, "contradiction")]
