@@ -2696,9 +2696,16 @@ Results: `eval/results/everyday_rules.jsonl`.
 | 82 wrong ones | 44 | 36 |
 | 12 right answers to new questions (`marks-new`), at the first run | 7 | 2 |
 
+- **The fair number is the last row:** the rule was adjusted on the answers in the others, but on none of the new questions.
 - **The price:** 8 wrong answers of earlier versions lost their mark. Their dates are counted right, but by the wrong rule or from the wrong day, and code can't see that.
 - **Still marked although right:** mostly "Can I still cancel on 20 August?", where the date is the one in the question.
 - **Not done for amounts,** where 136 of 208 right answers have such a mark. The same rule brought that to 106, but there a right sum of the wrong things is the usual mistake: "a violin for five months costs 128 euros" lost its mark too.
+
+**Also found with the new questions:** 4 of the 16 answers were wrong. Three only repeated the rule and gave no date, and for two of those the model had named "3 March 2027" as the departure, which is on 3 June.
+- **A misread month is put right,** if exactly one date of the passages has that day and year.
+- **"+ 2 months (deposit return) or + 6 months (damage)"** was thrown away, because it names two periods. Now the rule for each case is looked up.
+- **What it changes:** the notes for 4 of 107 saved replies. All four questions were asked again and are right now, also two from the sections above that had been wrong: the end of the kitchen's warranty and the deposit of the lease. They are the ones that showed the problem, so this is no fair number.
+- **Still wrong:** the deposit for the garden plot, where the model names no date to count from. The last rehearsal was counted from the return instead of the departure and was not asked again in full.
 
 Results: `eval/results/everyday_marks.jsonl`, with the marks of both versions.
 
