@@ -54,6 +54,8 @@ _ONE_AMOUNT = re.compile(
     r"\b(?:together|altogether|in\s+total|(?:come|add)s?\s+(?:up\s+)?to)\b|\b(?:pay|paid|costs?|spen[dt])\b[^.?!]*\bfor\s+all\b"
     r"|\bhow\s+much\b[^.?!]*\ball\b|\bdoes\s+all\s+(?:of\s+)?(?:the|this|that|my|our)\b[^.?!]*\bcost\b", re.IGNORECASE)  # "does all the food cost", not "do all the plans"
 _SEVERAL = re.compile(r"\b(?:each|every|per|list|which|compare)\b", re.IGNORECASE)
+# "By what date does every household get a visit?" asks for one date. "On which date was each release published?" for several.
+_ONE_DATE = re.compile(r"^\W*(?:(?:by|until|from|on)\s+(?:when|(?:what|which)\s+(?:date|day))|what\s+is\s+the\s+(?:last|latest|first|earliest)\s+(?:date|day))\b(?!.*\beach\b)", re.IGNORECASE)
 LIST_CANDIDATES = 20  # candidates whose sections (and their ancestors) are considered as "the list"
 MIN_ITEM_CHARS = 350  # never trim a list item below this (heading + first lines)
 MAX_NODE_CHILDREN = 60  # sub-headings included when describing a section for selection
@@ -61,7 +63,7 @@ NESTED_BY_WORDING = True  # chooser undecided between nested lists: the question
 
 
 def is_list_question(question: str) -> bool:
-    if _ONE_AMOUNT.search(question) and not _SEVERAL.search(question):
+    if _ONE_AMOUNT.search(question) and not _SEVERAL.search(question) or _ONE_DATE.search(question):
         return False
     return bool(_LIST_QUESTION.search(_NOT_A_LIST.sub(" ", _YES_NO.sub(" ", question))))
 

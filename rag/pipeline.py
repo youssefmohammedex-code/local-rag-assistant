@@ -12,7 +12,7 @@ from typing import Literal
 
 import ollama
 
-from rag import budget, lists
+from rag import budget, deadlines, lists
 from rag.cache import AnswerCache, cache_key, normalize_question
 from rag.changes import asks_what_changed, compare_versions
 from rag.chunking import chunk_pages
@@ -455,16 +455,22 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
 
     def _with_calculation(self, request: dict, question: str, hits: list[Hit], mode: str, conversation: Conversation | None) -> dict:
-        """The request for an answer, with the result of the calculation that the question asks for, if it does (rag.formula)."""
-        if not may_calculate(question, hits):
+        """The request for an answer, with the date or the amount that the question asks to be worked out, if it does (rag.deadlines, rag.formula)."""
+        if deadlines.may_count(question, hits):
+            instead, tokens = deadlines.date_prompt(request["messages"][1]["content"], mode, question), deadlines.MAX_TOKENS
+            read = deadlines.counted_note
+        elif may_calculate(question, hits):
+            instead, tokens, read = formula_prompt(request["messages"][1]["content"], mode), MAX_TOKENS, worked_out_note
+        else:
             return request
         system, asked = request["messages"]
-        ask = {**request, "messages": [system, {**asked, "content": formula_prompt(asked["content"], mode)}],
-               "options": {**request["options"], "temperature": 0, "num_predict": MAX_TOKENS}}
+        ask = {**request, "messages": [system, {**asked, "content": instead}],
+               "options": {**request["options"], "temperature": 0, "num_predict": tokens}}
         left_out, shortened = self.last_stats.left_out, self.last_stats.shortened
-        note = worked_out_note("".join(self._stream_call(ask)), question, hits)
+        note = read("".join(self._stream_call(ask)), question, hits)
         self.last_stats = GenerationStats(left_out=left_out, shortened=shortened)  # of the answer only
-        return {**request, "messages": [system, {**asked, "content": with_note(asked["content"], note, question_block(question, conversation))}]}
+        content = f"{asked['content']}\n\n{note}" if note and read is deadlines.counted_note else with_note(asked["content"], note, question_block(question, conversation))
+        return {**request, "messages": [system, {**asked, "content": content}]}
 
     def list_passages(self, question: str, hits: list[Hit], choice: int | None, items: list[ListItem]
                       ) -> tuple[list[int], list[ListItem], Callable[[Hit, list[str | None]], list[bool]] | None]:
@@ -529,7 +535,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         # "valid from 1 March 2025" is on the document's first page, and was shown with every passage of it. Below the first line: at
         # the end it would belong to the next section, when the passage runs on into it.
         texts = [h.text.replace("\n", f"\n{h.version}\n", 1) if h.version and "\n" in h.text else f"{h.text}\n{h.version}" for h in hits]
-        results = calculated(answer, "\n".join(texts), question)
+        results = self._worked_out(answer, texts, question)
         checks = check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits), contradicts, results)
         if meaning:
             checks = [c for c in checks if not only_says_nothing(c.claim)]
@@ -539,7 +545,13 @@ class RAGPipeline(ListAnswers, FillerRepair):
     def unsourced(self, answer: str, hits: list[Hit], question: str = "") -> list[str]:
         """The sentences of an answer that cite nothing and that none of its passages backs (see rag.unsourced)."""
         texts = [f"{h.text}\n{h.version}" if h.version else h.text for h in hits]
-        return unsourced(answer, texts, self._entails if self.entailment else None, calculated(answer, "\n".join(texts), question))
+        return unsourced(answer, texts, self._entails if self.entailment else None, self._worked_out(answer, texts, question))
+
+    @staticmethod
+    def _worked_out(answer: str, texts: list[str], question: str) -> set[str]:
+        """The numbers and dates of an answer that are worked out right from the passages (rag.sums, rag.deadlines)."""
+        source = "\n".join(texts)
+        return calculated(answer, source, question) | deadlines.counted(answer, source, question)
 
     def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:
         return [p >= CONTRADICTION for p in self._meaning(pairs, "contradiction")]

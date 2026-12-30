@@ -60,6 +60,10 @@ from rag.store import Hit, children_in_outline
     ("What did the library books cost in total for each year?", True),
     ("What do all the plans cost?", True),
     ("What does all the food cost?", False),
+    ("By what date does every household get a visit?", False),  # one date
+    ("Until when do all residents have to answer?", False),
+    ("On which date was each release published?", True),
+    ("When was every release published?", True),
 ])
 def test_list_question_detection(question, expected):
     assert is_list_question(question) is expected

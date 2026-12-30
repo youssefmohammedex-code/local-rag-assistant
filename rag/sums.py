@@ -15,6 +15,8 @@ from collections.abc import Iterator
 from itertools import chain
 from typing import NamedTuple
 
+from rag.deadlines import miscounted, without_dates
+
 MARK = "*(Calculated again: "
 _WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
 _USUAL = {1.0, 12.0, 52.0, 60.0, 100.0}  # in no document, but in many calculations: months, weeks, minutes, percent
@@ -213,6 +215,9 @@ def _compared(numbers: list[str], sign: str, where: str, kinds: set[str]) -> str
 def mistakes(line: str, instead: dict[str, str] | None = None) -> list[str]:
     """The calculations in a line that come to something else, each with its right result. `instead`: what earlier lines got wrong."""
     line = _plain(line)
+    if wrong := miscounted(line):
+        return wrong
+    line = without_dates(line)
     return _written_out(line, {} if instead is None else instead) or _in_words(line)
 
 
@@ -280,7 +285,7 @@ def calculated(answer: str, source: str, question: str = "") -> set[str]:
     euros. Together, that is 1,850 euros", and one explained in words (see _explained)."""
     given, known, found = numbers(source), usable(source, question), set()
     before: dict[str, list[float]] = {}  # the numbers of each kind so far
-    for line in _plain(answer).split("\n"):
+    for line in without_dates(_plain(answer)).split("\n"):
         for c in chain(_calculations(line, {}), _chains(line)):
             steps = re.findall(_NUMBER, c.shown)
             if c.right and all(_number(n) in known for n in steps):
