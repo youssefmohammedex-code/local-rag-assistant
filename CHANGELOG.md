@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **"What do two adults and one child pay?"** gets a calculated result: the model says what to calculate, and code does it before the answer is written. On 18 unseen questions about amounts, all answers are right, from 14. The model also says what each number is, so it misreads fewer conditions ("three months' rent without heating"): 7 of 10 held-out questions right, from 5 without that. The answer sees what the numbers stand for and the step before the result, so it can tell whether a calculation fits. On 20 older questions about amounts, 18 are right, from 12 in 1.15.0; some of them were used to choose the wording.
-- **"What do we pay for all the rooms?"** asks for one amount and is no longer answered as a list. On 10 new questions with long sums, 7 answers are right, from 5.
+- **"What do we pay for all the rooms?"** and "What does all the food cost?" ask for one amount. Such a question is no longer answered as a list. On 10 new questions with long sums, 7 answers are right, from 5.
 - **Right calculations no longer look wrong:** "26 × 60 = 1,560 euros" was marked as unsupported, because no passage has the number 1,560. Now it is a sentence to compare yourself.
 - **Wrong calculations with a step in the middle are caught:** "18 × 75 + 600 = 1800 + 600 = 2400" gets the note "1,950, not 2400".
 - **Fixed: a right result called wrong,** when the answer explained it as adding some amounts and then subtracting others.

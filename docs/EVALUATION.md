@@ -2598,6 +2598,27 @@ Answers take one second longer (40 instead of 39). In 48 answers, 17 sentences a
 
 Questions without a calculation were not run again, because their request is the same. Results: `eval/results/everyday_used.jsonl`.
 
+### Tried and dropped: showing the conditions of a price
+
+**Why:** most amounts that are still wrong miss a condition that stands in the passages: "free for children under 14", "74 euros each", "10% off for groups of ten or more", "no fee in August".
+
+**1. The sentences with conditions, next to the request for the calculation.** Compared on 28 known questions, only the calculation: 14 that it got wrong and 14 that it got right in earlier runs.
+
+| Request | Calculations right |
+|---|---|
+| As it is | 13 of 28 |
+| With up to 6 sentences before the request | 17 |
+| The same sentences after the request | 13 |
+| Before the request, only sentences that share a word with the question | 14 |
+
+The 17 looked like progress, but a slightly different choice of sentences took it away again, and each version got other questions right. One that was right became wrong with every version: the phone over 24 months, which got the activation fee added again. So the 17 says more about chance than about the idea.
+
+**2. Under an amount, the condition that the answer doesn't mention,** without the model. On 89 recorded answers it would have shown a sentence under 5 of the 12 wrong ones, of use for 3 of them, but also under 25 of the 77 right ones, such as the price of a family ticket under the price of a single one. A warning that is mostly beside the point gets ignored.
+
+**Kept from this round:** "What does all the food cost?" asks for one amount and is no longer a list (630 euros, before only the price of a portion). A name that starts with a number can be read, "0.9 (10% discount)". A difference written the wrong way round, "345 - 390" for "How much cheaper?", is used.
+
+The 12 questions of `terms-held` in `eval/everyday.py` were written for this round and have not been run, so they can still judge another attempt.
+
 ### Fewer made-up claims
 
 **Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".
