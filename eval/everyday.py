@@ -947,6 +947,79 @@ RULES_NEW = [
 ]
 
 
+# Written after the marks on counted dates were changed, to see them on answers that nothing was tuned on.
+MARKS_NEW_DOCS = {
+    "allotment.md": """# Allotment gardens Lindenhof
+
+## Handover
+
+Plot 14 is handed over on 22 March 2027. The water is turned on two weeks after the handover.
+
+## Fees
+
+The first rent is due 21 days after the handover. The deposit is due 5 days before the handover.
+
+## Shed
+
+A shed has to be reported 6 weeks before it is built. The board answers within 20 days after the report.
+
+## Giving up a plot
+
+Whoever gives up a plot has to say so 4 months ahead. In the first year, one month ahead is enough.
+""",
+    "choir-tour.md": """# Choir tour to Tallinn
+
+## Travel
+
+The choir leaves on 3 June 2027 and comes back on 9 June 2027.
+
+## Payment
+
+The first half of the price is due 12 weeks before departure, the second half 15 days before departure. Costs are refunded 25 days after the return.
+
+## Rehearsals
+
+The last rehearsal takes place 3 days before departure. The concert recording is sent 2 months after the return.
+
+## Leaving out
+
+Singers can drop out free of charge until 7 weeks before departure.
+""",
+    "washing-machine.md": """# Repair order 5518, washing machine
+
+## Order
+
+The machine was collected on 11 January 2027. The estimate is sent 4 working days after the collection.
+
+## Repair
+
+The repair takes 3 weeks from the collection. Spare parts are guaranteed for 18 months from the collection.
+
+## Storage
+
+Machines that are not picked up are kept for 10 weeks after the collection. The bill is payable within 14 days after it is issued.
+""",
+}
+MARKS_NEW = [
+    ("When is the water turned on at plot 14?", _day(5, "April"), None),
+    ("By when is the first rent for the plot due?", _day(12, "April"), None),
+    ("When does the deposit for the plot have to be paid?", _day(17, "March"), None),
+    ("I want to build a shed on 1 July 2027. By when do I have to report it?", _day(20, "May"), None),
+    ("I reported my shed on 4 May 2027. By when does the board answer?", _day(24, "May"), None),
+    ("I have had my plot for five years and want to give it up on 31 October 2027. When do I have to say so?", _day(30, "June"), _day(30, "September")),
+    ("When is the second half of the price for the choir tour due?", _day(19, "May"), None),
+    ("By what date does the first half of the tour price have to be paid?", _day(11, "March"), None),
+    ("When is the last rehearsal before the tour?", _day(31, "May"), None),
+    ("Until when can I drop out of the choir tour free of charge?", _day(15, "April"), None),
+    ("When will the recording of the concert be sent?", _day(9, "August"), None),
+    ("When are the costs of the tour refunded?", _day(4, "July"), None),
+    ("When will the washing machine be repaired?", _day(1, "February"), None),
+    ("Until what date are the spare parts guaranteed?", _day(11, "July"), None),
+    ("Until when is the washing machine kept if I do not pick it up?", _day(22, "March"), None),
+    ("The bill was issued on 2 February 2027. By when do I have to pay it?", _day(16, "February"), None),
+]
+
+
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
           "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
@@ -954,7 +1027,8 @@ def main(split, out, mode="detailed", only=""):
           "terms-held": (TERMS_HELD_DOCS, TERMS_HELD), "dates": (DATES_DOCS, DATES), "dates-held": (DATES_HELD_DOCS, DATES_HELD),
           "dates-new": (DATES_NEW_DOCS, DATES_NEW), "dates-last": (DATES_LAST_DOCS, DATES_LAST),
           "rules": (RULES_DOCS, RULES), "rules-held": (RULES_HELD_DOCS, RULES_HELD),
-          "rules-new": (RULES_NEW_DOCS, RULES_NEW)}[split]
+          "rules-new": (RULES_NEW_DOCS, RULES_NEW),
+          "marks-new": (MARKS_NEW_DOCS, MARKS_NEW)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():

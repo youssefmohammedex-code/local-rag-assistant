@@ -2674,9 +2674,33 @@ Results: `eval/results/everyday_dates.jsonl`.
 - **Still wrong:** "My lease ends on 30 April. When do I get the deposit back?" gives only the date for a flat without damage, and does not mention that damage makes it four months later.
 - **Older questions:** old and new code give the same calculation for all but two of them, checked over 5,696 combinations of question, date and period. Both of these are better now: 1 June for the three weeks, and both dates for a notice that may fall in the probation period or after it. The seven older questions that give a date were asked again: six are right. For the seventh, the model said "I don't know" once and gave the right date when asked again, with the same request as before the change.
 
-Answers take 33 seconds on average, from 35. A right date is still often marked as unsupported, when the sentence doesn't say what it is counted from.
+Answers take 33 seconds on average, from 35. A right date was still often marked as unsupported; the next section is about that.
 
 Results: `eval/results/everyday_rules.jsonl`.
+
+### Right dates that looked wrong
+
+**Why:** of the 88 right answers in the two sections above, 46 had a sentence marked as unsupported, wrongly cited or without a source. "You can cancel until 25 August 2026, which is 14 days before the first evening" was one of them: the date stands in no passage. A mark that is wrong every other time is one that nobody reads.
+
+**What changed** (`counted_words` in `rag/deadlines.py`): each sentence is now judged by itself.
+- **A sentence with a date that is counted right** needs no passage for that date, its period and its weekday, nor for the words of the question. It is marked as one to compare yourself, not as proven, because the rule may be the wrong one.
+- **If the answer says what it counts from,** the date has to be right from there. If it doesn't, a date of the passages and a period of theirs have to lead to it.
+- **An explanation** ("This is calculated by subtracting 3 weeks from the closing date") has to lead to a date in the answer.
+- **The mark stays** when a date is a day off, the weekday is wrong, the period named doesn't fit, or the year was made up.
+
+| Answers with such a mark | Before | Now |
+|---|---|---|
+| 88 right answers from the sections above | 46 | 13 |
+| 5 wrong ones | 3 | 3 |
+| 169 right answers, with those of earlier versions | 91 | 30 |
+| 82 wrong ones | 44 | 36 |
+| 12 right answers to new questions (`marks-new`), at the first run | 7 | 2 |
+
+- **The price:** 8 wrong answers of earlier versions lost their mark. Their dates are counted right, but by the wrong rule or from the wrong day, and code can't see that.
+- **Still marked although right:** mostly "Can I still cancel on 20 August?", where the date is the one in the question.
+- **Not done for amounts,** where 136 of 208 right answers have such a mark. The same rule brought that to 106, but there a right sum of the wrong things is the usual mistake: "a violin for five months costs 128 euros" lost its mark too.
+
+Results: `eval/results/everyday_marks.jsonl`, with the marks of both versions.
 
 ### Fewer made-up claims
 
