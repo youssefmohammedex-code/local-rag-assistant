@@ -52,7 +52,7 @@ _YES_NO = re.compile(
 # Nor is one amount for all of them: "What do all pupils pay together?", "What do we pay for all the rooms?"
 _ONE_AMOUNT = re.compile(
     r"\b(?:together|altogether|in\s+total|(?:come|add)s?\s+(?:up\s+)?to)\b|\b(?:pay|paid|costs?|spen[dt])\b[^.?!]*\bfor\s+all\b"
-    r"|\bhow\s+much\b[^.?!]*\ball\b", re.IGNORECASE)
+    r"|\bhow\s+much\b[^.?!]*\ball\b|\bdoes\s+all\s+(?:of\s+)?(?:the|this|that|my|our)\b[^.?!]*\bcost\b", re.IGNORECASE)  # "does all the food cost", not "do all the plans"
 _SEVERAL = re.compile(r"\b(?:each|every|per|list|which|compare)\b", re.IGNORECASE)
 LIST_CANDIDATES = 20  # candidates whose sections (and their ancestors) are considered as "the list"
 MIN_ITEM_CHARS = 350  # never trim a list item below this (heading + first lines)

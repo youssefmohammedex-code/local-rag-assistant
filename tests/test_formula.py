@@ -35,6 +35,16 @@ def test_other_replies_are_not_used(reply):
     assert worked_out_note(reply, "What do dinner and drinks cost?", HITS) == ""
 
 
+def test_names_can_start_with_a_number():
+    assert "0.8 (20% discount) = 1,160." in worked_out_note("1450 (euros for the hall) * 0.8 (20% discount)", "What does the hall cost?", HITS)
+
+
+def test_a_difference_the_wrong_way_round():
+    assert "21 (drinks) - 46 (dinner) = -25, so the difference is 25." in worked_out_note("21 (drinks) - 46 (dinner)", "How much cheaper are the drinks?", HITS)
+    assert "21 - 2 * 46 = 21 - 92 = -71, so the difference is 71." in worked_out_note("21 - 2 * 46", "What do I save with drinks instead of 2 dinners?", HITS)
+    assert worked_out_note("21 - 46", "What do dinner and drinks cost?", HITS) == ""
+
+
 def test_long_names_are_left_out():
     assert "question: 46 + 21 = 67." in worked_out_note(f"46 ({'very ' * 80}nice dinner) + 21 (drinks)", "What do dinner and drinks cost?", HITS)
 

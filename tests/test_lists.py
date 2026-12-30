@@ -59,6 +59,7 @@ from rag.store import Hit, children_in_outline
     ("How much do all the deposits come to?", False),
     ("What did the library books cost in total for each year?", True),
     ("What do all the plans cost?", True),
+    ("What does all the food cost?", False),
 ])
 def test_list_question_detection(question, expected):
     assert is_list_question(question) is expected

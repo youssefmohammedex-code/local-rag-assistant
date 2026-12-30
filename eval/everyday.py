@@ -1,5 +1,5 @@
 """Everyday questions about everyday documents, answered as the web app does it (docs/EVALUATION.md, "Everyday documents").
-python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held|distract-held|steps-held out.jsonl [detailed|concise] [part of a question]
+python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held|distract-held|steps-held|terms-held out.jsonl [detailed|concise] [part of a question]
 
 The documents are made up: a lease, minutes, a handbook and a manual. The questions need what people ask such documents for: an exception, a sum, a date
 worked out, two places read together, a wrong assumption noticed, or nothing found. `right` must be in the answer and `wrong` must not; read the
@@ -512,11 +512,63 @@ STEPS_HELD = [
     ("How much do the deposits of all 14 people come to?", r"1[,.]?120\b", None),
 ]
 
+# Prices with terms that change them: each, free for some, from the third on, a month without a fee. Not run yet:
+# kept for the next change about such terms.
+TERMS_HELD_DOCS = {
+    "campsite.md": """# Campsite Birkensee
+
+## Prices
+
+A pitch costs 18 euros a night. Each adult pays 9 euros a night, children between 4 and 15 pay 5 euros a night, younger children are free. From the eighth night on, the pitch costs 12 euros a night.
+
+## Extras
+
+Electricity costs 4 euros a night. The washing machine costs 3 euros per wash. Dogs cost 3 euros a night; the second dog is free.
+
+## Boats
+
+A canoe costs 12 euros an hour. After three hours, no more is charged for that day.
+""",
+    "nursery.md": """# Kindergarten Spatzennest, fees
+
+## Monthly fees
+
+A place until 13:00 costs 160 euros a month, a place until 16:00 costs 230 euros a month. No fee is charged in July and August.
+
+## Meals
+
+Lunch costs 4 euros a day. Children who leave at 13:00 don't get lunch.
+
+## Family rates
+
+The second child gets 25% off the monthly fee. From the third child on, no monthly fee is charged. Lunch is paid in full for every child.
+
+## Trips
+
+Two trips a year cost 35 euros each. The town pays 10 euros per child and trip.
+""",
+}
+TERMS_HELD = [
+    ("What does a pitch cost for ten nights?", r"\b162\b", None),
+    ("What do two adults and a 3-year-old pay for one night, without the pitch?", r"\b18\b", r"\b23\b"),
+    ("What do two dogs cost for four nights?", r"\b12\b", r"\b24\b"),
+    ("What does a canoe cost for five hours on one day?", r"\b36\b", r"\b60\b"),
+    ("What do a pitch, one adult and electricity cost for one night?", r"\b31\b", None),
+    ("What does a place until 16:00 cost in a whole year?", r"2[,.]?300\b", r"2[,.]?760\b"),
+    ("What does the second child pay a month for a place until 13:00?", r"\b120\b", None),
+    ("What is the monthly fee for the third child?", r"\bno (?:monthly )?fee\b|\bfree\b|\b0 euros|\bnothing\b|\bnot charged\b", None),
+    ("What do parents pay for the two trips of a year, after the town has paid its part?", r"\b50\b", None),
+    ("What does lunch cost for 20 days?", r"\b80\b", None),
+    ("What does the electricity cost for a week?", r"\b28\b", None),
+    ("What do three washes cost?", r"\b9\b", None),
+]
+
 
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
           "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
-          "distract-held": (DISTRACT_HELD_DOCS, DISTRACT_HELD), "steps-held": (STEPS_HELD_DOCS, STEPS_HELD)}[split]
+          "distract-held": (DISTRACT_HELD_DOCS, DISTRACT_HELD), "steps-held": (STEPS_HELD_DOCS, STEPS_HELD),
+          "terms-held": (TERMS_HELD_DOCS, TERMS_HELD)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():

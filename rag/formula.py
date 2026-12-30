@@ -15,7 +15,7 @@ from rag.store import Hit
 from rag.sums import halfway, usable, value_of, without_units
 
 MAX_TOKENS = 100
-_NAME = re.compile(r"(?<=[\d%])\s*\([A-Za-z][^()]*\)")  # "24 (euros, for the first 3 days)"
+_NAME = re.compile(r"(?<=[\d%])\s*\((?=[^()]*[A-Za-z]{2})[^()]*\)")  # "24 (euros, for the first 3 days)", "0.9 (10% discount)"
 _AMOUNT = re.compile(r"\bhow\s+(?:much|many)\b|\b(?:in\s+total|total|altogether|together|sum|left\s+over|remain\w*|difference|on\s+average)\b|"
                      r"\bwhat\b.*\b(?:costs?|pays?|paid|spen[dt]|price|fees?|rent|earns?|earned)\b", re.I)
 
@@ -29,6 +29,8 @@ passages is the answer, write only that number."""
 NOTE = """A program did this calculation for the question: {calculation}. Compare what its numbers stand for with the question. If they fit, \
 the result is the answer: state it and show this calculation, without adding or taking off anything else. If they do not fit, calculate it yourself."""
 MAX_NAMED = 300  # characters of a calculation that is shown with its names
+
+_DIFFERENCE = re.compile(r"\b(?:sav(?:e|es|ed|ing)|cheaper|dearer|difference|(?:more|less)\s+expensive|how\s+much\s+(?:more|less))\b", re.I)
 
 
 def may_calculate(question: str, hits: list[Hit]) -> bool:
@@ -49,7 +51,7 @@ def worked_out_note(reply: str, question: str, hits: list[Hit]) -> str:
     shown, steps = without_units(re.sub(r"\\\\times|×", "*", _NAME.sub("", line).partition("=")[0]))
     if re.search(r"(?<!\b1)(?<!%)[-+]\d+(?:\.\d+)?%", steps.replace(" ", "")):
         return ""  # "1450 - 20%": of what?
-    if not re.search(r"\d\D*[-+*/]\D*\d", steps) or (value := value_of(steps)) is None or value < 0:
+    if not re.search(r"\d\D*[-+*/]\D*\d", steps) or (value := value_of(steps)) is None or value < 0 and not _DIFFERENCE.search(question):
         return ""
     known = usable("\n".join(h.text for h in hits), question)
     for n in map(float, re.findall(r"\d+(?:\.\d+)?", steps)):
@@ -57,6 +59,8 @@ def worked_out_note(reply: str, question: str, hits: list[Hit]) -> str:
             return ""
     named, between = line.partition("=")[0].strip(), halfway(steps)
     result = (f"{between} = " if between else "") + f"{round(value, 2):,.2f}".rstrip("0").rstrip(".")
+    if value < 0:  # "430 - 10 * 48", asked what is saved
+        result += f", so the difference is {result.rpartition('-')[2]}"
     return NOTE.format(calculation=f"{named if len(named) <= MAX_NAMED else shown} = {result}")
 
 
