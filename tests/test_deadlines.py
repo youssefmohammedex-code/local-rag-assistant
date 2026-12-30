@@ -324,3 +324,24 @@ def test_a_plain_date_of_a_passage_is_checked_as_before():
     words = counted_words("The tournament takes place on 12 June 2027 [1].", "\n".join(TOURNAMENT), "When is the tournament?")
     assert words("The tournament takes place on 12 June 2027") == set()
     assert _marks("The tournament takes place on 12 June 2027 [1].", "When is the tournament?") == ["supported"]
+
+
+def _tour(reply, question, text="The choir leaves on 3 June 2027 and comes back on 9 June 2027.\n\nThe second half is due 15 days before departure."):
+    return counted_note(reply, question, [Hit(id="a", text=text, source="a.md", page=1, score=1.0)])
+
+
+def test_a_misread_month_is_put_right():
+    question = "When is the second half due?"
+    assert "3 June 2027 (departure) - 15 days (before departure) = Wednesday, 19 May 2027" in _tour("3 March 2027 (departure) + 15 days (before departure)", question)
+    assert _tour("4 March 2027 (departure) - 15 days", question) == ""  # no such day
+    assert _tour("3 March 2026 (departure) - 15 days", question) == ""  # nor such a year
+    two = "The choir leaves on 3 June 2027. The second tour starts on 3 October 2027. The second half is due 15 days before departure."
+    assert _tour("3 March 2027 (departure) - 15 days", question, two) == ""
+    # 3 months before 3 June: counted already, not misread
+    assert _tour("3 March 2027 (reminder) - 15 days", question, "The choir leaves on 3 June 2027. The reminder is sent 3 months before. It is due 15 days before that.") == ""
+
+
+def test_two_periods_in_one_reply_are_the_rules_for_two_cases():
+    lease = "Deposit\nThe deposit is paid back 2 months after the lease ends. If there is damage, it is paid back 6 months after the lease ends."
+    note = _tour("30 April 2027 (lease end) + 2 months (deposit return) or + 6 months (damage)", "My lease ends on 30 April 2027. When do I get the deposit back?", lease)
+    assert "30 June 2027" in note and "30 October 2027" in note

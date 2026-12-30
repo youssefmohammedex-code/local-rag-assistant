@@ -29,6 +29,7 @@ _PERIOD = re.compile(rf"\b(?P<n>\d{{1,4}}|an?|{'|'.join(_COUNTS)})(?:\s+|-)(?:ca
 _ONCE = re.compile(r"\b(?:(?:every|each|per|once an?|next)\s+(day|week|month|year)|(week|month|year)ly)\b", re.I)
 _NOTE = re.compile(r"\s*\([^()=]*\)")  # "8 September 2026 (first evening)"
 _STEP = re.compile(rf"(?P<sign>[-+−–])\s*{_PERIOD.pattern}", re.I)
+_ALTERNATIVE = re.compile(rf",?\s+or\s+(?:{_FULL}\s*(?:{_NOTE.pattern})?\s*)?{re.sub(r'[?]P<[a-z]+>', '?:', _STEP.pattern)}.*", re.I)  # "+ 2 months (no damage) or + 6 months (damage)"
 _ONE_STEP = re.sub(r"\?P<\w+>", "?:", _STEP.pattern)
 _COUNTED = re.compile(rf"\b(?P<start>{_FULL})(?:{_NOTE.pattern})?(?P<steps>(?:\s*{_ONE_STEP}(?:{_NOTE.pattern})?)+)\s*=\s*(?:(?:{'|'.join(calendar.day_name)}),?\s+)?(?P<end>{_FULL})\b", re.I)
 
@@ -375,11 +376,24 @@ def _yearless_note(line: str, plain: str, question: str, text: str, ask: Callabl
     return NOTE.format(counted=f"{day_} {calendar.month_name[month]}{shown} = {end_day} {calendar.month_name[end_month]}.")
 
 
+def _meant(m: re.Match, dates: set[date], periods: set[tuple[int, str]]) -> str:
+    """The date that the model read as another month: "3 March 2027 (departure)", when the choir leaves on 3 June 2027. Only when one date of the passages
+    has that day and year, and no period of months leads to the one written: that may be counted already."""
+    wrote = _read(m.group())
+    if not wrote or wrote in dates:
+        return m.group()
+    same = [d for d in dates if (d.day, d.year) == (wrote.day, wrote.year)]
+    counted_from = [d for d in dates for n, unit in periods if unit in ("month", "year") and wrote in (moved(d, n, unit), moved(d, -n, unit))]
+    return said(same[0]) if len(same) == 1 and not counted_from else m.group()
+
+
 def counted_note(reply: str, question: str, hits: list[Hit], ask: Callable[[list[dict]], str] | None = None) -> str:
     """What the answer prompt says about the date in the model's reply, or "". `ask` sends messages to the model, for the case that the question is about."""
     line = next((x for x in reply.strip().splitlines() if x.strip()), "").strip("`*$ ").partition("=")[0].strip(" .")
     text = "\n\n".join([question, *(h.text for h in hits)])
     dates, periods = known_dates(text), known_periods(text)
+    line = _DATE.sub(lambda m: _meant(m, dates, periods), line)
+    line = _ALTERNATIVE.sub("", line)  # both rules are looked up below
     plain = re.sub(r"\([^()]*\)", " ", line)
     found = [(m, d) for m in _DATE.finditer(plain) if (d := _read(m.group()))]
     given = _given(question)
