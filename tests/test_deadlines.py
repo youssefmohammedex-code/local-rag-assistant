@@ -48,6 +48,74 @@ LOAN = ("Loan\nThe exhibition is handed over on 14 October 2026. It can be exten
         "The exhibition opens on 23 October 2026 and closes on 8 January 2027. The catalogue is printed 5 days before the opening. Send photos 2 days after that.")
 
 
+TRIPS = ("Trips\nTrips of more than four days have to be booked 2 months ahead, shorter ones 10 days ahead.\n\nThe boat trip is on 5 July 2027. Members can sign up "
+         "until 3 weeks before the trip, others until 8 days before it. The list is printed 6 days before the trip and is sent 4 days after it.\n\n"
+         "The photos come 5 weeks after the trip. If you ordered a book, it comes 9 weeks after the trip. The bus is paid 7 days after the trip.\n\n"
+         "The club pays for 3 years a week. A trial, which lasts 6 weeks, is free.")
+
+
+@pytest.mark.parametrize("reply, question, results", [
+    ("1 September - 10 days (booking)", "I leave on 1 September. By when do I have to book?",
+     ['"Trips of more than four days have to be booked 2 months ahead": 1 September - 2 months = 1 July.\n', '"shorter ones 10 days ahead": 1 September - 10 days = 22 August.\n']),
+    ("5 July 2027 (trip) + 8 days", "Until when can I sign up?",  # "before", whatever the model wrote
+     ['"Members can sign up until 3 weeks before the trip": 5 July 2027 - 3 weeks = Monday, 14 June 2027.\n', '"others until 8 days before it": 5 July 2027 - 8 days = Sunday, 27 June 2027.\n']),
+    ("5 July 2027 + 5 weeks", "When do the photos come?", ["5 July 2027 + 5 weeks = Monday, 9 August 2027.\n", '"If you ordered a book, it comes 9 weeks after the trip": 5 July 2027 + 9 weeks = Monday, 6 September 2027.\n']),
+    ("5 July 2027 - 8 days", "Can I still sign up on 20 June?", ["20 June 2027 is 6 days after that, so too late", "20 June 2027 is 7 days before that, so still in time"]),
+])
+def test_each_rule_is_counted_when_there_is_one_for_each_case(reply, question, results):
+    note = counted_note(reply, question, [Hit(id="a", text=TRIPS, source="a.md", page=1, score=1.0)])
+    assert note.count("\n- ") == 2 and all(r in note for r in results), note
+
+
+@pytest.mark.parametrize("question, result", [
+    ("I leave on 1 September for a week. By when do I have to book?", "1 September - 2 months = 1 July."),
+    ("I leave on 1 September for three days. By when do I have to book?", "1 September - 10 days = 22 August."),
+    ("I leave on 1 September for a month. By when do I have to book?", "1 September - 2 months = 1 July."),
+])
+def test_a_length_in_the_question_decides_the_rule(question, result):
+    def ask(messages):
+        raise AssertionError("no model needed")
+    note = counted_note("1 September - 10 days", question, [Hit(id="a", text=TRIPS, source="a.md", page=1, score=1.0)], ask)
+    assert result in note and "\n- " not in note
+
+
+@pytest.mark.parametrize("reply, result", [("signs up as a member => 1", "14 June 2027"), ("signs up, not a member => 2.", "27 June 2027"), ("not said => 0", None), ("signs up => 7", None), ("sign up", None),
+                                           ("a member => 1", None)])
+def test_the_model_says_which_case_it_is(reply, result):
+    asked = []
+    note = counted_note("5 July 2027 - 8 days", "Until when can I sign up?", [Hit(id="a", text=TRIPS, source="a.md", page=1, score=1.0)],
+                        lambda messages: asked.append(messages) or reply)
+    assert "1. Members can sign up until 3 weeks before the trip.\n2. others until 8 days before it.\nQuestion: Until when can I sign up?" == asked[0][-1]["content"]
+    assert (result in note and "\n- " not in note) if result else note.count("\n- ") == 2
+
+
+STAFF = ("Staff\nIn the first year, the notice period is 4 weeks. After that, it is 3 months.\n\nLong holidays are requested 3 months ahead. "
+         "A trial ends 6 weeks after notice.\n\nThe notice period of the garage is 5 months. Trips are planned 5 months ahead.")
+
+
+@pytest.mark.parametrize("question, reply, result", [
+    ("I have been here for five months and give notice on 4 May 2026. When does it end?", "4 May 2026 - 3 months", "4 May 2026 + 4 weeks = Monday, 1 June 2026."),
+    ("I have been here for six years and give notice on 4 May. When does it end?", "4 May - 3 months (notice)", "4 May + 3 months = 4 August."),
+    ("If notice for the garage is given on 4 May 2026, when does the rent end?", "Count from 4 May 2026, - 5 months (notice)", "+ 5 months (notice) = Sunday, 4 October 2026."),
+    ("I want to leave on 4 May 2026 after six years. When do I have to give notice?", "4 May 2026 - 3 months", "4 May 2026 - 3 months = Wednesday, 4 February 2026."),
+])
+def test_a_notice_is_counted_from_the_day_it_is_given(question, reply, result):
+    assert result in counted_note(reply, question, [Hit(id="a", text=STAFF, source="a.md", page=1, score=1.0)])
+
+
+@pytest.mark.parametrize("reply", ["5 July 2027 - 6 days", "5 July 2027 + 4 days", "5 July 2027 + 7 days", "5 July 2027 + 6 weeks"])
+def test_rules_for_other_things_are_left_out(reply):
+    note = counted_note(reply, "When?", [Hit(id="a", text=TRIPS, source="a.md", page=1, score=1.0)])
+    assert note and "\n- " not in note
+
+
+def test_the_rules_nearest_to_the_question_are_taken():
+    other = "Boats\n\nBoats are cleaned 8 days before the season, sails 5 weeks before it."
+    hits = [Hit(id=i, text=t, source="a.md", page=1, score=1.0) for i, t in (("b", other), ("a", TRIPS))]
+    assert "others until" in counted_note("5 July 2027 - 8 days", "Until when can others sign up for the trip?", hits)
+    assert "sails" in counted_note("5 July 2027 - 8 days", "When are boats and sails cleaned?", hits)
+
+
 @pytest.mark.parametrize("reply, question, result", [
     ("14 October 2026 (handover) - 3 weeks (extension)", "Until when?", "question: 8 January 2027 (the exhibition closes) - 3 weeks = Friday, 18 December 2026."),
     ("8 January 2027 (closing) - 3 weeks", "Until when?", "8 January 2027 (closing) - 3 weeks = Friday, 18 December 2026."),
@@ -178,6 +246,21 @@ def test_the_pipeline_counts_first_and_ends_the_request_with_the_date(pipeline, 
     prompts.clear()
     list(pipeline.stream("Who teaches the course?", HITS, "detailed"))
     assert len(prompts) == 1
+
+
+@pytest.mark.parametrize("case, shown", [("sign up as a member => 1", ["14 June 2027"]), ("not said => 0", ["14 June 2027", "27 June 2027"])])
+def test_the_pipeline_asks_which_case_the_question_is_about(pipeline, monkeypatch, case, shown):
+    requests = []
+
+    def call(request):
+        requests.append(request["messages"])
+        last = request["messages"][-1]["content"]
+        yield "5 July 2027 - 8 days" if "Do not answer the question yet" in last else case if last.startswith("1. ") else "By then [1]."
+
+    monkeypatch.setattr(pipeline, "_stream_call", call)
+    list(pipeline.stream("Until when can I sign up for the trip?", [Hit(id="a", text=TRIPS, source="a.md", page=1, score=1.0)], "detailed"))
+    note = requests[-1][-1]["content"].partition("A program counted this")[2]
+    assert len(requests) == 3 and [d for d in ("14 June 2027", "27 June 2027") if d in note] == shown
 
 
 def test_a_right_date_is_to_be_compared_and_not_unsupported(pipeline):

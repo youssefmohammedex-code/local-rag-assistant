@@ -456,20 +456,24 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def _with_calculation(self, request: dict, question: str, hits: list[Hit], mode: str, conversation: Conversation | None) -> dict:
         """The request for an answer, with the date or the amount that the question asks to be worked out, if it does (rag.deadlines, rag.formula)."""
-        if deadlines.may_count(question, hits):
+        def choose(messages: list[dict]) -> str:
+            return "".join(self._stream_call({**request, "messages": messages, "options": {**request["options"], "temperature": 0, "num_predict": deadlines.CASE_TOKENS}}))
+
+        dated = deadlines.may_count(question, hits)
+        if dated:
             instead, tokens = deadlines.date_prompt(request["messages"][1]["content"], mode, question), deadlines.MAX_TOKENS
-            read = deadlines.counted_note
         elif may_calculate(question, hits):
-            instead, tokens, read = formula_prompt(request["messages"][1]["content"], mode), MAX_TOKENS, worked_out_note
+            instead, tokens = formula_prompt(request["messages"][1]["content"], mode), MAX_TOKENS
         else:
             return request
         system, asked = request["messages"]
         ask = {**request, "messages": [system, {**asked, "content": instead}],
                "options": {**request["options"], "temperature": 0, "num_predict": tokens}}
         left_out, shortened = self.last_stats.left_out, self.last_stats.shortened
-        note = read("".join(self._stream_call(ask)), question, hits)
+        reply = "".join(self._stream_call(ask))
+        note = deadlines.counted_note(reply, question, hits, choose) if dated else worked_out_note(reply, question, hits)
         self.last_stats = GenerationStats(left_out=left_out, shortened=shortened)  # of the answer only
-        content = f"{asked['content']}\n\n{note}" if note and read is deadlines.counted_note else with_note(asked["content"], note, question_block(question, conversation))
+        content = f"{asked['content']}\n\n{note}" if note and dated else with_note(asked["content"], note, question_block(question, conversation))
         return {**request, "messages": [system, {**asked, "content": content}]}
 
     def list_passages(self, question: str, hits: list[Hit], choice: int | None, items: list[ListItem]
