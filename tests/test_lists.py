@@ -54,6 +54,11 @@ from rag.store import Hit, children_in_outline
     ("How many books were sold in each year?", True),
     ("How much do all plans cost each month?", True),
     ("How many changes are in each release?", True),
+    ("What do all pupils pay for the coach together?", False),  # one amount
+    ("What do we pay for all the rooms for one night?", False),
+    ("How much do all the deposits come to?", False),
+    ("What did the library books cost in total for each year?", True),
+    ("What do all the plans cost?", True),
 ])
 def test_list_question_detection(question, expected):
     assert is_list_question(question) is expected
@@ -66,7 +71,6 @@ STILL_TAKEN_FOR_LISTS = {
     "What is the default timeout for all operations?",
     "Who approves the budget for all departments?",
     "How can one hook run before all the others?",
-    "What is the maximum size for all uploads together?",
     "Who signs every contract?",
 }
 

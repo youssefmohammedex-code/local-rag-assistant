@@ -12,7 +12,7 @@ import re
 
 from rag.prompts import CITATION_RULE, MODES
 from rag.store import Hit
-from rag.sums import usable, value_of, without_units
+from rag.sums import halfway, usable, value_of, without_units
 
 MAX_TOKENS = 100
 _NAME = re.compile(r"(?<=[\d%])\s*\([A-Za-z][^()]*\)")  # "24 (euros, for the first 3 days)"
@@ -24,6 +24,11 @@ _AMOUNT = re.compile(r"\bhow\s+(?:much|many)\b|\b(?:in\s+total|total|altogether|
 PROMPT = """Do not answer the question yet. Write the arithmetic that gives its answer, as one line, with what each number is in brackets, \
 for example 12 (months) * 30 (fee per month) + 45 (joining fee). Leave out what the question does not ask for. If a single number from the \
 passages is the answer, write only that number."""
+
+# The answer sees what the numbers stand for, so it can tell a calculation that fits from one that doesn't. The model gets about one in five wrong.
+NOTE = """A program did this calculation for the question: {calculation}. Compare what its numbers stand for with the question. If they fit, \
+the result is the answer: state it and show this calculation, without adding or taking off anything else. If they do not fit, calculate it yourself."""
+MAX_NAMED = 300  # characters of a calculation that is shown with its names
 
 
 def may_calculate(question: str, hits: list[Hit]) -> bool:
@@ -50,8 +55,9 @@ def worked_out_note(reply: str, question: str, hits: list[Hit]) -> str:
     for n in map(float, re.findall(r"\d+(?:\.\d+)?", steps)):
         if n not in known and not (0 < n < 1 and {round(n * 100, 6), round(100 - n * 100, 6)} & known):  # 0.2 for 20%, 0.8 for 20% off
             return ""
-    result = f"{round(value, 2):,.2f}".rstrip("0").rstrip(".")
-    return f"A program did a calculation for this question: {shown} = {result}. If this is the amount asked for, state it and show the calculation."
+    named, between = line.partition("=")[0].strip(), halfway(steps)
+    result = (f"{between} = " if between else "") + f"{round(value, 2):,.2f}".rstrip("0").rstrip(".")
+    return NOTE.format(calculation=f"{named if len(named) <= MAX_NAMED else shown} = {result}")
 
 
 def with_note(prompt: str, note: str, block: str) -> str:

@@ -49,6 +49,11 @@ _NOT_A_LIST = re.compile(
 _YES_NO = re.compile(
     r"(^|[.?!]\s+)(is|are|was|were|do|does|did|has|have|can|could|will|would|should|must|may)\s+"
     r"(?!you\b|(i|we)\s+(see|get|have|view)\b|there\b[^?!]*\blist\b)[^?!]*", re.IGNORECASE)
+# Nor is one amount for all of them: "What do all pupils pay together?", "What do we pay for all the rooms?"
+_ONE_AMOUNT = re.compile(
+    r"\b(?:together|altogether|in\s+total|(?:come|add)s?\s+(?:up\s+)?to)\b|\b(?:pay|paid|costs?|spen[dt])\b[^.?!]*\bfor\s+all\b"
+    r"|\bhow\s+much\b[^.?!]*\ball\b", re.IGNORECASE)
+_SEVERAL = re.compile(r"\b(?:each|every|per|list|which|compare)\b", re.IGNORECASE)
 LIST_CANDIDATES = 20  # candidates whose sections (and their ancestors) are considered as "the list"
 MIN_ITEM_CHARS = 350  # never trim a list item below this (heading + first lines)
 MAX_NODE_CHILDREN = 60  # sub-headings included when describing a section for selection
@@ -56,6 +61,8 @@ NESTED_BY_WORDING = True  # chooser undecided between nested lists: the question
 
 
 def is_list_question(question: str) -> bool:
+    if _ONE_AMOUNT.search(question) and not _SEVERAL.search(question):
+        return False
     return bool(_LIST_QUESTION.search(_NOT_A_LIST.sub(" ", _YES_NO.sub(" ", question))))
 
 

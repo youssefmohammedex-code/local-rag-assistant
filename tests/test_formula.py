@@ -6,23 +6,23 @@ import pytest
 
 from rag.formula import PROMPT, may_calculate, with_note, worked_out_note
 from rag.store import Hit
-from rag.sums import calculated, mistakes
+from rag.sums import calculated, halfway, mistakes
 
 PRICES = "Prices\nDinner costs 46 euros per guest and drinks 21 euros per guest. A deposit of 20% is due. The hall costs 1,450 euros."
 HITS = [Hit(id="a", text=PRICES, source="a.md", page=1, score=1.0)]
 
 
 @pytest.mark.parametrize("reply, result", [
-    ("46 + 21", "46 + 21 = 67."), ("46 euros + 21 euros = 68", "46 + 21 = 67."), ("20% * 1,450", "20% * 1,450 = 290."), ("1450 * 0.2", "1450 * 0.2 = 290."), ("1450 * 0.8", "1450 * 0.8 = 1,160."),
-    ("(1 - 20%) * 1450", "= 1,160."), ("(46 + 21) * 60", "= 4,020."), ("(46 + 21) * 2", "= 134."), ("`46 × 12`", "46 * 12 = 552."),
+    ("46 + 21", "46 + 21 = 67."), ("46 euros + 21 euros = 68", "46 euros + 21 euros = 67."), ("20% * 1,450", " = 290."), ("1450 * 0.2", "1450 * 0.2 = 290."), ("1450 * 0.8", "1450 * 0.8 = 1,160."),
+    ("(1 - 20%) * 1450", "= 1,160."), ("(46 + 21) * 60", "= 67 * 60 = 4,020."), ("(46 + 21) * 2", "= 134."), ("`46 × 12`", "46 × 12 = 552."),
 ])
 def test_a_calculation_with_numbers_from_the_passages_is_done(reply, result):
     assert result in worked_out_note(reply, "What do dinner and drinks cost for two guests, or for 60?", HITS)
 
 
 @pytest.mark.parametrize("reply, result", [
-    ("240 (euros a year) / 2", "240 / 2 = 120."), ("(240 (yearly rent without water)) * 0.5", "= 120."), ("15 (euros per hour) * 4 (hours missing)", "15 * 4 = 60."),
-    ("24 (euros, for the first 3 days) * 3 (days) + 16 (from day 4 on) * 2 (days)", "24 * 3 + 16 * 2 = 104."), ("15 * 9", ""), ("240 (yearly rent)", ""),
+    ("240 (euros a year) / 2", "240 (euros a year) / 2 = 120."), ("(240 (yearly rent without water)) * 0.5", "= 120."), ("15 (euros per hour) * 4 (hours missing)", "15 (euros per hour) * 4 (hours missing) = 60."),
+    ("24 (euros, for the first 3 days) * 3 (days) + 16 (from day 4 on) * 2 (days)", "16 (from day 4 on) * 2 (days) = 72 + 32 = 104."), ("15 * 9", ""), ("240 (yearly rent)", ""),
 ])
 def test_numbers_can_be_named_or_follow_from_the_question(reply, result):
     text = "The rent is 240 euros a year. The deposit is half a year's rent. 12 hours of work a year, 15 euros for each missing one. Skis 24, from day 4 on 16. 3 days."
@@ -33,6 +33,19 @@ def test_numbers_can_be_named_or_follow_from_the_question(reply, result):
 @pytest.mark.parametrize("reply", ["NONE", "None.", "", "46", "46 + 99", "1450 * 0.3", "1450 - 20%", "46 / 0", "The passages do not say it.", "46 + x", "21 - 46", "__import__('os')"])
 def test_other_replies_are_not_used(reply):
     assert worked_out_note(reply, "What do dinner and drinks cost?", HITS) == ""
+
+
+def test_long_names_are_left_out():
+    assert "question: 46 + 21 = 67." in worked_out_note(f"46 ({'very ' * 80}nice dinner) + 21 (drinks)", "What do dinner and drinks cost?", HITS)
+
+
+@pytest.mark.parametrize("steps, parts", [
+    ("18 * 75 + 600 - (1120 + 240 + 315 + 45)", "1,350 + 600 - 1,720"), ("(54 + 38) - 60", "92 - 60"), ("(24 + 3) * 2", "27 * 2"), ("20% * 1450 + 1", "290 + 1"),
+    ("24 + 3", ""), ("19 * 24", ""), ("(38 + 96)", ""), ("46", ""), ("", ""), ("1 + (2", ""), ("1 + 2 / 0", ""),
+    ("23 + 19 / 24", ""),  # 0.79 would be rounded
+])
+def test_the_step_before_the_result(steps, parts):
+    assert halfway(steps) == parts
 
 
 def test_only_questions_for_an_amount():

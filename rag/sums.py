@@ -89,6 +89,22 @@ def value_of(steps: str) -> float | None:
         return None
 
 
+def halfway(steps: str) -> str:
+    """"1,350 + 600 - 1,720" for "18 * 75 + 600 - (1120 + 240 + 315 + 45)": its parts worked out. "" if there is nothing to work out first."""
+    for signs in ("+-", "*/"):
+        parts, depth = [""], 0
+        for c in steps:
+            depth += (c == "(") - (c == ")")
+            parts += [c, ""] if c in signs and not depth else []
+            parts[-1] += "" if c in signs and not depth else c
+        if len(parts) > 1:
+            break
+    values = [value_of(x.strip()) for x in parts[::2]]
+    if len(parts) < 3 or all(re.fullmatch(r"\s*[\d.]+\s*", x) for x in parts[::2]) or any(v is None or v < 0 or v != round(v, 2) for v in values):
+        return ""
+    return "".join(_written(v, 2) if n % 2 == 0 else f" {parts[n]} " for n in range(len(parts)) for v in [values[n // 2] or 0.0])
+
+
 def without_units(text: str) -> tuple[str, str]:
     """"38 euros + 1,096 euros (hostel)" as it is shown, "38 + 1,096", and for Python."""
     text = re.sub(_NOTE.removesuffix("?"), " ", text)

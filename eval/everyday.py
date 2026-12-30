@@ -1,5 +1,5 @@
 """Everyday questions about everyday documents, answered as the web app does it (docs/EVALUATION.md, "Everyday documents").
-python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held out.jsonl [detailed|concise] [part of a question]
+python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held|distract-held|steps-held out.jsonl [detailed|concise] [part of a question]
 
 The documents are made up: a lease, minutes, a handbook and a manual. The questions need what people ask such documents for: an exception, a sum, a date
 worked out, two places read together, a wrong assumption noticed, or nothing found. `right` must be in the answer and `wrong` must not; read the
@@ -402,10 +402,121 @@ CONDITIONS_HELD = [
     ("What does the second child pay a month for group lessons and a hired violin, after the first three months?", r"36[.,]50?\b", None),
 ]
 
+# Amounts with discounts and fees next to them that the question doesn't ask about, and four questions that need no calculation. Written before
+# the change that they measure.
+DISTRACT_HELD_DOCS = {
+    "gym.md": """# Gym Nordlicht, prices
+
+## Membership
+
+The membership costs 34 euros a month. Students get 9 euros off per month. The registration costs 25 euros once. The contract runs for 12 months.
+
+## Extras
+
+A locker costs 4 euros a month. The sauna costs 11 euros a month. A towel can be hired for 2 euros per visit.
+
+## Trainer
+
+An hour with a trainer costs 48 euros. Members who book ten hours at once pay 430 euros for them.
+
+## Pause
+
+The membership can be paused for up to 3 months a year. During a pause, 5 euros a month are charged instead of the fee.
+""",
+    "print-shop.md": """# Print shop Kessler, price list
+
+## Printing
+
+A black and white page costs 6 cents, a colour page 30 cents. From 200 pages on, a black and white page costs 4 cents.
+
+## Binding
+
+A soft cover costs 5 euros per copy, a hard cover 19 euros per copy. Schools get 15% off binding.
+
+## Posters
+
+An A1 poster costs 14 euros, an A0 poster 22 euros. Laminating costs 6 euros per poster.
+
+## Delivery
+
+Delivery costs 7 euros and is free for orders over 80 euros. An express order costs 12 euros more.
+""",
+}
+DISTRACT_HELD = [
+    ("What does the membership cost in total over 12 months, without the registration?", r"\b408\b", r"\b433\b|\b300\b"),
+    ("What does a student pay for the membership per month?", r"\b25\b", None),
+    ("What do the membership and the sauna cost together per month?", r"\b45\b", r"\b49\b|\b36\b"),
+    ("What do I pay for a locker over 12 months?", r"\b48\b", None),
+    ("What do three hours with a trainer cost?", r"\b144\b", r"\b129\b"),
+    ("What do I save if I book ten hours with a trainer at once?", r"\b50\b", None),
+    ("What does a pause of two months cost?", r"\b10\b", r"\b68\b|\b58\b"),
+    ("What do 50 colour pages cost?", r"\b15\b", None),
+    ("What do four copies with a hard cover cost to bind?", r"\b76\b", r"64[.,]60?\b"),
+    ("What do two A0 posters cost with laminating?", r"\b56\b", None),
+    ("What does the registration cost?", r"\b25\b", None),
+    ("What does an hour with a trainer cost?", r"\b48\b", r"\b43\b"),
+    ("What does delivery cost for an order of 95 euros?", r"\bfree\b|\b0 euros|\bnothing\b", r"costs? 7 euros for|\b102\b"),
+    ("How much does an A1 poster cost?", r"\b14\b", r"\b20\b"),
+]
+
+# Longer calculations, remainders and one amount for all of something: what answers got wrong with the right result in view. Written after the
+# change and run once.
+STEPS_HELD_DOCS = {
+    "street-party.md": """# Street party Lindenweg, costs
+
+## Fixed costs
+
+The stage costs 340 euros, the tables and benches 125 euros, the permit 45 euros, the band 480 euros and the insurance 60 euros.
+
+## Income
+
+24 households take part and pay 35 euros each. The bakery gives 150 euros. The town gives 200 euros.
+
+## Food
+
+A portion of food costs 7 euros. 90 portions are ordered.
+
+## Payment
+
+The band has already received 180 euros. The rest is paid on the evening.
+""",
+    "bike-tour.md": """# Bike tour along the Main, 4 days
+
+## Price per person
+
+The three nights cost 74 euros each. The luggage transport costs 48 euros, the train back 29 euros and the maps 11 euros.
+
+## Bikes
+
+A hired bike costs 16 euros a day, an electric bike 33 euros a day.
+
+## Group
+
+14 people take part. 5 of them hire a bike, 3 hire an electric bike, the others bring their own.
+
+## Deposit
+
+A deposit of 80 euros per person is due on 1 March, the rest on 20 May.
+""",
+}
+STEPS_HELD = [
+    ("What do the fixed costs of the street party come to?", r"1[,.]?050\b", None),
+    ("What do all households pay together?", r"\b840\b", None),
+    ("What is the total income of the street party?", r"1[,.]?190\b", None),
+    ("What does all the food cost?", r"\b630\b", None),
+    ("How much does the band still get on the evening?", r"\b300\b", None),
+    ("How much is left of the income after the fixed costs?", r"\b140\b", None),
+    ("What does the bike tour cost per person, without a bike?", r"\b310\b", None),
+    ("What does one person still have to pay after the deposit, without a bike?", r"\b230\b", None),
+    ("What do we pay for all the hired electric bikes for the 4 days?", r"\b396\b", None),
+    ("How much do the deposits of all 14 people come to?", r"1[,.]?120\b", None),
+]
+
 
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
-          "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD)}[split]
+          "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
+          "distract-held": (DISTRACT_HELD_DOCS, DISTRACT_HELD), "steps-held": (STEPS_HELD_DOCS, STEPS_HELD)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():
