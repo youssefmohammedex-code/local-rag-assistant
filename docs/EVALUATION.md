@@ -2641,7 +2641,7 @@ The 12 questions of `terms-held` in `eval/everyday.py` were written for this rou
 
 - **The first runs are the fair numbers:** 29 of 39, from 11. Each set was written before the change it was meant to judge, and the mistakes found in it led to the next change, so "Now" is partly tuning.
 - **Still wrong:** the notice period after the probation instead of the two weeks during it. Proof of insurance counted from the opening, because "the handover" and "is handed over" share no word. The end of a guarantee that starts with a delivery that has to be counted first. And one answer that contradicts itself: "it is not too late ... so it is too late".
-- **Newly wrong:** of 7 older everyday questions that this affects, one got worse. "Holidays of more than two weeks have to be requested 3 months ahead, shorter ones 2 weeks ahead": for three weeks from 1 September, the answer says "3 months ahead" and then "by 18 August", which is 2 weeks before. Without counting it gave no date. The automatic check missed it. With two rules in one sentence, the model can count with the wrong one.
+- **Newly wrong:** of 7 older everyday questions that this affects, one got worse. "Holidays of more than two weeks have to be requested 3 months ahead, shorter ones 2 weeks ahead": for three weeks from 1 September, the answer says "3 months ahead" and then "by 18 August", which is 2 weeks before. Without counting it gave no date. The automatic check missed it. With two rules in one sentence, the model can count with the wrong one. Fixed since, see the next section.
 - **Not counted:** working days, and anything that depends on today's date.
 
 Answers take 27 seconds on average, from 31, with the first request included; other work on the computer makes such times rough. A counted date is marked as a sentence to compare yourself, not as proven: the counting is right, but whether it is the right rule is for you to see.
@@ -2651,6 +2651,32 @@ Answers take 27 seconds on average, from 31, with the first request included; ot
 **Tried and dropped:** listing the passages' dates in the request, and asking for the wording of the passages in brackets. Both made the model pick wrong dates that it had got right before.
 
 Results: `eval/results/everyday_dates.jsonl`.
+
+### Two rules, and the date by the right one
+
+**Why:** "Holidays of more than two weeks have to be requested 3 months ahead, shorter ones 2 weeks ahead." For three weeks from 1 September, the app counted 2 weeks and answered "by 18 August" instead of 1 June. If the question didn't say how long the holiday is, it gave the date of one rule as if it were the only one.
+
+**What changed** (`rag/deadlines.py`):
+- **Code finds the other rule.** When the period that the model names stands beside another one for another case, in the same sentence or the next, both belong together: "members ... 10 days before, guests ... 4 weeks before".
+- **Code compares lengths:** three weeks are more than two, five months are within the first year. The model took a month for less than two weeks.
+- **Otherwise the model says which case the question is about,** in a short request of its own with six examples. On 24 cases used for tuning, 21 were right (16 when asked for a number alone, 11 with the examples in one message). Its reason has to share a word with the question, because it once made up "after the probation period".
+- **If the question doesn't say it, the answer gives every date** and the case it is for.
+- **The direction comes from the rule itself.** "Three months' notice" was subtracted, because another rule of the document said "3 months ahead". A notice given on a date is now always counted forward.
+- **"Count from 5 April 2027, + 5 weeks"** is read. The comma made code drop the calculation.
+
+| Full answers, right | Before | First run | Now |
+|---|---|---|---|
+| 12 questions used for tuning (`rules`) | 7 | | 12 |
+| 13 held-out questions (`rules-held`) | 10 | 12 | 12 |
+| 12 new questions, bullet points and three rules in a row (`rules-new`) | 8 | 9 | 12 |
+
+- **The first runs are the fair numbers:** 21 of 25, from 18. The model alone was already right most of the time when the question named the case. The largest gain is where it doesn't: of 5 unseen questions of that kind, none was right before and 4 are now.
+- **Still wrong:** "My lease ends on 30 April. When do I get the deposit back?" gives only the date for a flat without damage, and does not mention that damage makes it four months later.
+- **Older questions:** old and new code give the same calculation for all but two of them, checked over 5,696 combinations of question, date and period. Both of these are better now: 1 June for the three weeks, and both dates for a notice that may fall in the probation period or after it. The seven older questions that give a date were asked again: six are right. For the seventh, the model said "I don't know" once and gave the right date when asked again, with the same request as before the change.
+
+Answers take 33 seconds on average, from 35. A right date is still often marked as unsupported, when the sentence doesn't say what it is counted from.
+
+Results: `eval/results/everyday_rules.jsonl`.
 
 ### Fewer made-up claims
 

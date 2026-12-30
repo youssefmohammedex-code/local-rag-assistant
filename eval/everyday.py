@@ -1,5 +1,5 @@
 """Everyday questions about everyday documents, answered as the web app does it (docs/EVALUATION.md, "Everyday documents").
-python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held|distract-held|steps-held|terms-held|dates|dates-held|dates-new|dates-last out.jsonl [detailed|concise] [part of a question]
+python eval/everyday.py look|held|sums|sums-held|sums-new|absent|conditions|conditions-held|distract-held|steps-held|terms-held|dates|dates-held|dates-new|dates-last|rules|rules-held|rules-new out.jsonl [detailed|concise] [part of a question]
 
 The documents are made up: a lease, minutes, a handbook and a manual. The questions need what people ask such documents for: an exception, a sum, a date
 worked out, two places read together, a wrong assumption noticed, or nothing found. `right` must be in the answer and `wrong` must not; read the
@@ -777,12 +777,184 @@ DATES_LAST = [
 ]
 
 
+def _both(*dates):
+    """All of these, in any order: the question doesn't say which rule applies."""
+    return "^" + "".join(f"(?=.*(?:{d}))" for d in dates)
+
+
+# Two rules for one thing, each with its own period: which one counts depends on something the question says, or doesn't say. "Wrong" is the date by
+# the other rule, also where an answer only adds it, so answers are read by hand as well.
+RULES_DOCS = {
+    "staff-rules.md": """# Rules for staff, Vale Garden Centre
+
+## Holidays
+
+Holidays of more than two weeks have to be requested 3 months ahead, shorter ones 2 weeks ahead.
+
+## Notice
+
+In the first year of employment, the notice period is 4 weeks. After that, it is 3 months.
+
+## Leaving
+
+A laptop must be returned within 5 days after the last day of work. A parking card must be returned within 10 days after the last day of work.
+""",
+    "tournament.md": """# Chess tournament 2027
+
+## Date
+
+The tournament takes place on 12 June 2027 in the town hall.
+
+## Registration
+
+Members can register until 10 days before the tournament, guests until 4 weeks before it.
+
+## Withdrawing
+
+Those who withdraw up to 30 days before the tournament get the full fee back. Those who withdraw up to 7 days before the tournament get half of it back.
+
+## Prizes
+
+Prize money is paid 3 weeks after the tournament. For winners who live abroad, it is paid 6 weeks after the tournament.
+""",
+}
+RULES = [
+    ("I want to take three weeks off from 1 September. When do I have to ask?", _day(1, "June"), _day(18, "August")),
+    ("My holiday starts on 5 October 2026 and lasts one week. By when do I have to request it?", _day(21, "September"), _day(5, "July")),
+    ("My holiday starts on 5 October 2026. By when do I have to request it?", _both(_day(5, "July"), _day(21, "September")), None),
+    ("I have worked here for five months and give notice on 4 May 2026. When does my employment end?", _day(1, "June"), _day(4, "August")),
+    ("I have worked here for six years and give notice on 4 May 2026. When does my employment end?", _day(4, "August"), _day(1, "June")),
+    ("My last day of work is 31 March 2027. By when do I have to return the parking card?", _day(10, "April"), _day(5, "April")),
+    ("I am a member. Until when can I register for the tournament?", _day(2, "June"), _day(15, "May")),
+    ("Until when can guests register for the tournament?", _day(15, "May"), _day(2, "June")),
+    ("Until when is it possible to register for the tournament?", _both(_day(2, "June"), _day(15, "May")), None),
+    ("Until when can I withdraw from the tournament and get the full fee back?", _day(13, "May"), _day(5, "June")),
+    ("Until when can I withdraw from the tournament and get half of the fee back?", _day(5, "June"), _day(13, "May")),
+    ("I live abroad and won a prize at the tournament. When is the prize money paid?", _day(24, "July"), _day(3, "July")),
+]
+RULES_HELD_DOCS = {
+    "tenants.md": """# Information for tenants, Elm Court
+
+## Giving notice
+
+Tenants who have lived here for less than 5 years can leave 3 months after giving notice. For all others, it is 6 months after giving notice.
+
+## Deposit
+
+The deposit is paid back 2 months after the lease ends, or 6 months after it if there is damage.
+""",
+    "workshop.md": """# Pottery workshop, autumn 2027
+
+## Dates
+
+The workshop begins on 20 September 2027 and ends on 24 September 2027.
+
+## Changes
+
+Groups of up to 5 people can change their booking until 1 week before the workshop begins, larger groups until 5 weeks before it begins.
+
+## Payment
+
+If you pay by bank transfer, the fee is due 14 days before the workshop begins. If you pay by card, it is due 2 days before the workshop begins.
+
+## Material
+
+The list of tools is sent 10 days before the workshop begins. Finished pieces can be picked up 3 weeks after the workshop ends.
+""",
+    "headphones.md": """# Headphones Aria, warranty and returns
+
+## Warranty
+
+For headphones bought before 1 July 2026, the warranty runs for 2 years from the purchase. For those bought later, it runs for 3 years.
+
+## Returns
+
+Unopened headphones can be returned within 30 days after the purchase, opened ones within 14 days.
+""",
+}
+RULES_HELD = [
+    ("I have lived here for 8 years and give notice on 15 January 2027. When can I leave?", _day(15, "July"), _day(15, "April")),
+    ("I have lived here for 2 years and give notice on 15 January 2027. When can I leave?", _day(15, "April"), _day(15, "July")),
+    ("My lease ends on 30 April 2027 and there is damage. When do I get the deposit back?", _day(30, "October"), _day(30, "June")),
+    ("My lease ends on 30 April 2027. When do I get the deposit back?", _both(_day(30, "June"), _day(30, "October")), None),
+    ("We are a group of 12. Until when can we change our workshop booking?", _day(16, "August"), _day(13, "September")),
+    ("We are three people. Until when can we change our workshop booking?", _day(13, "September"), _day(16, "August")),
+    ("I pay the workshop by card. By when is the fee due?", _day(18, "September"), _day(6, "September")),
+    ("By when is the fee for the workshop due?", _both(_day(18, "September"), _day(6, "September")), None),
+    ("When is the list of tools for the workshop sent?", _day(10, "September"), _day(15, "October")),
+    ("I bought the headphones on 10 August 2026. When does the warranty end?", r"\b10(?:th)? August,? 2029|August 10,? 2029", r"August(?: 10)?,? 2028"),
+    ("I bought the headphones on 3 May 2026. When does the warranty end?", r"\b3(?:rd)? May,? 2028|May 3,? 2028", r"May(?: 3)?,? 2029"),
+    ("I bought the headphones on 10 August 2026 and opened them. Until when can I return them?", _day(24, "August"), _day(9, "September")),
+    ("I bought the headphones on 10 August 2026. Until when can I return them?", _both(_day(24, "August"), _day(9, "September")), None),
+]
+
+# Written before the held-out answers were read: rules as bullet points, three in a row, and without "before" or "after".
+RULES_NEW_DOCS = {
+    "library.md": """# Town library Brenton, how to use it
+
+## Borrowing
+
+Adults can keep books for 4 weeks, children can keep them for 6 weeks. Films must be returned after 7 days.
+
+## Reservations
+
+A reserved book is kept for 10 days.
+""",
+    "walking-trip.md": """# Walking trip to the Harz, 2027
+
+## Dates
+
+The trip starts on 14 May 2027 and ends on 21 May 2027.
+
+## Cancelling
+
+- Those who cancel up to 60 days before the trip starts pay nothing.
+- Those who cancel up to 30 days before the trip starts pay a quarter of the price.
+- Those who cancel up to 10 days before the trip starts pay half of the price.
+
+## Papers
+
+A visa takes time: travellers with a passport from outside the EU send their papers 9 weeks before the trip starts, all others 2 weeks before it starts.
+
+## Equipment
+
+Rented boots are returned within 4 days after the trip ends. Rented tents are returned within 8 days after the trip ends.
+""",
+    "building-permit.md": """# Town of Brenton, building office
+
+## Decisions
+
+A decision on a garage is made 5 weeks after the application. If the plot is larger than 1,000 square metres, it takes 3 months after the application.
+
+## Objections
+
+Neighbours can object within one month after the decision.
+""",
+}
+RULES_NEW = [
+    ("I borrowed a book for myself on 3 March 2027, I am 45. When do I have to bring it back?", _day(31, "March"), _day(14, "April")),
+    ("My son is 8 and borrowed a book on 3 March 2027. When does he have to bring it back?", _day(14, "April"), _day(31, "March")),
+    ("I borrowed a film on 3 March 2027. When do I have to bring it back?", _day(10, "March"), _day(31, "March") + "|" + _day(14, "April")),
+    ("Until when can I cancel the walking trip without paying anything?", _day(15, "March"), _day(14, "April") + "|" + _day(4, "May")),
+    ("Until when can I cancel the walking trip and pay only a quarter of the price?", _day(14, "April"), _day(15, "March") + "|" + _day(4, "May")),
+    ("Until when can I cancel the walking trip?", _both(_day(15, "March"), _day(14, "April"), _day(4, "May")), None),
+    ("I have a Brazilian passport. By when do I have to send my papers for the walking trip?", _day(12, "March"), _day(30, "April")),
+    ("By when do the papers for the walking trip have to be sent?", _both(_day(12, "March"), _day(30, "April")), None),
+    ("By when do I have to return the rented tent?", _day(29, "May"), _day(25, "May")),
+    ("I applied for a garage on 5 April 2027, my plot has 400 square metres. When is the decision made?", _day(10, "May"), _day(5, "July")),
+    ("I applied for a garage on 5 April 2027, my plot has 1,600 square metres. When is the decision made?", _day(5, "July"), _day(10, "May")),
+    ("The decision on my neighbour's garage was made on 10 May 2027. Until when can I object?", _day(10, "June"), None),
+]
+
+
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
           "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
           "distract-held": (DISTRACT_HELD_DOCS, DISTRACT_HELD), "steps-held": (STEPS_HELD_DOCS, STEPS_HELD),
           "terms-held": (TERMS_HELD_DOCS, TERMS_HELD), "dates": (DATES_DOCS, DATES), "dates-held": (DATES_HELD_DOCS, DATES_HELD),
-          "dates-new": (DATES_NEW_DOCS, DATES_NEW), "dates-last": (DATES_LAST_DOCS, DATES_LAST)}[split]
+          "dates-new": (DATES_NEW_DOCS, DATES_NEW), "dates-last": (DATES_LAST_DOCS, DATES_LAST),
+          "rules": (RULES_DOCS, RULES), "rules-held": (RULES_HELD_DOCS, RULES_HELD),
+          "rules-new": (RULES_NEW_DOCS, RULES_NEW)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():
