@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.16.0 (2026-12-31)
 
 - **"By when do I have to register?"** gets a date. If the documents only say "10 days before the first evening", the model names the date and the period, and code counts. That also works for weekdays, the days between two dates, "Is it still in time on 20 August?" and a date in your question ("I arrive on 10 March. Until when can I cancel?"). On 39 unseen questions, 29 answers were right at the first run, from 11.
 - **The right one of two rules.** "Longer holidays 3 months ahead, shorter ones 2 weeks ahead": the date is counted by the rule for the case in your question. If you don't say which case it is, you get the date for each. On 25 unseen questions, 21 answers were right at the first run, from 18.
