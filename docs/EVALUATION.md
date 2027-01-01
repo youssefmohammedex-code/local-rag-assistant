@@ -2617,7 +2617,7 @@ The 17 looked like progress, but a slightly different choice of sentences took i
 
 **Kept from this round:** "What does all the food cost?" asks for one amount and is no longer a list (630 euros, before only the price of a portion). A name that starts with a number can be read, "0.9 (10% discount)". A difference written the wrong way round, "345 - 390" for "How much cheaper?", is used.
 
-The 12 questions of `terms-held` in `eval/everyday.py` were written for this round and have not been run, so they can still judge another attempt.
+The 12 questions of `terms-held` in `eval/everyday.py` were written for this round and not run then. They were the start of [another attempt](#conditions-of-a-price-second-attempt), which worked better.
 
 ### Dates that have to be worked out
 
@@ -2732,6 +2732,56 @@ Results: `eval/results/everyday_marks.jsonl`, with the marks of both versions.
 Answers to the 16 questions take 31 seconds on average, from 28.
 
 Results: `eval/results/everyday_starts.jsonl`.
+
+### Right amounts that looked wrong
+
+**Why:** of 208 right answers about amounts, 136 had a sentence marked as unsupported, wrongly cited or without a source. "2 × 24 + 8 = 56 euros" stands in no passage. The rule for dates was not used for amounts at first, because a right sum of the wrong things is the usual mistake there.
+
+**What changed** (`rag/sums.py`, `rag/unsourced.py`, `rag/formula.py`):
+- **A right sum is called that, and no more:** "The model calculated with numbers from your documents, and the result is right for these numbers. Check that they are the right ones for your question." The sentence is still pointed out, but no longer as made up.
+- **Only if code can follow it:** every number comes from the passages, the question or a step before, and the result stands in the answer.
+- **A bare result gets its calculation below it,** if the program's result is the same. If it isn't, nothing is added. That is 31 of the 208 right answers below, and 4 of the 51 wrong ones, whose calculation was wrong in the same way.
+
+| 259 saved answers, marked again | 1.16.0 | Now |
+|---|---|---|
+| 208 right ones with a mark that sounds like a mistake | 136 | **54** |
+| 51 wrong ones with such a mark | 30 | 24 |
+| 51 wrong ones with any mark | 41 | 41 |
+
+- **The price:** 6 wrong answers now only have the milder mark. Their sums are right, and their numbers aren't.
+- **Wrong results are still caught:** in 102 right answers the result was changed to a wrong one, and all 102 were noticed, as before.
+- **Not a fair number:** the rules were adjusted on these answers.
+
+Results: `eval/results/everyday_sums_marks.jsonl`.
+
+### Conditions of a price, second attempt
+
+**Why:** "Two adults and a 3-year-old" were charged for the child, although younger children are free. The model's calculation misses what stands next to the price, and showing it all conditions didn't help (see "Tried and dropped" above).
+
+**What changed** (`rag/terms.py`): first the calculation, then the conditions.
+- **Code picks the sentences:** from the document that the numbers are from, about the same things, and not in the calculation yet. A discount for groups of ten needs ten people in the question, one for students needs a student.
+- **The model is asked about these sentences alone,** without the passages: which of them concern the question? If one does, it writes the calculation again with that sentence in view.
+- **Code does what needs no model:** "no fee in July and August" makes a year ten months. With "from the fourth day on, skis cost 16 euros a day", five days are three at the first price and two at the other. If the question is about that one thing only, code writes the whole line.
+
+**Calculations only,** 82 saved ones: 7 changed. 6 were wrong and are right now, 1 is still wrong, and none that was right got worse. The rules were made with these in view.
+
+| Full answers, right (read by hand) | 1.16.0 | First run | Now |
+|---|---|---|---|
+| 14 new questions (`terms-new`) | 11 | 12 | 14 |
+| 10 with prices that change from some day on (`parts-new`) | 6 | 7 | 9 |
+| 10 more of these (`parts-last`) | 9 | 9 | |
+| 14 more with conditions (`terms-last`), written when the code was finished | 9 | 11 | |
+| All | 35 | **39** of 48 | |
+
+- **The first runs are the fair numbers,** and the gain is small: 4 of 48. Each set was written before the code of its run was tried on it, and the code was improved after the first three.
+- **How they were read:** an answer that gives two different amounts is counted as wrong, even if the right one is among them. The automatic check in `eval/everyday.py` is milder.
+- **Dividing the days brought nothing on its own fair set:** the model already got 9 of 10 right there. It helps where it doesn't: skis for five days cost 104 euros, not 112.
+- **Three answers under "Now" have the right amount with a wrong explanation,** such as "4 × 1 + 2 × 3 = 12". The right calculation stands below them.
+- **Still wrong:** some answers have the right calculation in view and argue against it ("3 years is over 4 years, so the child pays"). "Two children of a family" pay 74 × 2 / 2 instead of 74 + 37.
+
+**The price:** answers to these questions take 51 seconds on average with the last version run on each set, from 41. Most of it is the model's reasons for each condition, not reading the prompt again: that stays in Ollama's cache. After these runs, checks for groups that are too small were dropped, which the saved calculations didn't notice.
+
+Results: `eval/results/everyday_terms.jsonl`.
 
 ### Fewer made-up claims
 

@@ -5,6 +5,9 @@
 - **Deadlines are counted from the right day more often.** A document may say "3 days before departure" in one place and "the choir leaves on 3 June" in another. If the model names no day, or a doubtful one, it now gets a short question about just that. On 26 unseen questions of this kind, 23 answers were right at the first run, from 17.
 - **The counted date is never lost.** If the answer only repeats the rule, the calculation is added below it: "Counted from the passages: 11 June 2027 (premiere) - 25 days = Monday, 17 May 2027."
 - **Fixed: a wrong month put in place of another day.** "2 April (arrival)" became 2 February, the puppy's birthday, in 1.16.0.
+- **Conditions of a price are looked up.** If the model's calculation leaves out a sentence next to the price ("children under 6 climb for free", "groups of ten or more get 10% off"), it is asked whether that sentence applies, and calculates again if it does. Code itself takes off months without a fee and divides the days when the price changes "from the fourth day on". On 48 unseen questions, 39 answers were right at the first run, from 35. Such answers take about 10 seconds longer.
+- **The calculation stands below a bare result.** "They pay 56 euros" now gets "Calculated from the passages: 24 (adult) × 2 + 8 (child) = 56."
+- **Fewer wrong warnings on right amounts.** Of 208 right answers about amounts, 54 have a sentence marked as unsupported, wrongly cited or without a source, from 136. A sum that is right for its numbers is now described as that: check that they are the right numbers for your question.
 
 ## 1.16.0 (2026-12-31)
 
