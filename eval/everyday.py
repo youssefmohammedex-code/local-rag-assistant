@@ -1020,6 +1020,136 @@ MARKS_NEW = [
 ]
 
 
+# Written before the question about the day of an event was tried on them: the rules name events in other words than the dates do.
+STARTS_NEW_DOCS = {
+    "wedding-hall.md": """# Hall hire, Old Mill
+
+## Booking
+
+The couple marries on 18 September 2027. The contract was signed on 12 January 2027.
+
+## Payment
+
+The down payment is due 10 days after signature. The balance is due 30 days before the wedding.
+
+## Organisation
+
+The number of guests is reported 3 weeks before the celebration. The caterer visits the hall 9 days before the party.
+
+## Afterwards
+
+Lost property is kept for 2 months after the wedding.
+""",
+    "moving-house.md": """# Move of the Keller family
+
+## Dates
+
+The van comes on 26 April 2027. The old flat is given back to the landlord on 30 April 2027. The new flat can be entered from 19 April 2027.
+
+## To do
+
+Boxes are delivered 12 days before the move. The electricity meter is read 2 days before the flat is returned. The address has to be changed at the town hall within 14 days after the move.
+
+## Post
+
+Letters are forwarded for 6 months after the move.
+""",
+    "language-exam.md": """# Language certificate, spring round
+
+## Dates
+
+Candidates sit the written test on 8 May 2027. The speaking test takes place on 15 May 2027.
+
+## Rules
+
+Registration ends 5 weeks before the written exam. Withdrawal is free until 20 days before the written exam. The certificate is posted 4 weeks after the oral exam. Complaints are accepted until 10 days after the oral exam.
+""",
+    "puppy.md": """# Puppy Balu, care sheet
+
+## History
+
+Balu was born on 2 February 2027 and came to our home on 5 April 2027.
+
+## Vaccinations
+
+The first vaccination is given 8 weeks after birth, the second 12 weeks after birth. The vet sees him again 10 days after his arrival.
+
+## Insurance
+
+The insurer has to be told within 3 weeks after the adoption.
+""",
+}
+STARTS_NEW = [
+    ("When is the down payment for the hall due?", _day(22, "January"), None),
+    ("By when does the balance for the hall have to be paid?", _day(19, "August"), None),
+    ("By what date do we have to report the number of guests?", _day(28, "August"), None),
+    ("When does the caterer visit the hall?", _day(9, "September"), None),
+    ("Until when is lost property kept at the Old Mill?", _day(18, "November"), None),
+    ("When are the boxes for the move delivered?", _day(14, "April"), None),
+    ("When is the electricity meter read?", _day(28, "April"), None),
+    ("By when does the Keller family have to change its address at the town hall?", _day(10, "May"), None),
+    ("Until what date are the letters of the Keller family forwarded?", _day(26, "October"), None),
+    ("When does registration for the language certificate end?", _day(3, "April"), None),
+    ("Until when can I withdraw from the language certificate for free?", _day(18, "April"), None),
+    ("When is the language certificate posted?", _day(12, "June"), None),
+    ("What is the last day for complaints about the language exam?", _day(25, "May"), None),
+    ("When does Balu get the first vaccination?", _day(30, "March"), _day(27, "April")),
+    ("When does the vet see Balu again?", _day(15, "April"), None),
+    ("By when does the insurer have to be told about Balu?", _day(26, "April"), None),
+]
+
+
+# The last check of the same: written when the rule was finished.
+STARTS_LAST_DOCS = {
+    "theatre-play.md": """# School play "The Lighthouse"
+
+## Calendar
+
+The curtain rises for the first time on 11 June 2027. The play is shown for the last time on 19 June 2027. Casting was held on 15 February 2027.
+
+## Preparation
+
+Costumes have to be finished 2 weeks before the premiere. Posters are put up 25 days before the premiere. The roles are announced 8 days after the auditions.
+
+## Afterwards
+
+The stage is taken down 3 days after the final performance. Borrowed costumes are returned within 4 weeks after the final performance.
+""",
+    "heating.md": """# Heating system, 8 Mill Lane
+
+## History
+
+The boiler was put in on 6 September 2027. The chimney sweep came on 20 September 2027.
+
+## Service
+
+The first service is due 11 months after installation. The filter is changed 90 days after installation. The sweep's report arrives 12 days after the inspection.
+""",
+    "study-trip.md": """# Study trip to Krakow
+
+## Dates
+
+The plane takes off on 4 October 2027 and the group lands at home again on 10 October 2027.
+
+## To do
+
+Online check-in opens 2 days before the outbound flight. Passport copies are handed in 6 weeks before the outbound flight. Reports are due 18 days after the return.
+""",
+}
+STARTS_LAST = [
+    ("By when do the costumes for the play have to be finished?", _day(28, "May"), None),
+    ("When are the posters for the play put up?", _day(17, "May"), None),
+    ("When are the roles announced?", _day(23, "February"), None),
+    ("When is the stage taken down?", _day(22, "June"), None),
+    ("When is the first service of the boiler due?", _day(6, "August"), None),
+    ("When does the heating filter have to be changed?", _day(5, "December"), None),
+    ("When does the report of the chimney sweep arrive?", _day(2, "October"), None),
+    ("When does online check-in for Krakow open?", _day(2, "October"), None),
+    ("By when do we have to hand in the passport copies?", _day(23, "August"), None),
+    ("When are the reports on the study trip due?", _day(28, "October"), None),
+]
+
+
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
           "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
@@ -1028,7 +1158,8 @@ def main(split, out, mode="detailed", only=""):
           "dates-new": (DATES_NEW_DOCS, DATES_NEW), "dates-last": (DATES_LAST_DOCS, DATES_LAST),
           "rules": (RULES_DOCS, RULES), "rules-held": (RULES_HELD_DOCS, RULES_HELD),
           "rules-new": (RULES_NEW_DOCS, RULES_NEW),
-          "marks-new": (MARKS_NEW_DOCS, MARKS_NEW)}[split]
+          "marks-new": (MARKS_NEW_DOCS, MARKS_NEW),
+          "starts-new": (STARTS_NEW_DOCS, STARTS_NEW), "starts-last": (STARTS_LAST_DOCS, STARTS_LAST)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():

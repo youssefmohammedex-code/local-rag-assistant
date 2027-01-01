@@ -2709,6 +2709,30 @@ Results: `eval/results/everyday_rules.jsonl`.
 
 Results: `eval/results/everyday_marks.jsonl`, with the marks of both versions.
 
+### The day that a rule counts from
+
+**Why:** "The deposit is due 5 days before the handover", and elsewhere "Plot 14 is handed over on 22 March 2027". Asked how the date is worked out, the model wrote "5 days before the handover - 5 days", without any day, or took the day of another event. In other answers the date was counted right, and the answer left it out.
+
+**What changed** (`rag/deadlines.py`):
+- **The model is asked for the day alone,** in a short request with the rule and the sentences that have a date. The period is hidden from it ("some time before the handover"). With the period in view and numbered days, it started to calculate, and 4 of 32 rules were right; without, 28.
+- **Only when there is a reason:** the model named no day of the passages, or called it something that the sentence of that day doesn't say ("9 June 2027 (departure)", when the choir comes back). That is 16 of 123 saved replies, and takes about 5 seconds. Six notes changed, and all six are right now.
+- **A counted date that the answer leaves out is added below it,** with its calculation.
+- **A misread month is put right only after that.** In 1.16.0 "2 April 2027 (arrival)" became 2 February, the day of birth.
+
+| Full answers, right | 1.16.0 | First run | Now |
+|---|---|---|---|
+| 16 new questions (`starts-new`) | 10 | 13 | 14 |
+| 10 more, written when the rule was finished (`starts-last`) | 7 | 10 | 10 |
+
+- **The first runs are the fair numbers:** 23 of 26, from 17. In 3 of the 23, the date stands only in the added line, below an answer that repeats the rule.
+- **Changed after the first 16:** at first the model was asked about every day that the rule doesn't name in the same words. That overruled a right one: the boxes for a move come 12 days before "the van comes".
+- **Older questions:** the proof of insurance, the deposit for the garden plot and the last rehearsal, all wrong before, are right now. "Is it too late on 5 June?" still gets an answer that contradicts itself, now with the right calculation below it.
+- **Still wrong:** two questions about "the move", which the document only describes as "the van comes". The model counts from the day the old flat is given back.
+
+Answers to the 16 questions take 31 seconds on average, from 28.
+
+Results: `eval/results/everyday_starts.jsonl`.
+
 ### Fewer made-up claims
 
 **Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".
