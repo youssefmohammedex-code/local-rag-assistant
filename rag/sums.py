@@ -41,6 +41,10 @@ _ABOUT_SUMS = re.compile(r"\b(?:(?:re)?calculat\w+|add(?:s|ed|ing)?|sum(?:s|med)
                          r"minus|plus|times|equals?|amounts?|comes?|gives?|results?|number|cost|price|per|each|therefore|thus|hence|determine|consider|need|"
                          r"remaining|left|follows|means|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|text|frac|cdot|first|then)\b", re.I)
 _CALCULATES = re.compile(r"\b(?:calculat|add(?:ing|ed)?\b|sum\b|subtract|deduct|multipl|divid)", re.I)
+_MONTH = re.compile(r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b")
+_NO_FEE = re.compile(r"\b(?:no\s+(?:\w+\s+)?(?:fee|charge|rent|cost)s?\s+(?:is|are)|(?:is|are)\s+free|nothing\s+is)\b", re.I)
+_SPAN = re.compile(r"\d|\b(?:to|until|from|between|since)\b")  # "from June to August", "until 1 May": not just the months that are named
+_ANY_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 _LESS = re.compile(r"\b(?:subtract|deduct)\w*", re.I)
 _STEP = re.compile(r"\b(?P<add>adding|sum\s+of)\b|\b(?P<less>subtracting|deducting)\b|\b(?P<times>multiplying)\b|\b(?P<by>dividing)\b|(?P<share>\d+(?:\.\d+)?)\s*%\s+of\b", re.I)
 _FORMULA_TEXT = re.compile(r"\\(?:text|mathrm)\{([^{}]*)\}")  # "114 \text{ euros}"
@@ -135,6 +139,7 @@ def _goes_before(text: str) -> bool:
 
 def _calculations(line: str, instead: dict[str, str]) -> Iterator[_Written]:
     """The calculations that a line writes with signs. `instead`: see mistakes."""
+    line = _NAME.sub(" ", line)  # "0.8 (20% off for groups of eight or more)"
     for m in _CALCULATION.finditer(line):
         if _goes_before(line[:m.start()]) or _AFTER.match(line, m.end()):
             continue
@@ -263,10 +268,16 @@ def numbers(text: str) -> set[float]:
     return words | {_number(n) for n in re.findall(_NUMBER, text)}
 
 
+def months_charged(source: str) -> set[float]:
+    """10 for "No fee is charged in July and August"."""
+    return {12.0 - len(months) for s in _ANY_SENTENCE.split(source) if (months := set(_MONTH.findall(s))) and _NO_FEE.search(s) and not _SPAN.search(s)}
+
+
 def usable(source: str, question: str) -> set[float]:
     """The numbers that a calculation may use: those of the passages and the question, usual ones, and what follows from the question."""
     asked, given = numbers(question), numbers(source)
-    known = asked | given | _USUAL | {round(abs(a - b), 6) for a in asked for b in given}  # 8 hours worked of 12: 4 are missing
+    known = asked | given | _USUAL | months_charged(source) | {round(abs(a - b), 6) for a in asked for b in given}  # 8 hours worked of 12: 4 are missing
+    known |= {7.0} if re.search(r"\bweek", question, re.I) else set()
     return known | {2.0, 0.5} if re.search(r"\bhalf\b", f"{source} {question}", re.I) else known
 
 

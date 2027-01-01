@@ -132,12 +132,13 @@ def test_a_right_result_is_to_be_compared_and_not_unsupported(pipeline):
 @pytest.mark.parametrize("answer, results", [
     ("Therefore, 46 + 21 = 67 euros.", {"67"}), ("Net price = 1,450 - 46 = 1,404 euros", {"1404"}), ("46 + 21 = 67, 46 * 21 = 900", {"67"}),
     (r"\[ \frac{1,450 \text{ euros}}{2 \text{ halls}} = 725 \text{ euros} \]", {"725", "2"}),
+    ("46 (per guest) * 60 (guests) * 0.8 (20% off for groups of 8) = 2,208", {"60", "0.8", "80", "2208"}),
     ("With 20% off: 1,450 * 0.8 = 1,160 euros", {"0.8", "80", "1160"}),
     ("46 * 21 + 20 = 966 + 20 = 986", {"966", "986"}), ("1450 + 46 - 21 = 1496 - 21 = 1475", {"1496", "1475"}), ("46 + 21 = 67 + 20 = 87", set()),
     ("The hall costs 1450 euros.", set()),  # 1,450 in the passages
 ])
 def test_other_ways_to_write_a_calculation(answer, results):
-    assert calculated(answer, PRICES, "for 2") - {"2"} == results - {"2"}
+    assert calculated(answer, PRICES, "for 2, or 60") - {"2"} == results - {"2"}
 
 
 QUESTION = "What do dinner and drinks cost for 60 guests?"

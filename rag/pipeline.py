@@ -12,7 +12,7 @@ from typing import Literal
 
 import ollama
 
-from rag import budget, deadlines, lists
+from rag import budget, deadlines, lists, terms
 from rag.cache import AnswerCache, cache_key, normalize_question
 from rag.changes import asks_what_changed, compare_versions
 from rag.chunking import chunk_pages
@@ -463,8 +463,8 @@ class RAGPipeline(ListAnswers, FillerRepair):
     def _with_calculation(self, request: dict, question: str, hits: list[Hit], mode: str, conversation: Conversation | None) -> tuple[dict, str]:
         """The request for an answer, with the date or the amount that the question asks to be worked out, if it does (rag.deadlines, rag.formula),
         and what it says about it."""
-        def choose(messages: list[dict]) -> str:
-            return "".join(self._stream_call({**request, "messages": messages, "options": {**request["options"], "temperature": 0, "num_predict": deadlines.CASE_TOKENS}}))
+        def choose(messages: list[dict], tokens: int = deadlines.CASE_TOKENS) -> str:
+            return "".join(self._stream_call({**request, "messages": messages, "options": {**request["options"], "temperature": 0, "num_predict": tokens}}))
 
         dated = deadlines.may_count(question, hits)
         if dated:
@@ -478,7 +478,18 @@ class RAGPipeline(ListAnswers, FillerRepair):
                "options": {**request["options"], "temperature": 0, "num_predict": tokens}}
         left_out, shortened = self.last_stats.left_out, self.last_stats.shortened
         reply = "".join(self._stream_call(ask))
-        note = deadlines.counted_note(reply, question, hits, choose) if dated else worked_out_note(reply, question, hits)
+        if dated:
+            note = deadlines.counted_note(reply, question, hits, choose)
+        else:
+            def again(more: str) -> str:
+                return "".join(self._stream_call({**ask, "messages": [system, {**asked, "content": instead + more}]}))
+
+            if note := worked_out_note(reply, question, hits):
+                better = terms.minded(reply, question, hits, lambda messages: choose(messages, terms.TOKENS), again)
+            else:  # "32 * 4 (first 4 days) + 20": with a number that is nowhere, maybe because the days are divided wrongly
+                better = terms.by_period(reply, question, hits, again)
+            if better != reply:
+                note = worked_out_note(better, question, hits) or note
         self.last_stats = GenerationStats(left_out=left_out, shortened=shortened)  # of the answer only
         content = f"{asked['content']}\n\n{note}" if note and dated else with_note(asked["content"], note, question_block(question, conversation))
         return {**request, "messages": [system, {**asked, "content": content}]}, note

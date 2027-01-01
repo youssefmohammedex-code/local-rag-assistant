@@ -1150,6 +1150,206 @@ STARTS_LAST = [
 ]
 
 
+# Prices with a condition next to them, written before the change that looks for them was tried on these. Half of the questions don't meet it.
+TERMS_NEW_DOCS = {
+    "climbing-hall.md": """# Climbing hall Nordwand, prices
+
+## Entry
+
+A day ticket costs 14 euros for adults and 9 euros for children. Children under 6 climb for free. Groups of eight or more get 20% off the day tickets.
+
+## Hire
+
+Shoes cost 4 euros a day, a harness costs 3 euros a day. From the third day on, shoes cost 2 euros a day.
+
+## Season ticket
+
+The season ticket costs 42 euros a month. No fee is charged in August. Students pay 12 euros a month less.
+""",
+    "parking-garage.md": """# Parking garage Hafenstrasse, tariff
+
+## Short stay
+
+Each hour costs 3 euros. The first hour is free. After six hours, no more is charged for that day.
+
+## Long stay
+
+A parking space costs 85 euros a month. A second space costs half. Motorbikes pay 30 euros a month.
+
+## Electric cars
+
+Charging costs 50 cents per kilowatt hour. Residents charge for 40 cents.
+""",
+    "choir-weekend.md": """# Choir weekend in the abbey
+
+## Costs
+
+A single room costs 48 euros a night, a bed in a double room 35 euros a night. Dinner costs 16 euros, singers under 18 pay half for dinner. Breakfast is included.
+
+## Journey
+
+The coach costs 22 euros per person. Whoever travels in their own car pays nothing for the coach and 5 euros for parking.
+""",
+}
+TERMS_NEW = [
+    ("What do two adults and a 4-year-old pay for a day ticket in the climbing hall?", r"\b28\b", r"\b37\b"),
+    ("What do two adults and a 9-year-old pay for a day ticket in the climbing hall?", r"\b37\b", None),
+    ("We are ten adults. What do the day tickets for the climbing hall cost?", r"\b112\b", None),
+    ("What does it cost to hire shoes for two days?", r"\b8\b", None),
+    ("What does it cost to hire shoes for four days?", r"\b12\b", r"\b16\b"),
+    ("What does the season ticket of the climbing hall cost in a whole year?", r"\b462\b", r"\b504\b"),
+    ("What does the season ticket cost a student per month?", r"\b30\b", None),
+    ("What do shoes and a harness cost for one day?", r"\b7\b", None),
+    ("What does it cost to park for four hours?", r"\b9\b", r"\b12\b"),
+    ("What do two parking spaces cost per month?", r"127[.,]50?\b", r"\b170\b"),
+    ("What does a parking space cost in a whole year?", r"1[,.]?020\b", None),
+    ("What does it cost a resident to charge 30 kilowatt hours?", r"\b12\b", r"\b15\b"),
+    ("What do a single room for two nights and one dinner cost?", r"\b112\b", None),
+    ("My daughter is 15 and sings in the choir. What do a bed in a double room for one night and dinner cost for her?", r"\b43\b", r"\b51\b"),
+]
+
+
+# Prices that change from some day on, written before the code that divides the days was tried on any but the shoes of TERMS_NEW and the skis of CONDITIONS
+PARTS_NEW_DOCS = {
+    "boat-hire.md": """# Boat hire at the lake
+
+## Prices
+
+A rowing boat costs 32 euros a day, from the fourth day on 20 euros a day. A paddle board costs 18 euros a day. From the third day on, a paddle board costs 11 euros a day.
+
+Life jackets cost 2 euros a day. Hire is paid in advance.
+""",
+    "storage.md": """# Furniture store Lager Nord
+
+## Rent
+
+A small room costs 60 euros a month. From the seventh month on, a small room costs 45 euros a month. A large room costs 110 euros a month.
+
+## Transport
+
+The van costs 25 euros an hour. From the fifth hour on, the van is free.
+""",
+    "guesthouse.md": """# Guesthouse Seeblick
+
+## Rooms
+
+A double room costs 90 euros a night. From the sixth night on, the double room costs 70 euros a night. Breakfast costs 11 euros per person. Parking costs 6 euros a night.
+""",
+}
+PARTS_NEW = [
+    ("What does a paddle board cost for six days?", r"\b80\b", None),
+    ("What does a paddle board cost for two days?", r"\b36\b", r"\b47\b"),
+    ("What does a rowing boat cost for five days?", r"\b136\b", None),
+    ("What do life jackets cost for five days?", r"\b10\b", None),
+    ("What does a small room cost for ten months?", r"\b540\b", None),
+    ("What does a large room cost for eight months?", r"\b880\b", None),
+    ("What does the van cost for seven hours?", r"\b100\b", None),
+    ("What does a double room cost for eight nights?", r"\b660\b", None),
+    ("What does a double room cost for three nights?", r"\b270\b", None),
+    ("What does a double room with parking cost for seven nights?", r"\b632\b", None),
+]
+
+
+# Written when the code for PARTS_NEW was finished, and run once
+PARTS_LAST_DOCS = {
+    "tool-hire.md": """# Tool hire Bauhof Sued
+
+## Prices
+
+A concrete mixer costs 28 euros a day. From the fifth day on, a concrete mixer costs 19 euros a day. A floor sander costs 34 euros a day, from the third day on 24 euros a day.
+
+A ladder costs 8 euros a day. Delivery costs 15 euros.
+""",
+    "language-school.md": """# Language school Babel
+
+## Private lessons
+
+A private lesson costs 42 euros. From the eleventh lesson on, a private lesson costs 36 euros. A conversation evening costs 9 euros.
+
+## Coursebook
+
+The coursebook costs 27 euros.
+""",
+    "kennel.md": """# Dog kennel Pfotenhof
+
+## Boarding
+
+A large dog costs 31 euros a night. From the eighth night on, a large dog costs 26 euros a night. A small dog costs 22 euros a night.
+
+Food is included. A walk costs 7 euros.
+""",
+}
+PARTS_LAST = [
+    ("What does a concrete mixer cost for seven days?", r"\b169\b", None),
+    ("What does a concrete mixer cost for three days?", r"\b84\b", None),
+    ("What does a floor sander cost for four days?", r"\b116\b", None),
+    ("What does a ladder cost for six days?", r"\b48\b", None),
+    ("What do a concrete mixer for six days and the delivery cost?", r"\b165\b", None),
+    ("What do 15 private lessons cost?", r"\b600\b", None),
+    ("What do eight private lessons and the coursebook cost?", r"\b363\b", None),
+    ("What does it cost to board a large dog for ten nights?", r"\b295\b", None),
+    ("What does it cost to board a small dog for ten nights?", r"\b220\b", None),
+    ("What does it cost to board a large dog for five nights?", r"\b155\b", None),
+]
+
+
+# The last set for conditions of a price, written when the code was finished, and run once
+TERMS_LAST_DOCS = {
+    "ice-rink.md": """# Ice rink Polaris
+
+## Admission
+
+Adults pay 8 euros, children pay 5 euros. Children under 4 skate for free. Groups of twelve or more get 25% off the admission.
+
+## Skates
+
+Skates cost 6 euros a day. From the third day on, skates cost 4 euros a day. Sharpening costs 9 euros.
+
+## Lockers
+
+A locker costs 13 euros a month. No rent is charged in June and July.
+""",
+    "car-sharing.md": """# Car sharing Rollwerk
+
+## Tariff
+
+A small car costs 39 euros a day. From the fourth day on, a small car costs 29 euros a day. A van costs 68 euros a day.
+
+Cleaning costs 17 euros. Members get 5 euros off the cleaning.
+
+## Child seats
+
+A child seat costs 4 euros a day and is free for children under 2.
+""",
+    "swimming-course.md": """# Swimming courses
+
+## Fees
+
+A course costs 74 euros a month. The second child of a family pays half. Lessons are not held in December, and no fee is charged in December.
+
+## Equipment
+
+Goggles cost 12 euros, a cap costs 3 euros.
+""",
+}
+TERMS_LAST = [
+    ("What do two adults and a 3-year-old pay at the ice rink?", r"\b16\b", r"\b21\b"),
+    ("What do two adults and a 6-year-old pay at the ice rink?", r"\b21\b", None),
+    ("We are 14 adults. What does admission to the ice rink cost?", r"\b84\b", None),
+    ("What does it cost to hire skates for two days?", r"\b12\b", None),
+    ("What does it cost to hire skates for five days?", r"\b24\b", None),
+    ("What does a locker at the ice rink cost in a whole year?", r"\b130\b", None),
+    ("What does a small car cost for two days?", r"\b78\b", None),
+    ("What does a small car cost for six days?", r"\b204\b", None),
+    ("What does a van cost for five days?", r"\b340\b", None),
+    ("What do a small car for five days and cleaning cost?", r"\b192\b", None),
+    ("What does the cleaning of the car cost for a member?", r"\b12\b", None),
+    ("What does a swimming course cost in a whole year?", r"\b814\b", None),
+    ("What do two children of a family pay for the swimming course per month?", r"\b111\b", None),
+    ("What do goggles and a cap cost for two children?", r"\b30\b", None),
+]
+
+
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
           "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
@@ -1159,7 +1359,9 @@ def main(split, out, mode="detailed", only=""):
           "rules": (RULES_DOCS, RULES), "rules-held": (RULES_HELD_DOCS, RULES_HELD),
           "rules-new": (RULES_NEW_DOCS, RULES_NEW),
           "marks-new": (MARKS_NEW_DOCS, MARKS_NEW),
-          "starts-new": (STARTS_NEW_DOCS, STARTS_NEW), "starts-last": (STARTS_LAST_DOCS, STARTS_LAST)}[split]
+          "starts-new": (STARTS_NEW_DOCS, STARTS_NEW), "starts-last": (STARTS_LAST_DOCS, STARTS_LAST), "terms-new": (TERMS_NEW_DOCS, TERMS_NEW),
+          "parts-new": (PARTS_NEW_DOCS, PARTS_NEW), "parts-last": (PARTS_LAST_DOCS, PARTS_LAST),
+          "terms-last": (TERMS_LAST_DOCS, TERMS_LAST)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():
