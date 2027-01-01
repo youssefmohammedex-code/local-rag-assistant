@@ -34,6 +34,7 @@ from rag.citations import (
     all_forms,
     content_words,
 )
+from rag.deadlines import LEFT_OUT
 from rag.second_search import _MORE, _SAYS_NOTHING, _says_nothing
 from rag.sums import MARK
 
@@ -87,7 +88,7 @@ def uncited(answer: str) -> list[Sentence]:
         stops.append((start, len(line.rstrip())))
         for n, (first, last) in enumerate(stops):
             text = line[first:last].partition(MARK)[0]
-            if _CITATION.search(text) or (n == len(stops) - 1 and _LONE_CITATION.match(following)):
+            if line.startswith(LEFT_OUT) or _CITATION.search(text) or (n == len(stops) - 1 and _LONE_CITATION.match(following)):
                 continue
             if text.rstrip(" *").endswith(":") or _POINTER.fullmatch(text) or _NAMED.search(text) or _says_nothing(text):
                 continue

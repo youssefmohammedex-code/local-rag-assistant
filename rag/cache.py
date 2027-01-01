@@ -21,7 +21,7 @@ from pathlib import Path
 from rag.store import Hit
 
 # Bump when prompts or answer post-processing change, so old answers aren't served by new code.
-CACHE_VERSION = 37  # 2: citation numbers corrected; 3: broken links restored; 4: nested lists, unbacked sections;
+CACHE_VERSION = 38  # 2: citation numbers corrected; 3: broken links restored; 4: nested lists, unbacked sections;
 # 5: a rewritten section gets its own list item's passages, not an outer item's; 6: list answers from the chosen
 # list only and releases by name or place (1.13.0, which missed this bump), less padding;
 # 7: fewer ordinary questions read as list questions; 8: prompts that fit the context window; 9: table rows and column names;
@@ -30,7 +30,7 @@ CACHE_VERSION = 37  # 2: citation numbers corrected; 3: broken links restored; 4
 # 17: documents like the one named left out; 18: says what the passages don't say;
 # 19: the second highest, the top 3, medians, two groups at once and limits on a group's result; 30: wrong calculations pointed out;
 # 31: calculations done before the answer is written; 35: dates counted; 36: by the rule for the case in the question;
-# 37: from a date whose month was misread
+# 37: from a date whose month was misread; 38: from the day of the rule's event, and added when the answer leaves it out
 MAX_ENTRIES = 500
 _TABLE = ("CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, answer TEXT, hits TEXT, "
           "seconds REAL, created REAL)")

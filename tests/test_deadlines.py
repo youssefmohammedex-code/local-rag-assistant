@@ -14,6 +14,7 @@ from rag.deadlines import (
     date_prompt,
     known_dates,
     known_periods,
+    left_out,
     may_count,
     moved,
 )
@@ -345,3 +346,73 @@ def test_two_periods_in_one_reply_are_the_rules_for_two_cases():
     lease = "Deposit\nThe deposit is paid back 2 months after the lease ends. If there is damage, it is paid back 6 months after the lease ends."
     note = _tour("30 April 2027 (lease end) + 2 months (deposit return) or + 6 months (damage)", "My lease ends on 30 April 2027. When do I get the deposit back?", lease)
     assert "30 June 2027" in note and "30 October 2027" in note
+
+
+GARDEN = ("Plot 14 is handed over on 22 March 2027. The summer party is on 3 July 2027.\n\nThe deposit is due 5 days before the handover. "
+          "The grill is lent out 2 days before the summer party. The key is handed back 3 days before departure.")
+
+
+def _asked_for_the_day(reply, question, says, text=GARDEN):
+    """(the note, the requests) when the model answers `says` to the question on which day the event happens."""
+    asked = []
+    note = counted_note(reply, question, [Hit(id="a", text=text, source="a.md", page=1, score=1.0)], lambda messages: asked.append(messages[-1]["content"]) or says)
+    return note, asked
+
+
+@pytest.mark.parametrize("reply", ["5 days before the handover (handover) - 5 days (deposit)", "the handover - 5 days", "5 days before the handover",
+                                   "3 July 2027 (handover) - 5 days (deposit)", "1 May 2027 (handover) - 5 days"])
+def test_a_missing_or_doubtful_start_is_asked_for(reply):
+    note, asked = _asked_for_the_day(reply, "When is the deposit due?", "the handover, Plot 14 is handed over => 22 March 2027")
+    assert "22 March 2027 (the handover) - 5 days = Wednesday, 17 March 2027" in note
+    assert len(asked) == 1 and "The deposit is due some time before the handover" in asked[0] and "5 days" not in asked[0]
+
+
+@pytest.mark.parametrize("says", ["the handover => none", "the handover => 23 March 2027", "the handover => 22 March 2027 or 3 July 2027", ""])
+def test_no_start_is_made_up(says):
+    assert _asked_for_the_day("5 days before the handover", "When is the deposit due?", says)[0] == ""
+
+
+@pytest.mark.parametrize(("reply", "question"), [
+    ("3 July 2027 (summer party) - 2 days", "When is the grill lent out?"),  # the day is found in the words of the rule
+    ("3 July 2027", "When is the summer party?"),
+    ("3 July 2027 (party) - 3 days", "When is the key handed back?"),  # its sentence says what the model calls the day
+    ("22 March 2027 - 5 days + 2 days", "When is the deposit due?"),
+    ("3 August 2027 - 5 days", "The handover is on 3 August 2027. When is the deposit due?"),
+])
+def test_the_start_is_not_asked_for_without_need(reply, question):
+    assert _asked_for_the_day(reply, question, "the handover => 22 March 2027")[1] == []
+
+
+def test_a_counted_date_that_the_answer_leaves_out_is_added():
+    note, _ = _asked_for_the_day("3 July 2027 (summer party) - 2 days", "When is the grill lent out?", "")
+    added = left_out("The grill is lent out 2 days before the party, which is 3 July 2027 [1].", note)
+    assert added == "\n\n*(Counted from the passages: 3 July 2027 (summer party) - 2 days = Thursday, 1 July 2027.)*"
+    assert unsourced("The grill is lent out 2 days before the summer party [1]." + added, [GARDEN]) == [] and mistakes(added) == []
+    assert left_out("It is lent out on 1 July 2027 [1].", note) == left_out("It is lent out on July 1 [1].", note) == ""
+    assert left_out("Members until 2 June 2027.", "A program counted this for the question. The passages have a rule for each case") == ""
+    assert left_out("It is a Friday.", "") == ""
+
+
+@pytest.mark.parametrize(("says", "added"), [("Registration closes 10 days before the first evening [1].", True), ("By 29 August 2026 [1].", False),
+                                             ("I don't know based on the provided documents.", False)])
+def test_the_pipeline_adds_the_date_that_the_answer_leaves_out(pipeline, monkeypatch, says, added):
+    def call(request):
+        yield "8 September 2026 (first evening) - 10 days (closing)" if "Do not answer the question yet" in request["messages"][-1]["content"] else says
+
+    monkeypatch.setattr(pipeline, "_stream_call", call)
+    answer = "".join(pipeline.stream("By what date do I have to register?", HITS, "detailed"))
+    assert answer.startswith(says) and ("= Saturday, 29 August 2026.)*" in answer) == added
+
+
+def test_a_day_that_is_called_something_else_is_doubtful():
+    tour = "The choir leaves on 3 June 2027.\n\nIt comes back on 9 June 2027.\n\nThe last rehearsal takes place 3 days before departure."
+    note, asked = _asked_for_the_day("9 June 2027 (departure) - 3 days", "When is the last rehearsal?", "departure, the choir leaves => 3 June 2027", tour)
+    assert len(asked) == 1 and "= Monday, 31 May 2027" in note
+    note, asked = _asked_for_the_day("9 June 2027 (departure) - 3 days", "When is the last rehearsal?", "departure => none", tour)
+    assert len(asked) == 1 and "= Sunday, 6 June 2027" in note  # nothing better is known
+
+
+def test_a_day_that_is_in_no_passage_is_asked_for_before_its_month_is_put_right():
+    puppy = "Balu was born on 2 February 2027 and came to our home on 5 April 2027.\n\nThe vet sees him again 10 days after his arrival."
+    reply, question = "2 April 2027 (arrival) + 10 days", "When does the vet see Balu again?"
+    assert "= Thursday, 15 April 2027" in _asked_for_the_day(reply, question, "his arrival, he came to our home => 5 April 2027", puppy)[0]

@@ -423,7 +423,13 @@ class RAGPipeline(ListAnswers, FillerRepair):
         items = self.list_items(question, hits) if mode == "detailed" and strategy != "single" else []
         if not items:
             request = self._request(question, hits, mode, conversation=conversation)
-            yield from self._answer_call(self._with_calculation(request, question, hits, mode, conversation))
+            request, counted = self._with_calculation(request, question, hits, mode, conversation)
+            answer = ""
+            for token in self._answer_call(request):
+                answer += token
+                yield token
+            if counted and not self.last_stats.cut and not is_refusal(answer):
+                yield deadlines.left_out(answer, counted)
             return
         if strategy == "checklist":
             choice = self.choose_list(question)
@@ -454,8 +460,9 @@ class RAGPipeline(ListAnswers, FillerRepair):
             yield "\n\n"
 
 
-    def _with_calculation(self, request: dict, question: str, hits: list[Hit], mode: str, conversation: Conversation | None) -> dict:
-        """The request for an answer, with the date or the amount that the question asks to be worked out, if it does (rag.deadlines, rag.formula)."""
+    def _with_calculation(self, request: dict, question: str, hits: list[Hit], mode: str, conversation: Conversation | None) -> tuple[dict, str]:
+        """The request for an answer, with the date or the amount that the question asks to be worked out, if it does (rag.deadlines, rag.formula),
+        and what it says about the date."""
         def choose(messages: list[dict]) -> str:
             return "".join(self._stream_call({**request, "messages": messages, "options": {**request["options"], "temperature": 0, "num_predict": deadlines.CASE_TOKENS}}))
 
@@ -465,7 +472,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         elif may_calculate(question, hits):
             instead, tokens = formula_prompt(request["messages"][1]["content"], mode), MAX_TOKENS
         else:
-            return request
+            return request, ""
         system, asked = request["messages"]
         ask = {**request, "messages": [system, {**asked, "content": instead}],
                "options": {**request["options"], "temperature": 0, "num_predict": tokens}}
@@ -474,7 +481,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         note = deadlines.counted_note(reply, question, hits, choose) if dated else worked_out_note(reply, question, hits)
         self.last_stats = GenerationStats(left_out=left_out, shortened=shortened)  # of the answer only
         content = f"{asked['content']}\n\n{note}" if note and dated else with_note(asked["content"], note, question_block(question, conversation))
-        return {**request, "messages": [system, {**asked, "content": content}]}
+        return {**request, "messages": [system, {**asked, "content": content}]}, note if dated else ""
 
     def list_passages(self, question: str, hits: list[Hit], choice: int | None, items: list[ListItem]
                       ) -> tuple[list[int], list[ListItem], Callable[[Hit, list[str | None]], list[bool]] | None]:

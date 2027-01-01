@@ -88,6 +88,20 @@ CASE_EXAMPLES = (
     ("1. Whoever returns the ticket up to 8 days before the concert gets the price back.\n2. Whoever returns it up to 2 days before the concert gets a "
      "voucher.\nQuestion: Until when can I return the ticket for a voucher?", "a voucher => 2"),
 )
+# The model knows that the choir's "departure" is the day it "leaves", but asked for the calculation it sometimes names no day, or another event's. Asked
+# for the day alone, it is right for 28 of 32 rules. The period is hidden from it: with "5 days before the handover" in view, it calculated, and 4 were right.
+DAY_SYSTEM = ("A rule names an event. Say which event it is, maybe in other words in the list, then => and the date in the list on which it happens, or => none "
+              "if it is not in the list. Do not calculate.")
+DAY_EXAMPLES = (
+    ("Rule: The keys are returned some time after moving out.\n- The flat is viewed on 4 May 2024.\n- The tenants leave the flat on 30 June 2024.",
+     "moving out, the tenants leave the flat => 30 June 2024"),
+    ("Rule: The bill is payable within some time after it is issued.\n- The chairs were ordered on 2 February 2024.", "the bill is issued => none"),
+    ("Rule: The rooms are cleaned some time after checkout.\n- The guests arrive on 8 July 2024 and go home on 12 July 2024.",
+     "checkout, the guests go home => 12 July 2024"),
+    ("Rule: Breakfast has to be ordered some time before the meeting.\n- The hall is painted on 5 March 2024.\n- The doors are repaired on 9 March 2024.",
+     "the meeting => none"),
+)
+LEFT_OUT = "*(Counted from the passages: "
 RULES_NOTE = """A program counted this for the question. The passages have a rule for each case, and the question does not say clearly which case it is:
 {rules}
 Give the date of every rule and say for which case it is."""
@@ -307,6 +321,57 @@ def _by_length(rules: list[tuple[str, tuple[int, str]]], question: str) -> int:
     return fits[0] if len(fits) == 1 else others[0] if fails and not fits and len(others) == 1 else 0
 
 
+def _rule_of(period: re.Match, way: int, question: str, texts: list[str]) -> tuple[str, str] | None:
+    """(the sentence, the event) of the rule "The deposit is due 5 days before the handover" that gives a period; of several, the one that shares most
+    words with the question. None when it names no event, or has a date of its own."""
+    about = all_forms(content_words(question))
+    found = [(len(all_forms(content_words(sentence)) & about), " ".join(sentence.split()).strip("-* "), e["event"].strip())
+             for text in texts for sentence in _SENTENCE.split(text) for p in _PERIOD.finditer(sentence)
+             if _period(p) == _period(period) and (e := _EVENT.match(sentence, p.end())) and (not way or _way(p, sentence) in (0, way))]
+    best = max(found, key=lambda rule: rule[0], default=None)
+    return best[1:] if best and not _DATE.search(best[1]) else None
+
+
+def _names(sentence: str, event: str) -> bool:
+    """Does a sentence name an event in the same or a related word? "Handed over" for "the handover", "arrives" for "the arrival"."""
+    own, words = all_forms(content_words(sentence)), content_words(event)
+    return any(word_forms(w) & own or any(len(f) > 3 and w.startswith(f) for f in own) for w in words)
+
+
+def _event_asked(rule: str, texts: list[str], ask: Callable[[list[dict]], str]) -> date | None:
+    """The day of the passages on which the event of a rule happens, as the model reads it."""
+    stated = list(dict.fromkeys(" ".join(s.split()).strip("-* ") for text in texts for s in _SENTENCE.split(text) if _DATE.search(s)))
+    if not stated:
+        return None
+    turns = [{"role": role, "content": text} for example in DAY_EXAMPLES for role, text in zip(("user", "assistant"), example, strict=True)]
+    asked = f"Rule: {_PERIOD.sub('some time', rule)}\n" + "\n".join(f"- {s}" for s in stated[:12])
+    reply = ask([{"role": "system", "content": DAY_SYSTEM}, *turns, {"role": "user", "content": asked}]).strip().partition("\n")[0]
+    days = known_dates(reply.rpartition("=>")[2])
+    return days.pop() if len(days) == 1 and days <= known_dates("\n".join(stated)) else None
+
+
+def _started(line: str, question: str, texts: list[str], ask: Callable[[list[dict]], str]) -> str:
+    """The model's line, counted from the day of the event that the rule names. Asked only when the line has no known date or a doubtful one: another day's
+    sentence names the event, or what the model calls its date, "9 June 2027 (departure)", doesn't stand in the sentence of that date. Asked about every
+    date, it overruled right ones: the move is on "26 April 2027 (van comes)"."""
+    plain = re.sub(r"\([^()]*\)", " ", line)
+    steps = list(_STEP.finditer(plain))
+    period = steps[0] if steps else next((p for p in _PERIOD.finditer(plain) if _way(p, plain)), None)
+    dates = known_dates(plain) & known_dates("\n".join(texts))  # "29 June 2027" may be made up
+    if len(steps) > 1 or len(known_dates(plain)) > 1 or not period or not (rule := _rule_of(period, 0 if steps else _way(period, plain), question, texts)):
+        return line
+    stated = [(known_dates(s), s) for text in texts for s in _SENTENCE.split(text) if _DATE.search(s)]
+    near = {d for days, s in stated for d in days if _names(s, rule[1])}
+    label = re.search(r"\(([^()]*)\)", line)
+    if dates and (dates & near or not near and (not label or any(dates & days and _names(s, label[1]) for days, s in stated))):
+        return line
+    start = _event_asked(rule[0], texts, ask)
+    if not start or start in dates or near and start not in near:
+        return line
+    sign = steps[0]["sign"] if steps else "-" if _way(period, plain) < 0 else "+"
+    return f"{said(start)} ({rule[1]}) {sign} {period['n']} {period['unit']}{'' if period['n'].lower() in ('1', 'one', 'a', 'an') else 's'}"
+
+
 def case_messages(rules: list[str], question: str) -> list[dict]:
     """The request that asks which rule's case the question is about."""
     turns = [{"role": role, "content": text} for example in CASE_EXAMPLES for role, text in zip(("user", "assistant"), example, strict=True)]
@@ -392,8 +457,10 @@ def counted_note(reply: str, question: str, hits: list[Hit], ask: Callable[[list
     line = next((x for x in reply.strip().splitlines() if x.strip()), "").strip("`*$ ").partition("=")[0].strip(" .")
     text = "\n\n".join([question, *(h.text for h in hits)])
     dates, periods = known_dates(text), known_periods(text)
-    line = _DATE.sub(lambda m: _meant(m, dates, periods), line)
     line = _ALTERNATIVE.sub("", line)  # both rules are looked up below
+    if ask and not _given(question) and not _BETWEEN.search(question) and not _WEEKDAY.search(question):
+        line = _started(line, question, [h.text for h in hits], ask)
+    line = _DATE.sub(lambda m: _meant(m, dates, periods), line)  # only now: "2 April 2027 (arrival)" was no misread 2 February, the day of birth
     plain = re.sub(r"\([^()]*\)", " ", line)
     found = [(m, d) for m in _DATE.finditer(plain) if (d := _read(m.group()))]
     given = _given(question)
@@ -424,6 +491,16 @@ def counted_note(reply: str, question: str, hits: list[Hit], ask: Callable[[list
         return rules
     result, line = _stepped(start, rest, line, periods, text, bool(_NOTICE_ON.search(question)))
     return NOTE.format(counted=f"{line} = {_with_weekday(result)}.{'' if given else _compared(question, result)}") if result else ""
+
+
+def left_out(answer: str, note: str) -> str:
+    """What to add to an answer that doesn't give the one date counted for it: "takes place 3 days before departure, which is 3 June 2027"."""
+    found = re.match(r"A program counted this for the question: (.* = (?:\w+, )?(\d+ \w+(?: \d{4})?)\..*) If this is what", note)
+    if not found:
+        return ""
+    end = without_year(re.sub(r" \d{4}$", "", found[2]))
+    given = without_year(answer) | {(d.month, d.day) for d in known_dates(answer)}
+    return "" if end <= given else f"\n\n{LEFT_OUT}{found[1]})*"
 
 
 def miscounted(line: str) -> list[str]:
