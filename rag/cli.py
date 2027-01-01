@@ -123,7 +123,7 @@ def report_sources(pipeline: RAGPipeline, question: str, answer: str, hits: list
             for c in loose:
                 print(f"  ~ {c.claim} [{', '.join(map(str, c.cited))}]")
     if own := [] if is_refusal(answer) else pipeline.unsourced(answer, hits, question):
-        print(f"\n\n{note(own)}")
+        print(f"\n\n{note(own, pipeline.summed(own, answer, hits, question))}")
         for sentence in own:
             print(f"  ? {sentence}")
     print("\n\nSources:" if not checks else "\nSources:")

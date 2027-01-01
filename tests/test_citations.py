@@ -168,7 +168,7 @@ def test_single_letter_and_digit_codes_must_match():
 
 def test_digits_inside_a_longer_number_are_not_extra_codes():
     from rag.citations import content_words
-    assert content_words("a GPA below 2.0 and 3,000 credits in 2 years.") == {"gpa", "2.0", "3,000", "credits",
+    assert content_words("a GPA below 2.0 and 3,000 credits in 2 years.") == {"gpa", "2.0", "3000", "credits",
                                                                             "years", "2"}
 
 

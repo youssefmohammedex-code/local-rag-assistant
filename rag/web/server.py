@@ -281,7 +281,7 @@ def turn_json(turn: Turn, index: int) -> dict:
         "others": [passage_json(turn.hits, n, []) for n in range(1, len(turn.hits) + 1) if n not in cited],
         "books": turn.proving(), "verdict": ui.verdict(turn.checks) if turn.checks else "", "good": all(c.status == "supported" and not c.loose for c in turn.checks),
         "issues": citations.issues(turn.checks), "rules": [{"n": n, "text": rule} for n, rule in turn.rules],
-        "unsourced": unsourced.note(turn.unsourced) if turn.unsourced else "",
+        "unsourced": unsourced.note(turn.unsourced, turn.summed) if turn.unsourced else "",
     }
 
 

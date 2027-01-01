@@ -41,6 +41,7 @@ class Turn:
     saved: bool = False  # the copy of an earlier answer to the same question
     refused: bool = False
     unsourced: list[str] = field(default_factory=list)  # sentences that cite nothing and that no passage backs
+    summed: list[str] = field(default_factory=list)  # those of them that only calculate with numbers of the passages
 
     @classmethod
     def from_dict(cls, data: dict) -> Turn:
@@ -79,9 +80,10 @@ def answer_events(pipeline: RAGPipeline, question: str, earlier: list[Turn], opt
 
     def finished(answer: str, hits: list[Hit], took: str, details: list[str], saved: bool = False) -> Event:
         refused = is_refusal(answer)
+        own = [] if refused else pipeline.unsourced(answer, hits, question)
         return Event("done", turn=Turn(asked, question, answer, hits, [] if refused else pipeline.check_citations(answer, hits, question=question),
                                        rules_to_check(question, answer, hits), took, details, saved, refused,
-                                       [] if refused else pipeline.unsourced(answer, hits, question)))
+                                       own, pipeline.summed(own, answer, hits, question)))
 
     def key() -> str:
         return pipeline.answer_key(question, options.top_k, options.mode, options.retrieval, options.rerank, conversation=conversation)

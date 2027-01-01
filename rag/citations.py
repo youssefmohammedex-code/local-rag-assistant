@@ -137,8 +137,8 @@ _SINGLE_CODE = re.compile(r"(?<=[\w,;:)] )[A-Z](?![\w'])|(?<![\w.,])\d(?![\w]|[.
 def content_words(text: str) -> set[str]:
     """Lower-cased words minus stopwords. Single characters are dropped, except digits and capital
     letters inside a sentence, which are kept as codes ("Module C"). Other forms of a word are
-    matched by `overlap` (word_forms)."""
-    words = {w for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1}
+    matched by `overlap` (word_forms). "1,120" and "1120" are one number."""
+    words = {w.replace(",", "") for w in _WORD.findall(text.lower()) if w not in _STOPWORDS and len(w) > 1}
     return words | {m.group().lower() for m in _SINGLE_CODE.finditer(text)}
 
 
@@ -531,6 +531,8 @@ def check_citations(answer: str, passages: list[str], sections: list[str] | None
         score = max((scores[i - 1] for i in valid), default=0.0)
         best = max(range(len(scores)), key=scores.__getitem__) + 1 if scores else None
         best_score = scores[best - 1] if best else 0.0
+        if worked_out and score < SUPPORTED and overlap(words, set().union(*passage_words), set().union(*passage_forms)) >= SUPPORTED:
+            score = SUPPORTED  # what a calculation adds up may stand in several passages; it is to be compared anyway (rag.unsourced.loosely_cited)
         if score >= SUPPORTED:
             status, best = "supported", None
         elif best_score >= SUPPORTED and best_score >= score + MISCITED_MARGIN:

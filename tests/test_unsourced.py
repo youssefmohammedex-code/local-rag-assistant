@@ -50,6 +50,9 @@ def test_what_claims_nothing_is_left_out():
     assert texts("The passages do not mention the fare of a dog.") == []
     assert texts("## Rules for dogs on every deck\n\n| Dogs | travel free | always |\n\n```\ndogs travel free always\n```") == []
     assert texts("Yes, they do.") == []
+    assert texts("This calculation is based on the information provided in the passages.") == []
+    assert texts("The calculation provided by the program is correct and matches the numbers given in the passages.") == []
+    assert texts("This calculation is based on 30 guests, as stated in the passages.") != []
 
 
 def test_a_citation_whose_passage_does_not_say_it_is_loose():
@@ -95,6 +98,9 @@ def test_the_command_line_lists_both_kinds(capsys):
 
         def unsourced(self, answer, hits, question=""):
             return unsourced(answer, [h.text for h in hits])
+
+        def summed(self, sentences, answer, hits, question=""):
+            return []
 
     hit = Hit(text=TICKETS, source="ferry.md", page=1, score=1.0, section="Ferry Aurora > Tickets")
     report_sources(Pipeline(), "What does a ticket cost?", f"A ticket costs 14 euros [1]. {INVENTED}", [hit])

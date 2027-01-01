@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import re
 
+from rag.citations import content_words
 from rag.prompts import CITATION_RULE, MODES
 from rag.store import Hit
-from rag.sums import halfway, usable, value_of, without_units
+from rag.sums import _NAME, SHOWN, explains, halfway, is_share, usable, value_of, without_units
 
 MAX_TOKENS = 100
-_NAME = re.compile(r"(?<=[\d%])\s*\((?=[^()]*[A-Za-z]{2})[^()]*\)")  # "24 (euros, for the first 3 days)", "0.9 (10% discount)"
 _AMOUNT = re.compile(r"\bhow\s+(?:much|many)\b|\b(?:in\s+total|total|altogether|together|sum|left\s+over|remain\w*|difference|on\s+average)\b|"
                      r"\bwhat\b.*\b(?:costs?|pays?|paid|spen[dt]|price|fees?|rent|earns?|earned)\b", re.I)
 
@@ -55,7 +55,7 @@ def worked_out_note(reply: str, question: str, hits: list[Hit]) -> str:
         return ""
     known = usable("\n".join(h.text for h in hits), question)
     for n in map(float, re.findall(r"\d+(?:\.\d+)?", steps)):
-        if n not in known and not (0 < n < 1 and {round(n * 100, 6), round(100 - n * 100, 6)} & known):  # 0.2 for 20%, 0.8 for 20% off
+        if n not in known and not is_share(n, known):
             return ""
     named, between = line.partition("=")[0].strip(), halfway(steps)
     result = (f"{between} = " if between else "") + f"{round(value, 2):,.2f}".rstrip("0").rstrip(".")
@@ -68,3 +68,14 @@ def with_note(prompt: str, note: str, block: str) -> str:
     """The answer prompt with the note between the passages and the question (`block`)."""
     before, found, after = prompt.rpartition(block)
     return f"{before}{note}\n\n{found}{after}" if note and found else prompt
+
+
+def shown_below(answer: str, note: str, question: str, hits: list[Hit]) -> str:
+    """What to add to an answer that gives the result of the program's calculation and doesn't show how it comes about: "Three hours with a
+    trainer cost 144 euros". Nothing if it gives another result: the model had to judge whether the calculation fits."""
+    if not (found := re.match(r"A program did this calculation for the question: (.*)\. Compare what its", note)):
+        return ""
+    result = float(re.findall(r"\d[\d,]*(?:\.\d+)?", found[1])[-1].replace(",", ""))
+    if result not in {float(n) for n in content_words(answer) if re.fullmatch(r"\d+(?:\.\d+)?", n)} or explains(answer, result, "\n".join(h.text for h in hits), question):
+        return ""
+    return f"\n\n{SHOWN}{found[1].replace('*', '×')}.)*"

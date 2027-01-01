@@ -23,7 +23,7 @@ from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import LOCKED_HINT, NoDocumentsError
 from rag.filler import sections
 from rag.followup import clean_rewrite, last_question_again, rewrite_prompt
-from rag.formula import MAX_TOKENS, formula_prompt, may_calculate, with_note, worked_out_note
+from rag.formula import MAX_TOKENS, formula_prompt, may_calculate, shown_below, with_note, worked_out_note
 from rag.lists import (
     LIST_ANSWERS,
     LIST_ITEMS_PER_CALL,
@@ -45,8 +45,8 @@ from rag.second_search import SECOND_SEARCH_PASSAGES, SECOND_SEARCH_POOL, is_ref
 from rag.similar import add_missing_sections
 from rag.store import Hit, VectorStore
 from rag.subject import about_subject, not_used_note
-from rag.sums import calculated, calculated_again
-from rag.unsourced import loosely_cited, only_says_nothing, unsourced
+from rag.sums import about_sums, calculated, calculated_again, is_sum, usable
+from rag.unsourced import loosely_cited, only_says_nothing, summed, unsourced
 from rag.versions import ListedVersion, add_versions, other_versions_note
 from rag.worked_out import add_worked_out, may_work_out, stands_alone
 
@@ -429,7 +429,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
                 answer += token
                 yield token
             if counted and not self.last_stats.cut and not is_refusal(answer):
-                yield deadlines.left_out(answer, counted)
+                yield deadlines.left_out(answer, counted) or shown_below(answer, counted, question, hits)
             return
         if strategy == "checklist":
             choice = self.choose_list(question)
@@ -462,7 +462,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
 
     def _with_calculation(self, request: dict, question: str, hits: list[Hit], mode: str, conversation: Conversation | None) -> tuple[dict, str]:
         """The request for an answer, with the date or the amount that the question asks to be worked out, if it does (rag.deadlines, rag.formula),
-        and what it says about the date."""
+        and what it says about it."""
         def choose(messages: list[dict]) -> str:
             return "".join(self._stream_call({**request, "messages": messages, "options": {**request["options"], "temperature": 0, "num_predict": deadlines.CASE_TOKENS}}))
 
@@ -481,7 +481,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         note = deadlines.counted_note(reply, question, hits, choose) if dated else worked_out_note(reply, question, hits)
         self.last_stats = GenerationStats(left_out=left_out, shortened=shortened)  # of the answer only
         content = f"{asked['content']}\n\n{note}" if note and dated else with_note(asked["content"], note, question_block(question, conversation))
-        return {**request, "messages": [system, {**asked, "content": content}]}, note if dated else ""
+        return {**request, "messages": [system, {**asked, "content": content}]}, note
 
     def list_passages(self, question: str, hits: list[Hit], choice: int | None, items: list[ListItem]
                       ) -> tuple[list[int], list[ListItem], Callable[[Hit, list[str | None]], list[bool]] | None]:
@@ -546,7 +546,7 @@ class RAGPipeline(ListAnswers, FillerRepair):
         # "valid from 1 March 2025" is on the document's first page, and was shown with every passage of it. Below the first line: at
         # the end it would belong to the next section, when the passage runs on into it.
         texts = [h.text.replace("\n", f"\n{h.version}\n", 1) if h.version and "\n" in h.text else f"{h.text}\n{h.version}" for h in hits]
-        results = self._worked_out(answer, texts, question)
+        results = self._worked_out(answer, texts, question, cited=True)
         checks = check_citations(answer, texts, [h.section for h in hits], self.section_paths(hits), contradicts, results)
         if meaning:
             checks = [c for c in checks if not only_says_nothing(c.claim)]
@@ -559,11 +559,19 @@ class RAGPipeline(ListAnswers, FillerRepair):
         return unsourced(answer, texts, self._entails if self.entailment else None, self._worked_out(answer, texts, question))
 
     @staticmethod
-    def _worked_out(answer: str, texts: list[str], question: str) -> Callable[[str], set[str]]:
-        """For a sentence of the answer: its numbers and dates that are worked out right from the passages (rag.sums, rag.deadlines)."""
+    def summed(sentences: list[str], answer: str, hits: list[Hit], question: str = "") -> list[str]:
+        """Those of the sentences without a source that only calculate with numbers of the passages (see rag.unsourced)."""
+        texts = [f"{h.text}\n{h.version}" if h.version else h.text for h in hits]
+        return summed(sentences, texts, question, calculated(answer, "\n".join(texts), question)) if sentences else []
+
+    @staticmethod
+    def _worked_out(answer: str, texts: list[str], question: str, cited: bool = False) -> Callable[[str], set[str]]:
+        """For a sentence of the answer: its numbers and dates that are worked out right from the passages (rag.sums, rag.deadlines).
+        `cited`: also the words that only tell how a result in it is calculated. The reader is asked to compare it in any case."""
         source = "\n".join(texts)
+        known = usable(source, question)
         amounts, dates = calculated(answer, source, question), deadlines.counted_words(answer, source, question)
-        return lambda sentence: amounts | dates(sentence)
+        return lambda sentence: amounts | dates(sentence) | (about_sums(sentence) if cited and is_sum(sentence, amounts, known, calculation=False) else set())
 
     def _contradicts(self, pairs: list[tuple[str, str]]) -> list[bool]:
         return [p >= CONTRADICTION for p in self._meaning(pairs, "contradiction")]

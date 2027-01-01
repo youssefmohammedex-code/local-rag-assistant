@@ -16,7 +16,7 @@ but it isn't called proven either. Measurements: docs/EVALUATION.md, "What the m
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from collections.abc import Set as AbstractSet
 from typing import NamedTuple
 
@@ -36,16 +36,20 @@ from rag.citations import (
 )
 from rag.deadlines import LEFT_OUT
 from rag.second_search import _MORE, _SAYS_NOTHING, _says_nothing
-from rag.sums import MARK
+from rag.sums import MARK, SHOWN, about_sums, calculates, is_sum, usable
 
 SAID = 0.9  # share of a sentence's words in 1-3 neighbouring lines of a passage that say it without a doubt
 CITED = 0.75  # the same for a sentence that cites the passage: less is asked, as it doesn't hide where it comes from
+KNOWN = 0.7  # the share of a calculating sentence's other words that the passages or the question have, anywhere (one may always be new)
+LABEL = 3  # new words next to a calculation that is written out: "Participants' payment: 18 * 75 = 1,350"
 ENTAILED = 0.7  # the inference model's probability that those lines say it
 
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 # Where a sentence ends: the end of bold text and its citations may stand after the full stop
 _END = re.compile(r"[.!?][*_\"”)]*((?:\s*\[\d+(?:\s*,\s*\d+)*\])*)\s+(?=[A-Z`*\"“])")
 _OPENING = re.compile(r"^\W*(?:however|but|although|though|while)\b,?", re.IGNORECASE)
+# "This calculation is based on the information provided in the passages": says nothing that a passage could
+_ITS_BASIS = re.compile(r"\W*(?:this|the)\s+calculation\s+(?:(?:provided|done)\s+(?:by\s+the\s+program\s+)?)?(?:is\s+(?:based|correct)|matches|uses)\b\D*\b(?:passages?|documents?|question|answer)\W*", re.IGNORECASE)
 _NAMED = re.compile(r"\bpassages?\s+\d", re.IGNORECASE)  # "According to passage 1, ...": a source, in words
 
 Entails = Callable[[list[tuple[str, str]]], list[float]]  # (passage text, sentence) pairs -> does the text say it?
@@ -88,9 +92,9 @@ def uncited(answer: str) -> list[Sentence]:
         stops.append((start, len(line.rstrip())))
         for n, (first, last) in enumerate(stops):
             text = line[first:last].partition(MARK)[0]
-            if line.startswith(LEFT_OUT) or _CITATION.search(text) or (n == len(stops) - 1 and _LONE_CITATION.match(following)):
+            if line.startswith((LEFT_OUT, SHOWN)) or _CITATION.search(text) or (n == len(stops) - 1 and _LONE_CITATION.match(following)):
                 continue
-            if text.rstrip(" *").endswith(":") or _POINTER.fullmatch(text) or _NAMED.search(text) or _says_nothing(text):
+            if text.rstrip(" *").endswith(":") or _POINTER.fullmatch(text) or _ITS_BASIS.fullmatch(text) or _NAMED.search(text) or _says_nothing(text):
                 continue
             if len(content_words(_PREAMBLE.sub("", text))) >= MIN_WORDS:
                 out.append(Sentence(text, number, first, last))
@@ -152,8 +156,28 @@ def only_says_nothing(claim: str) -> bool:
     return bool(found and _says_nothing(claim) and not _MORE.search(_OPENING.sub("", claim[:found.start()])))
 
 
-def note(sentences: list[str]) -> str:
-    """What to say about them, below an answer."""
-    if len(sentences) == 1:
-        return "One sentence names no source, and no passage clearly says it. The model may have concluded it or made it up."
-    return f"{len(sentences)} sentences name no source, and no passage clearly says them. The model may have concluded them or made them up."
+def summed(sentences: list[str], passages: list[str], question: str, results: set[str]) -> list[str]:
+    """Those of the `unsourced` sentences that only calculate with numbers of the passages, and right: "So two nights cost 54 euros". The model
+    didn't make that up. Whether it is the right calculation is another matter. `results`: what rag.sums.calculated finds in the answer."""
+    have = content_words("\n".join([*passages, question]))
+    forms, known, out = all_forms(have), usable("\n".join(passages), question), []
+    for sentence in sentences:
+        words = content_words(_PREAMBLE.sub("", sentence)) - results
+        other = {w for w in words if not _is_code(w)} - about_sums(sentence)
+        new = [w for w in other if not _known(w, forms)]
+        if is_sum(sentence, results, known) and {w for w in words if _is_code(w)} <= have and len(new) <= max(LABEL if calculates(sentence, known) else 1, (1 - KNOWN) * len(other)):
+            out.append(sentence)
+    return out
+
+
+def note(sentences: list[str], calculating: Collection[str] = ()) -> str:
+    """What to say about them, below an answer. `calculating`: those of them that `summed` finds."""
+    own = len([s for s in sentences if s not in calculating])
+    said = []
+    if own == 1:
+        said.append("One sentence names no source, and no passage clearly says it. The model may have concluded it or made it up.")
+    elif own:
+        said.append(f"{own} sentences name no source, and no passage clearly says them. The model may have concluded them or made them up.")
+    if len(sentences) > own:
+        said.append("The model calculated with numbers from your documents, and the result is right for these numbers. Check that they are the right ones for your question.")
+    return " ".join(said)
