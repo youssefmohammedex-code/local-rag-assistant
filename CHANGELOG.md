@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.17.0 (2027-01-02)
 
 - **Deadlines are counted from the right day more often.** A document may say "3 days before departure" in one place and "the choir leaves on 3 June" in another. If the model names no day, or a doubtful one, it now gets a short question about just that. On 26 unseen questions of this kind, 23 answers were right at the first run, from 17.
 - **The counted date is never lost.** If the answer only repeats the rule, the calculation is added below it: "Counted from the passages: 11 June 2027 (premiere) - 25 days = Monday, 17 May 2027."
