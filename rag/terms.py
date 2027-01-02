@@ -6,7 +6,8 @@ passages, it says well which of them concern the question. So the sentences with
 calculation, the model is asked which apply, and if one does, it writes the calculation again with that sentence in view.
 
 Code decides what it can: months without a fee are taken off a year, a discount for students needs students in the question, and with "from the fourth
-day on, skis cost 16 euros a day", five days are three at the first price and two at the other."""
+day on, skis cost 16 euros a day", five days are three at the first price and two at the other. Whether 3 is under 4 is not left to the model either:
+it had "over 4 years old", and charged the child. What code compared is said next to the calculation when the answer is written (see reasons)."""
 
 from __future__ import annotations
 
@@ -37,6 +38,12 @@ _CHILD = re.compile(r"\b(?:child(?:ren)?|kids?|daughter|son|year[\s-]old)\b", re
 _ADULT = re.compile(r"\badults?\b", re.I)
 _MORE = re.compile(r"\b(?:and|with|without|plus|including|each|together|discount|members?|students?|child(?:ren)?|second|people|persons?)\b", re.I)
 _GROUP = re.compile(r"^groups?\s+of\s+(?:at\s+least\s+)?(\w+)\b", re.I)
+_PEOPLE = r"(?:children|people|anyone|everyone|those|(?!(?:costs|prices|orders|amounts|stays|groups|parties|classes|teams)\b)[a-z]+s)"  # "riders under 16"
+_LIMIT = re.compile(rf"\b{_PEOPLE}\s+(?:who\s+are\s+|aged\s+)?(?:(?P<how>under|younger\s+than|below|over|older\s+than|above)\s+(?P<n>\d+)|between\s+(?P<low>\d+)\s+and\s+(?P<high>\d+)"
+                    r"|(?P<least>\d+)\s+(?:and|or)\s+(?:over|older))\b(?!\s*(?:euros?|cents?|kilo\w*|kg|km|met\w+|cm|hours?|days?|weeks?|months?|%))", re.I)
+_MORE_AGES = re.compile(r"\b(?:younger|older)\b(?!\s+than)", re.I)  # "children between 4 and 15 pay 5 euros, younger children are free" is for a 3-year-old too
+_FIRST_FREE = re.compile(rf"\bfirst\s+(?:(?P<n>\w+)\s+)?(?P<unit>{_TIME})\s+(?:is|are)\s+(?:free|not\s+charged)\b", re.I)
+_SECOND_HALF = re.compile(r"\bsecond\s+(?P<who>\w+)\b.*\bhalf\b", re.I)
 _ALL = frozenset("cost costs price prices pay pays paid euro euros dollars fee fees charge charged total altogether together much many free per one two three four five six seven eight nine ten eleven twelve first second".split())
 
 SYSTEM = """You check which price rules concern a question. For each rule, write its number, then "yes" if the question's own words show that \
@@ -66,6 +73,11 @@ def _numbers(text: str) -> set[float]:
     return {float(n) for n in _NUMBER.findall(text.replace(",", ""))}
 
 
+def _asked(question: str, unit: str) -> set[int]:
+    """How many days, hours ... a question is about."""
+    return {_COUNT.get(n.lower()) or int(n) for n in re.findall(rf"\b(\d+|{'|'.join(_COUNT)})[\s-]+{re.escape(unit)}s?\b", question, re.I)}
+
+
 def _parts(rule: str, question: str) -> tuple[int, int, str] | None:
     """(3, 2, "day") for "From the fourth day on, skis cost 16 euros a day" and a question about five days: three days before, two from then on.
     None if the rule or the question names no such number."""
@@ -73,8 +85,55 @@ def _parts(rule: str, question: str) -> tuple[int, int, str] | None:
         return None
     said, unit = start["n"].lower(), start["unit"].lower().rstrip("s")
     first = _ORDINAL.get(said) or int(re.sub(r"\D", "", said) or 0)
-    asked = {_COUNT.get(n.lower()) or int(n) for n in re.findall(rf"\b(\d+|{'|'.join(_COUNT)})[\s-]+{re.escape(unit)}s?\b", question, re.I)}
+    asked = _asked(question, unit)
     return (first - 1, max(asked) - first + 1, unit) if first > 1 and len(asked) == 1 else None
+
+
+def _by_age(rule: str, question: str) -> tuple[bool, str] | None:
+    """(True, "3 is under 4") for "Children under 4 skate for free" and a question about a 3-year-old. None if one of them names no age."""
+    ages = [int(next(filter(None, age))) for age in _AGE.findall(question)]
+    compared = []
+    for limit in _LIMIT.finditer(rule):
+        if limit["low"]:
+            low, high, said = int(limit["low"]), int(limit["high"]), f"between {limit['low']} and {limit['high']}"
+        elif limit["least"]:
+            low, high, said = int(limit["least"]), 999, f"{limit['least']} or older"
+        else:
+            n, under = int(limit["n"]), limit["how"].lower().startswith(("under", "young", "below"))
+            low, high, said = (0, n - 1, f"under {n}") if under else (n + 1, 999, f"over {n}")
+        compared += [(low <= age <= high, f"{age} is {'' if low <= age <= high else 'not '}{said}", (age >= 18) == (low >= 18)) for age in ages]
+    if not compared:
+        return None
+    # That a child of 4 is not over 65 needs no saying
+    return any(fits for fits, _, _ in compared), " and ".join(said for fits, said, near in compared if fits or near)
+
+
+def _paid_for(rule: str, question: str) -> tuple[int, int, str] | None:
+    """(3, 4, "hour") for "The first hour is free" and a question about four hours."""
+    if not (first := _FIRST_FREE.search(rule)):
+        return None
+    unit, said = first["unit"].lower().rstrip("s"), (first["n"] or "one").lower()
+    free = _COUNT.get(said) or (int(said) if said.isdigit() else 0)
+    asked = _asked(question, unit)
+    return (max(asked) - free, max(asked), unit) if free and len(asked) == 1 and max(asked) > free else None
+
+
+def _fact(rule: str, question: str) -> str:
+    """What code can say about a rule and the question, so that the model doesn't have to work it out: "3 is under 4"."""
+    if by_age := _by_age(rule, question):
+        return by_age[1]
+    if paid := _paid_for(rule, question):
+        return f"so {paid[0]} of the {paid[1]} {paid[2]}s {'is' if paid[0] == 1 else 'are'} charged"
+    if (second := _SECOND_HALF.search(rule)) and re.search(rf"\b(?:two|2)\s+(?:{re.escape(second['who'])}s?|children)\b", question, re.I):
+        return "so of these two, one pays the full price and one pays half"
+    return ""
+
+
+def _with_fact(rule: str, question: str) -> str:
+    if (by_age := _by_age(rule, question)) and not by_age[0] and not _MORE_AGES.search(rule):
+        # With "Children under 5 visit for free (5 is not under 5)", the answer still let the child in for free
+        return f"{by_age[1]}, so this is not for them: \"{rule}\"" if by_age[1] else ""
+    return f"{rule.rstrip('.')} ({fact})." if (fact := _fact(rule, question)) else rule
 
 
 def _later_price(rule: str) -> float | None:
@@ -191,7 +250,8 @@ def conditions(calculation: str, question: str, hits: list[Hit]) -> list[str]:
     for hit in _same_document(calculation, hits):
         for sentence in _ANY_SENTENCE.split(hit.text):
             rule = sentence.strip("-* ")
-            if not _CONDITION.search(rule) or rule in found or len(content_words(rule)) < 3:
+            by_age = _by_age(rule, question)  # "Children under 7 jump for 5 euros" has no other sign of a condition
+            if not (_CONDITION.search(rule) or by_age and by_age[0]) or rule in found or len(content_words(rule)) < 3:
                 continue
             numbers = _numbers(rule)
             who = _WHO.match(rule)
@@ -224,16 +284,21 @@ def without_free_months(calculation: str, question: str, hits: list[Hit]) -> str
 
 
 def applying(question: str, rules: list[str], ask: Ask) -> list[str]:
-    """Those of the rules that the model says concern the question."""
+    """Those of the rules that concern the question: by age if they name one, otherwise the model says it."""
+    by_age = {rule: found[0] for rule in rules if (found := _by_age(rule, question)) and not _MORE_AGES.search(rule)}
+    if not (open_ := [rule for rule in rules if rule not in by_age]):
+        return [rule for rule in rules if by_age[rule]]
+
     def listed(some: list[str]) -> str:
         return "\n".join(f"{n}. {rule}" for n, rule in enumerate(some, 1))
 
     messages = [{"role": "system", "content": SYSTEM}]
     for asked, some, reply in EXAMPLES:
         messages += [{"role": "user", "content": f"Question: {asked}\n{listed(some)}"}, {"role": "assistant", "content": reply}]
-    said = ask([*messages, {"role": "user", "content": f"Question: {question}\n{listed(rules)}"}])
+    said = ask([*messages, {"role": "user", "content": f"Question: {question}\n{listed(open_)}"}])
     yes = {int(n) for n in re.findall(r"^\s*(\d)\W+yes\b", said, re.M | re.I)}
-    return [rule for n, rule in enumerate(rules, 1) if n in yes]
+    by_model = {rule for n, rule in enumerate(open_, 1) if n in yes}
+    return [rule for rule in rules if by_age.get(rule, rule in by_model)]
 
 
 def by_period(calculation: str, question: str, hits: list[Hit], again: Callable[[str], str]) -> str:
@@ -256,10 +321,60 @@ def without_free_child(calculation: str, question: str, rules: list[str]) -> str
     return " + ".join("0 (child, free)" if n == child[0] else part for n, part in enumerate(parts))
 
 
+def without_discount_of_others(calculation: str, question: str, hits: list[Hit]) -> str:
+    """"145 (course) + 12 (clay)" for "145 (course) - 20 (student discount) + 12 (clay)" if students get 20 euros off and the question names none."""
+    asked = all_forms(_words(question))
+    for rule in (s.strip("-* ") for h in _same_document(calculation, hits) for s in _ANY_SENTENCE.split(h.text)):
+        if (who := _WHO.match(rule)) and re.search(r"\boff\b", rule) and len(found := _NUMBER.findall(rule)) == 1:
+            own = all_forms({who[1].lower()})
+            named = re.compile(rf"\s*[-−–]\s*{re.escape(found[0])}\s*\((?P<name>[^()]*)\)(?=\s*(?:[-+−–=]|$))")
+            if not own & asked and (term := named.search(calculation)) and own & all_forms(content_words(term["name"])):
+                calculation = calculation[:term.start()] + calculation[term.end():]
+    return calculation
+
+
 def minded(calculation: str, question: str, hits: list[Hit], ask: Ask, again: Callable[[str], str]) -> str:
     """The model's calculation with the conditions that apply. `again` asks for the calculation once more, with a text behind the request."""
+    calculation = without_discount_of_others(calculation, question, hits)
     rules = conditions(calculation, question, hits)
     if rules and (apply := applying(question, rules, ask)):
-        more = "\n\n" + APPLIES.format(rules=" ".join(apply)) + (FREE if any(re.search(r"\bfree\b", rule, re.I) for rule in apply) else "")
+        # Asked again, the model wrote 19 (adult) + 11 (child) for two adults. So not if code can set the child to 0, and nothing else applies
+        if len(apply) == 1 and (free := without_free_child(calculation, question, apply)) != calculation:
+            return without_free_months(by_period(free, question, hits, again), question, hits)
+        more = "\n\n" + APPLIES.format(rules=" ".join(_with_fact(rule, question) for rule in apply)) + (FREE if any(re.search(r"\bfree\b", rule, re.I) for rule in apply) else "")
         calculation = without_free_child(again(more) or calculation, question, apply)
     return without_free_months(by_period(calculation, question, hits, again), question, hits)
+
+
+def _near(calculation: str, question: str, hits: list[Hit]) -> list[str]:
+    """The sentences of the document that the numbers are from, about the same things."""
+    about = all_forms(_words(question) | _words(calculation))
+    sentences = dict.fromkeys(s.strip("-* ") for h in _same_document(calculation, hits) for s in _ANY_SENTENCE.split(h.text))
+    return [s for s in sentences if any(word_forms(w) & about for w in _words(s))]
+
+
+def reasons(calculation: str, question: str, hits: list[Hit]) -> str:
+    """The conditions that code has compared with the question, for the one who writes the answer: "Children under 4 skate for free (3 is under 4)."
+    Not how days are divided: with that, an answer divided them anew, and wrongly."""
+    products = [n for product in _products(calculation) for n in product]
+    found = [_with_fact(rule, question) for rule in _near(calculation, question, hits) if _by_age(rule, question)
+             or (paid := _paid_for(rule, question)) and paid[0] in products and paid[1] not in products]
+    return " ".join([f for f in found if f][:MAX_RULES])
+
+
+def settled(calculation: str, question: str, hits: list[Hit]) -> bool:
+    """Has code checked that the calculation goes by the ages, or by the days, that its prices depend on?"""
+    used, checked = _numbers(_NAME.sub(" ", calculation)), False
+    for rule in _near(calculation, question, hits):
+        if by_age := _by_age(rule, question):
+            prices = _numbers(_LIMIT.sub("", rule))
+            if _MORE_AGES.search(rule) or not prices and not re.search(r"\bfree\b", rule, re.I):
+                return False  # "pay half"
+            if by_age[0] != (prices <= used if prices else 0.0 in used):
+                return False
+            checked = True
+        elif (parts := _parts(rule, question)) and parts[1] > 0 and _subject(rule) and all(word_forms(w) & all_forms(_words(question)) for w in _subject(rule)):
+            if not _has_parts(calculation, rule, parts[0], parts[1]):
+                return False
+            checked = True
+    return checked

@@ -13,7 +13,7 @@ import re
 from rag.citations import content_words
 from rag.prompts import CITATION_RULE, MODES
 from rag.store import Hit
-from rag.sums import _NAME, SHOWN, explains, halfway, is_share, usable, value_of, without_units
+from rag.sums import _NAME, SHOWN, TWICE, explains, halfway, is_share, last_calculation, usable, value_of, without_units
 
 MAX_TOKENS = 100
 _AMOUNT = re.compile(r"\bhow\s+(?:much|many)\b|\b(?:in\s+total|total|altogether|together|sum|left\s+over|remain\w*|difference|on\s+average)\b|"
@@ -28,6 +28,7 @@ passages is the answer, write only that number."""
 # The answer sees what the numbers stand for, so it can tell a calculation that fits from one that doesn't. The model gets about one in five wrong.
 NOTE = """A program did this calculation for the question: {calculation}. Compare what its numbers stand for with the question. If they fit, \
 the result is the answer: state it and show this calculation, without adding or taking off anything else. If they do not fit, calculate it yourself."""
+SETTLED = "\n\nCode has compared the conditions."  # behind a note, for shown_below only (rag.terms.settled)
 MAX_NAMED = 300  # characters of a calculation that is shown with its names
 
 _DIFFERENCE = re.compile(r"\b(?:sav(?:e|es|ed|ing)|cheaper|dearer|difference|(?:more|less)\s+expensive|how\s+much\s+(?:more|less))\b", re.I)
@@ -72,10 +73,26 @@ def with_note(prompt: str, note: str, block: str) -> str:
 
 def shown_below(answer: str, note: str, question: str, hits: list[Hit]) -> str:
     """What to add to an answer that gives the result of the program's calculation and doesn't show how it comes about: "Three hours with a
-    trainer cost 144 euros". Nothing if it gives another result: the model had to judge whether the calculation fits."""
+    trainer cost 144 euros". Also to one that gives this result and then works out another one. Nothing if it gives only another result: the model
+    had to judge whether the calculation fits. Unless code has checked its conditions (SETTLED)."""
     if not (found := re.match(r"A program did this calculation for the question: (.*)\. Compare what its", note)):
         return ""
-    result = float(re.findall(r"\d[\d,]*(?:\.\d+)?", found[1])[-1].replace(",", ""))
-    if result not in {float(n) for n in content_words(answer) if re.fullmatch(r"\d+(?:\.\d+)?", n)} or explains(answer, result, "\n".join(h.text for h in hits), question):
-        return ""
-    return f"\n\n{SHOWN}{found[1].replace('*', '×')}.)*"
+    numbers = [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", found[1])]
+    result, below = numbers[-1], f"\n\n{SHOWN}{found[1].replace('*', '×')}.)*"
+    if result not in {float(n) for n in content_words(answer) if re.fullmatch(r"\d+(?:\.\d+)?", n)}:
+        return f"{below}\n\n{TWICE}" if note.endswith(SETTLED) and last_calculation(answer) else ""
+    source, last = "\n".join(h.text for h in hits), last_calculation(answer)
+    if last and result in last[1] and last[0] != result and result in usable(source, ""):
+        return ""  # "19 + 19 = 38 euros" has the 19 of "19 + 0 = 19", but it is the price of one ticket there
+    if _another(answer, result, numbers):
+        return f"{below}\n\n{TWICE}"
+    return "" if explains(answer, result, source, question) else below
+
+
+def _another(answer: str, result: float, numbers: list[float]) -> bool:
+    """Does the last calculation of an answer come to something else than the program's? Not if it is a step of it, or goes on from its result ("1,500 cents
+    / 100 = 15 euros", "42 / 3 = 14 euros each")."""
+    if not (last := last_calculation(answer)):
+        return False
+    value, steps = abs(last[0]), last[1]
+    return value not in numbers and result not in steps and round(value * 100, 2) != result

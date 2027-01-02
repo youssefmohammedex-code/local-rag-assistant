@@ -5,7 +5,17 @@ import pytest
 from rag.formula import PROMPT, worked_out_note
 from rag.store import Hit
 from rag.sums import months_charged
-from rag.terms import applying, by_period, conditions, minded, without_free_child, without_free_months
+from rag.terms import (
+    applying,
+    by_period,
+    conditions,
+    minded,
+    reasons,
+    settled,
+    without_discount_of_others,
+    without_free_child,
+    without_free_months,
+)
 
 POOL = """Prices
 
@@ -82,10 +92,24 @@ def test_the_model_says_which_conditions_apply():
 
     def ask(messages):
         asked.append(messages)
-        return "1: yes, a 3-year-old is under 4\n2: no, not ten\n7: yes"
+        return "1: yes, a member is named\n2: no, not ten\n7: yes"
 
-    assert applying("What does a 3-year-old pay?", ["Children under 4 get in for free.", "Groups get 10% off."], ask) == ["Children under 4 get in for free."]
-    assert asked[0][0]["role"] == "system" and asked[0][-1]["content"].endswith("1. Children under 4 get in for free.\n2. Groups get 10% off.")
+    assert applying("What does a member pay?", ["Members get in for free.", "Groups get 10% off."], ask) == ["Members get in for free."]
+    assert asked[0][0]["role"] == "system" and asked[0][-1]["content"].endswith("1. Members get in for free.\n2. Groups get 10% off.")
+
+
+def test_ages_are_compared_by_code():
+    asked = []
+    young, old, both = "Children under 4 get in for free.", "People over 65 pay 6 euros.", "Children between 4 and 15 pay 5 euros, younger children are free."
+
+    def ask(messages):
+        asked.append(messages[-1]["content"])
+        return "1: yes"
+
+    assert applying("What does a 3-year-old pay?", [young, old], ask) == [young] and applying("What does my mother pay? She is 70.", [young, old], ask) == [old] and not asked
+    assert applying("What does a 4-year-old pay?", [young], ask) == []  # 4 is not under 4
+    assert applying("What does a 3-year-old pay?", [young, "Members pay half."], ask) == [young, "Members pay half."] and "Children" not in asked[0]
+    assert applying("What does a 3-year-old pay?", [both], ask) == [both] and len(asked) == 2  # the rule has a part for younger children
 
 
 def test_the_calculation_is_written_again_only_if_one_applies():
@@ -95,7 +119,7 @@ def test_the_calculation_is_written_again_only_if_one_applies():
         more.append(text)
         return "8 * 2"
 
-    question = "What do two adults and a 3-year-old child pay for tickets?"
+    question = "What do two adults and my daughter pay for tickets?"  # of what age?
     assert minded("8 * 2 + 5", question, HITS, lambda messages: "1: yes\n2: no", again) == "8 * 2" and "Children under 4 get in for free." in more[0]
     assert minded("8 * 2 + 5", question, HITS, lambda messages: "1: no\n2: no", again) == "8 * 2 + 5" and len(more) == 1
     assert minded("8 * 2 + 5", question, HITS, lambda messages: "1: yes", lambda text: "") == "8 * 2 + 5"
@@ -183,17 +207,81 @@ def test_the_pipeline_answers_with_the_better_calculation(pipeline, monkeypatch)
     def call(request):
         last = request["messages"][-1]["content"]
         requests.append(last)
-        if "This applies to the question" in last:
-            yield "8 (adult) * 2"
-        elif last.endswith(PROMPT):
+        if last.endswith(PROMPT):
             yield "8 (adult) * 2 + 5 (child)"
         else:
-            yield "1: yes, 3 is under 4" if last.startswith("Question: ") else "They pay 16 euros [1]."
+            yield "They pay 16 euros [1]."
 
     monkeypatch.setattr(pipeline, "_stream_call", call)
     answer = "".join(pipeline.stream("What do two adults and a 3-year-old child pay for tickets?", HITS[:1], "detailed"))
-    assert answer == "They pay 16 euros [1].\n\n*(Calculated from the passages: 8 (adult) × 2 = 16.)*"
-    assert len(requests) == 4 and "8 (adult) * 2 = 16. Compare" in requests[-1] and "= 21" not in requests[-1]
+    assert answer == "They pay 16 euros [1].\n\n*(Calculated from the passages: 8 (adult) × 2 + 0 (child, free) = 16 + 0 = 16.)*"
+    assert len(requests) == 2 and "8 (adult) * 2 + 0 (child, free) = 16 + 0 = 16. Compare" in requests[-1] and "= 21" not in requests[-1]
+    assert requests[-1].endswith("\n\nChildren under 4 get in for free (3 is under 4).")
+
+
+CLUB = [Hit(id="a", text="Parking costs 3 euros an hour. The first hour is free.\nCourses cost 74 euros a month. The second child of a family pays half.\nVisitors aged 65 or older pay 6 euros, "
+            "children between 6 and 12 pay 4 euros, adults 9 euros.\nBags of 10 or more kilos cost 3 euros. Skates cost 6 euros a day. From the third day on, skates cost 4 euros a day.",
+            source="a.md", page=1, score=1.0)]
+
+
+@pytest.mark.parametrize("calculation, question, said", [
+    ("3 * 3", "What does it cost to park for four hours?", "The first hour is free (so 3 of the 4 hours are charged)."), ("3 * 4", "What does it cost to park for four hours?", ""),
+    ("6 * 2 + 4 * 3", "What do skates cost for five days?", ""),
+    ("9 + 4", "What do an adult and an 8-year-old pay?", "(8 is between 6 and 12)."), ("9 + 6", "What do an adult and a 65-year-old visitor pay?", "(65 is 65 or older)"),
+    ("9 + 9", "What do two adults pay?", ""), ("99", "What does an 8-year-old pay?", ""),
+])
+def test_what_code_compared_is_said_in_the_request(calculation, question, said):
+    found = reasons(calculation, question, CLUB)
+    assert said in found if said else found == ""
+
+
+def test_a_rule_that_does_not_apply_says_so_first():
+    assert reasons("8 * 2 + 5", "What do two adults and a 4-year-old pay?", HITS) == '4 is not under 4, so this is not for them: "Children under 4 get in for free."'
+
+
+@pytest.mark.parametrize("calculation, question, result", [
+    ("3 (towel) * 2 - 2 (student discount)", "What do towels cost for two days?", "3 (towel) * 2"), ("3 (towel) - 2 (student discount) + 8 (ticket)", "What do a towel and a ticket cost?", "3 (towel) + 8 (ticket)"),
+    ("3 (towel) - 2 (student discount)", "What does a towel cost a student?", "3 (towel) - 2 (student discount)"), ("8 (ticket) - 2 (voucher)", "What does a ticket cost with my voucher?", "8 (ticket) - 2 (voucher)"),
+    ("3 (towel) - 2 (student discount) * 2", "What do towels cost?", "3 (towel) - 2 (student discount) * 2"),
+])
+def test_a_discount_for_others_is_left_out(calculation, question, result):
+    assert without_discount_of_others(calculation, question, HITS) == result
+
+
+@pytest.mark.parametrize("calculation, question, sure", [
+    ("8 * 2 + 0 (child, free)", "What do two adults and a 3-year-old pay?", True), ("8 * 2 + 5 (child)", "What do two adults and a 3-year-old pay?", False),
+    ("8 * 2 + 5 (child)", "What do two adults and a 4-year-old pay?", True), ("8 * 2 + 0", "What do two adults and a 4-year-old pay?", False), ("8 * 2 + 5", "What do two adults and a child pay?", False),
+    ("3 * 2 + 1 * 3", "What do towels cost for five days?", True), ("3 * 4 + 1", "What do towels cost for five days?", False), ("3 * 2 + 1 * 3 + 5", "What do towels for five days and a ticket cost a 3-year-old?", False),
+])
+def test_when_code_is_sure_of_the_conditions(calculation, question, sure):
+    assert settled(calculation, question, HITS) == sure
+
+
+@pytest.mark.parametrize("rule, fits", [
+    ("Riders under 16 pay 19 euros.", True), ("Groups under 20 pay 19 euros.", None), ("Parcels under 16 kilos cost 4 euros.", None), ("Orders over 10 euros are free.", None), ("Seniors over 60 pay less.", False),
+])
+def test_whose_age_a_rule_is_about(rule, fits):
+    def ask(messages):
+        raise AssertionError("asked")
+
+    if fits is None:
+        with pytest.raises(AssertionError, match="asked"):
+            applying("What does a 14-year-old pay?", [rule], ask)
+    else:
+        assert applying("What does a 14-year-old pay?", [rule], ask) == ([rule] if fits else [])
+
+
+def test_a_price_for_an_age_is_looked_up_without_another_sign():
+    hall = [Hit(id="a", text="An hour costs 12 euros for adults and 8 euros for children. Children under 7 jump for 5 euros an hour.", source="a.md", page=1, score=1.0)]
+    assert conditions("8 * 2", "What do two hours cost for a 5-year-old?", hall) == ["Children under 7 jump for 5 euros an hour."]
+    assert conditions("8 * 2", "What do two hours cost for a 7-year-old?", hall) == [] and not settled("8 * 2", "What do two hours cost for a 5-year-old?", hall)
+    assert settled("5 * 2", "What do two hours cost for a 5-year-old?", hall) and settled("8 * 2", "What do two hours cost for a 7-year-old?", hall)
+
+
+def test_the_second_child_pays_half():
+    more = []
+    minded("74 * 2 / 2", "What do two children of a family pay for the courses per month?", CLUB, lambda messages: "1: yes", lambda text: more.append(text) or "")
+    assert "pays half (so of these two, one pays the full price and one pays half)." in more[0]
 
 
 def test_a_year_with_fewer_months_is_a_known_number():

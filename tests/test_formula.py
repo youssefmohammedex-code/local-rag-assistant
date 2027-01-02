@@ -4,9 +4,9 @@ import dataclasses
 
 import pytest
 
-from rag.formula import PROMPT, may_calculate, shown_below, with_note, worked_out_note
+from rag.formula import PROMPT, SETTLED, may_calculate, shown_below, with_note, worked_out_note
 from rag.store import Hit
-from rag.sums import calculated, calculated_again, halfway, mistakes
+from rag.sums import TWICE, calculated, calculated_again, halfway, mistakes
 from rag.unsourced import note, summed, unsourced
 
 PRICES = "Prices\nDinner costs 46 euros per guest and drinks 21 euros per guest. A deposit of 20% is due. The hall costs 1,450 euros."
@@ -187,3 +187,29 @@ def test_a_sum_from_two_passages_cites_no_wrong_one(pipeline):
     assert (check.status, check.loose) == ("supported", True)
     check, = pipeline.check_citations("Together, dinner and drinks cost 46 + 21 = 76 euros per guest [1].", hits, question="What do dinner and drinks cost per guest?")
     assert check.status != "supported"
+
+
+@pytest.mark.parametrize("answer, twice", [
+    ("They cost 67 euros. With service, 67 + 5 = 72 euros.", False),  # it goes on from the result
+    ("They cost 67 euros [1]. But drinks are free, so 46 + 0 = 46.", False), ("They cost 67 euros [1]. But two drink, so 46 + 21 * 2 = 88.", True),
+    ("They cost 67 euros [1]. But two drink, so 46 + 21 * 2 = 89.", False),  # wrong, and marked as that
+    ("They cost 88 euros [1]: 46 + 21 * 2 = 88.", False),  # the model found that the calculation doesn't fit
+])
+def test_an_answer_with_two_results_says_so(answer, twice):
+    added = shown_below(answer, worked_out_note("46 + 21", "What do dinner and drinks cost?", HITS), "What do dinner and drinks cost?", HITS)
+    assert added.endswith(TWICE) == twice
+    if twice:
+        assert "46 + 21 = 67.)*" in added and unsourced(added.strip(), [h.text for h in HITS]) == [] and calculated_again(answer + added) == answer + added
+
+
+def test_a_price_is_not_taken_for_the_result():
+    noted = worked_out_note("46 + 0 (child)", "What do two dinners cost?", HITS)
+    assert shown_below("Dinner costs 46 euros, so 46 + 46 = 92 euros [1].", noted, "What do two dinners cost?", HITS) == ""
+
+
+def test_an_answer_against_checked_conditions_gets_the_calculation_below():
+    question = "What do two adults and a child pay for dinner?"
+    note, other = worked_out_note("46 * 2 + 0 (child, free)", question, HITS), "They pay 46 + 46 + 7 = 99 euros [1]."
+    assert shown_below(other, note, question, HITS) == ""
+    assert shown_below(other, note + SETTLED, question, HITS) == f"\n\n*(Calculated from the passages: 46 × 2 + 0 (child, free) = 92 + 0 = 92.)*\n\n{TWICE}"
+    assert shown_below("The passages do not say it.", note + SETTLED, question, HITS) == ""

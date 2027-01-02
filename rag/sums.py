@@ -20,8 +20,9 @@ from rag.deadlines import miscounted, without_dates
 
 MARK = "*(Calculated again: "
 SHOWN = "*(Calculated from the passages: "  # below an answer that gives a result without its calculation (rag.formula)
+TWICE = "*(The answer above comes to another result. Compare both with the passages.)*"
 _WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
-_USUAL = {1.0, 12.0, 52.0, 60.0, 100.0}  # in no document, but in many calculations: months, weeks, minutes, percent
+_USUAL = {0.0, 1.0, 12.0, 52.0, 60.0, 100.0}  # in no document, but in many calculations: what is free, months, weeks, minutes, percent
 MAX_SHOWN = 60  # characters of a calculation that are repeated
 ROUGHLY = 0.02  # how far "about 470" may be off
 
@@ -365,6 +366,13 @@ def is_sum(sentence: str, results: set[str], known: set[float], calculation: boo
     if results and (content_words(sentence) & results or says_how):
         return True
     return calculates(sentence, known)
+
+
+def last_calculation(answer: str) -> tuple[float, set[float]] | None:
+    """The result of the last right calculation that an answer writes out, and the numbers in it."""
+    lines = [line for line in without_dates(_plain(re.sub(rf"{re.escape(MARK)}.*?\)\*", "", answer))).split("\n") if not line.startswith(SHOWN)]
+    found = [c for line in lines for c in chain(_calculations(line, {}), _chains(line)) if c.right]
+    return (_number(found[-1].said), {_number(n) for n in re.findall(_NUMBER, found[-1].shown)}) if found else None
 
 
 def explains(answer: str, result: float, source: str, question: str) -> bool:

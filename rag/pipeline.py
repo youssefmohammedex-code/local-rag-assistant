@@ -23,7 +23,7 @@ from rag.entries import ENTRIES_SHOWN, entry_chunks
 from rag.errors import LOCKED_HINT, NoDocumentsError
 from rag.filler import sections
 from rag.followup import clean_rewrite, last_question_again, rewrite_prompt
-from rag.formula import MAX_TOKENS, formula_prompt, may_calculate, shown_below, with_note, worked_out_note
+from rag.formula import MAX_TOKENS, SETTLED, formula_prompt, may_calculate, shown_below, with_note, worked_out_note
 from rag.lists import (
     LIST_ANSWERS,
     LIST_ITEMS_PER_CALL,
@@ -489,9 +489,17 @@ class RAGPipeline(ListAnswers, FillerRepair):
             else:  # "32 * 4 (first 4 days) + 20": with a number that is nowhere, maybe because the days are divided wrongly
                 better = terms.by_period(reply, question, hits, again)
             if better != reply:
-                note = worked_out_note(better, question, hits) or note
+                note, reply = (new, better) if (new := worked_out_note(better, question, hits)) else (note, reply)
+            checked = terms.reasons(reply, question, hits) if note else ""
+            settled = bool(note) and terms.settled(reply, question, hits)
         self.last_stats = GenerationStats(left_out=left_out, shortened=shortened)  # of the answer only
-        content = f"{asked['content']}\n\n{note}" if note and dated else with_note(asked["content"], note, question_block(question, conversation))
+        if dated:
+            content = f"{asked['content']}\n\n{note}" if note else asked["content"]
+        else:
+            content = with_note(asked["content"], note, question_block(question, conversation))
+            if checked:  # at the very end: inside the note, a 5-year-old still got in for free with "under 5"
+                content = f"{content}\n\n{checked}"
+            note += SETTLED if settled else ""
         return {**request, "messages": [system, {**asked, "content": content}]}, note
 
     def list_passages(self, question: str, hits: list[Hit], choice: int | None, items: list[ListItem]

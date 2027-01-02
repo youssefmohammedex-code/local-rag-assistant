@@ -1350,6 +1350,172 @@ TERMS_LAST = [
 ]
 
 
+# Amounts with a condition that is easy to argue about ("3 is over 4"), written before the change they are meant to judge
+ARGUED_NEW_DOCS = {
+    "aquarium.md": """# Aquarium Meerblick
+
+## Tickets
+
+Adults pay 19 euros, children pay 11 euros. Children under 5 visit for free. People over 65 pay 15 euros.
+
+## Guided tour
+
+The guided tour costs 6 euros per person on top of the ticket. Members of the friends' association pay nothing for the tour.
+
+## Parking
+
+Parking costs 2 euros an hour, at most 9 euros a day.
+""",
+    "pottery.md": """# Pottery workshop Tonwerk
+
+## Courses
+
+An evening course costs 145 euros. Students get 20 euros off the course. Clay costs 12 euros per bag, and the first bag is included.
+
+## Firing
+
+Firing costs 4 euros per piece. Pieces under 10 centimetres are fired for half the price.
+
+## Open studio
+
+The open studio costs 9 euros an hour. From the third hour on, it costs 6 euros an hour.
+""",
+    "ferry.md": """# Island ferry
+
+## Fares
+
+A single crossing costs 13 euros for adults and 7 euros for children. Children under 6 travel for free. A return ticket costs 22 euros for adults and 12 euros for children.
+
+## Bicycles and dogs
+
+A bicycle costs 5 euros per crossing. Dogs travel for 3 euros per crossing, guide dogs for free.
+
+## Groups
+
+Groups of fifteen or more get 20% off the fares.
+""",
+}
+ARGUED_NEW = [
+    ("What do two adults and a 4-year-old pay for tickets to the aquarium?", r"\b38\b", r"\b49\b"),
+    ("What do two adults and a 5-year-old pay for tickets to the aquarium?", r"\b49\b", None),
+    ("What do one adult and a 70-year-old pay for tickets to the aquarium?", r"\b34\b", r"\b38\b"),
+    ("What do three adults pay for the aquarium with the guided tour?", r"\b75\b", None),
+    ("What does parking at the aquarium cost for seven hours?", r"\b9\b", None),
+    ("What does parking at the aquarium cost for three hours?", r"\b6\b", None),
+    ("What does the evening course at the pottery cost for a student with three bags of clay?", r"\b149\b", None),
+    ("What does the evening course at the pottery cost with two bags of clay?", r"\b157\b", None),
+    ("What does firing six pieces of 8 centimetres cost?", r"\b12\b", None),
+    ("What does firing five pieces of 20 centimetres cost?", r"\b20\b", None),
+    ("What do two adults, a 9-year-old and a 2-year-old pay for a single crossing?", r"\b33\b", None),
+    ("What does a return ticket cost for two adults and an 8-year-old?", r"\b56\b", None),
+    ("What does a single crossing cost for one adult with a guide dog?", r"\b13\b", r"\b16\b"),
+    ("What does a single crossing cost for 20 adults?", r"\b208\b", None),
+]
+ARGUED_LAST_DOCS = {
+    "trampoline.md": """# Trampoline hall Springwerk
+
+## Entry
+
+One hour costs 12 euros for adults and 8 euros for children. Children under 7 jump for 5 euros an hour. Jumping socks cost 3 euros a pair.
+
+## Birthday parties
+
+A party costs 160 euros for up to ten children. Every further child costs 14 euros. The birthday child pays nothing.
+""",
+    "choir-trip.md": """# Choir trip to Lindau
+
+## Costs
+
+The bus costs 48 euros per person. A bed in a shared room costs 34 euros a night, a single room 59 euros a night. Members under 18 pay half for the bus.
+
+## Meals
+
+Breakfast is included. Dinner costs 16 euros. On the first evening, dinner is paid by the choir.
+""",
+    "tool-library.md": """# Tool library
+
+## Fees
+
+The yearly fee is 36 euros. Households with children pay 28 euros. New members pay nothing in the first year.
+
+## Late returns
+
+A late return costs 2 euros a day. The first two days are not charged. The fee is at most 20 euros.
+
+## Delivery
+
+Delivery costs 7 euros and is free for people over 70.
+""",
+}
+ARGUED_LAST = [
+    ("What do two adults and a 6-year-old pay for one hour in the trampoline hall?", r"\b29\b", r"\b32\b"),
+    ("What do two adults and a 7-year-old pay for one hour in the trampoline hall?", r"\b32\b", r"\b29\b"),
+    ("What does one hour in the trampoline hall cost for an adult who needs jumping socks?", r"\b15\b", None),
+    ("What do two hours in the trampoline hall cost for a 5-year-old?", r"\b10\b", r"\b16\b"),
+    ("What does a birthday party for eight children cost in the trampoline hall?", r"\b160\b", None),
+    ("What does a birthday party for thirteen children cost in the trampoline hall?", r"\b202\b|\b188\b", None),
+    ("What does the bus to Lindau cost for a member who is 16?", r"\b24\b", None),
+    ("What does the bus to Lindau cost for a member who is 19?", r"\b48\b", r"\b24\b"),
+    ("What do the bus and two nights in a shared room cost for an adult member?", r"\b116\b", None),
+    ("What do three nights in a single room cost on the choir trip?", r"\b177\b", None),
+    ("What does a late return cost after six days at the tool library?", r"\b8\b", None),
+    ("What does a late return cost after 30 days at the tool library?", r"\b20\b", None),
+    ("What do the yearly fee and a delivery cost for a household with children?", r"\b35\b", r"\b43\b"),
+    ("What do the yearly fee and a delivery cost for a 75-year-old without children who has been a member for years?", r"\b36\b", r"\b43\b"),
+]
+
+
+# The third set, written when the code was finished, and run once
+ARGUED_FINAL_DOCS = {
+    "castle.md": """# Castle Hohenfels
+
+## Admission
+
+Adults pay 14 euros and children pay 8 euros. Children under 6 get in for free. Visitors over 65 pay 10 euros.
+
+## Audio guide
+
+An audio guide costs 4 euros. For children under 12 it costs 2 euros.
+""",
+    "riding.md": """# Riding stable Birkenhof
+
+## Lessons
+
+A group lesson costs 26 euros, a private lesson costs 44 euros. Riders under 16 pay 19 euros for a group lesson.
+
+## Holiday week
+
+The holiday week costs 290 euros. Children under 10 pay 240 euros. Lunch is included.
+
+## Boarding a horse
+
+Boarding costs 310 euros a month. No fee is charged in August.
+""",
+    "cinema.md": """# Cinema Lichtburg
+
+## Tickets
+
+A ticket costs 11 euros. Children between 4 and 12 pay 7 euros. People over 60 pay 9 euros on weekdays.
+
+## Snacks
+
+A large popcorn costs 6 euros, a drink costs 4 euros.
+""",
+}
+ARGUED_FINAL = [
+    ("What do two adults and a 5-year-old pay for admission to the castle?", r"\b28\b", r"\b36\b"),
+    ("What do two adults and a 6-year-old pay for admission to the castle?", r"\b36\b", None),
+    ("What do one adult and my 68-year-old mother pay for admission to the castle?", r"\b24\b", None),
+    ("What do admission and an audio guide cost for a 9-year-old at the castle?", r"\b10\b", None),
+    ("What do three group lessons cost for a 14-year-old rider?", r"\b57\b", None),
+    ("What do three group lessons cost for a 20-year-old rider?", r"\b78\b", None),
+    ("What does the holiday week cost for an 8-year-old and a 12-year-old?", r"\b530\b", None),
+    ("What does it cost to board a horse for a whole year?", r"3[,.]?410\b", None),
+    ("What do one adult and an 8-year-old pay for cinema tickets?", r"\b18\b", None),
+    ("What do two adults and a 13-year-old pay for cinema tickets?", r"\b33\b", None),
+]
+
+
 def main(split, out, mode="detailed", only=""):
     docs, cases = {"look": (LOOK_DOCS, LOOK), "held": (HELD_DOCS, HELD), "sums": (SUMS_DOCS, SUMS), "sums-held": (SUMS_HELD_DOCS, SUMS_HELD), "sums-new": (SUMS_NEW_DOCS, SUMS_NEW), "absent": (SUMS_NEW_DOCS, ABSENT),
           "conditions": (CONDITIONS_DOCS, CONDITIONS), "conditions-held": (CONDITIONS_HELD_DOCS, CONDITIONS_HELD),
@@ -1361,7 +1527,9 @@ def main(split, out, mode="detailed", only=""):
           "marks-new": (MARKS_NEW_DOCS, MARKS_NEW),
           "starts-new": (STARTS_NEW_DOCS, STARTS_NEW), "starts-last": (STARTS_LAST_DOCS, STARTS_LAST), "terms-new": (TERMS_NEW_DOCS, TERMS_NEW),
           "parts-new": (PARTS_NEW_DOCS, PARTS_NEW), "parts-last": (PARTS_LAST_DOCS, PARTS_LAST),
-          "terms-last": (TERMS_LAST_DOCS, TERMS_LAST)}[split]
+          "terms-last": (TERMS_LAST_DOCS, TERMS_LAST),
+          "argued-new": (ARGUED_NEW_DOCS, ARGUED_NEW), "argued-last": (ARGUED_LAST_DOCS, ARGUED_LAST),
+          "argued-final": (ARGUED_FINAL_DOCS, ARGUED_FINAL)}[split]
     folder = Path(tempfile.mkdtemp())
     (folder / "docs").mkdir()
     for name, text in docs.items():
