@@ -2783,6 +2783,35 @@ Results: `eval/results/everyday_sums_marks.jsonl`.
 
 Results: `eval/results/everyday_terms.jsonl`.
 
+### Answers that argue against a right calculation
+
+**Why:** asked what two adults and a 3-year-old pay, the app had the right calculation, 8 * 2 + 0 (child, free) = 16. The answer said "16 euros", then "the 3-year-old is over 4 years old", and ended with 21.
+
+**What changed** (`rag/terms.py`, `rag/formula.py`):
+- **Code compares the ages.** "Children under 4", "visitors over 65", "children between 4 and 12": whether such a rule is for someone in the question is no longer asked. The answer is told the outcome, "Children under 4 skate for free (3 is under 4)." or "5 is not under 5, so this is not for them: ...".
+- **It stands at the very end of the request.** Next to the calculation, a 5-year-old still got in for free with "children under 5"; at the end, that question and two others tried were right.
+- **A free child is set to 0 by code.** Asked to calculate again, the model wrote 19 + 11 for two adults and a child.
+- **A discount for students is left out** if the question names no student.
+- **An answer that comes to another result gets the calculation below it,** with a sentence that says so. That is when it gives the program's result and then another one, or when code has checked the ages or days that the calculation goes by.
+
+| Full answers, right (read by hand) | Before | First run | Now |
+|---|---|---|---|
+| 14 new questions (`argued-new`) | 9 | 10 | 11 |
+| 14 more, written at the same time (`argued-last`) | 9 | 10 | 11 |
+| 10 more, written after the changes that these led to (`argued-final`) | 6 | 7 | 8 |
+| All | 24 | **27** of 38 | 30 |
+
+- **The first runs are the fair numbers,** and the gain is small: one question in each set, which can be chance. "Before" is the version of the section above. After each first run, the code was improved for what had gone wrong, so "Now" is partly tuning. Not all sets were run again with the very last version, which only adds that any group of people can have an age limit ("riders under 16").
+- **The line below,** tried on 268 saved answers: it appears under 7. Six of them are wrong. The seventh has the right result and a sum that comes to something else.
+- **It can be wrong itself.** At the first run of `argued-last`, a wrong 16 stood below a right 10, because "children under 7 jump for 5 euros" was not recognized as a condition. Now every rule about an age is, and the line needs the price of that rule in the calculation.
+- **Still wrong:** "What does the bus cost for a member who is 16?" gets the full price, because the model names one number and no calculation. Socks that nobody asked about are added to the trampoline hall. "6 euros per person" is added once for three people, a limit of 9 euros a day is overlooked, and two children of a family still pay 74 instead of 111 euros.
+
+**Tried and dropped:** telling the answer also how the days are divided ("so 3 days at the first price and 2 at this one"). The small car for five days, right before, became 114 instead of 192 euros.
+
+Answers take 47 seconds on average, from 45.
+
+Results: `eval/results/everyday_argued.jsonl`.
+
 ### Fewer made-up claims
 
 **Why:** most inventions follow one pattern: the documents don't say something, and the model turns that into a fact. "Your dog does not need a ticket", "You cannot bring your dog to the campsite", "you can pause your membership".

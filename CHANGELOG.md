@@ -8,6 +8,9 @@
 - **Conditions of a price are looked up.** If the model's calculation leaves out a sentence next to the price ("children under 6 climb for free", "groups of ten or more get 10% off"), it is asked whether that sentence applies, and calculates again if it does. Code itself takes off months without a fee and divides the days when the price changes "from the fourth day on". On 48 unseen questions, 39 answers were right at the first run, from 35. Such answers take about 10 seconds longer.
 - **The calculation stands below a bare result.** "They pay 56 euros" now gets "Calculated from the passages: 24 (adult) × 2 + 8 (child) = 56."
 - **Fewer wrong warnings on right amounts.** Of 208 right answers about amounts, 54 have a sentence marked as unsupported, wrongly cited or without a source, from 136. A sum that is right for its numbers is now described as that: check that they are the right numbers for your question.
+- **Ages are compared by code.** An answer said that a 3-year-old is "over 4 years old" and charged the child. Code now compares the ages in the question with "under 4", "over 65" or "between 4 and 12", and the answer is told the outcome. On 38 unseen questions, 27 answers were right at the first run, from 24.
+- **An answer with two results says so.** If an answer gives the program's result and then works out another one, or goes against ages or days that code has checked, the calculation stands below it with "The answer above comes to another result. Compare both with the passages."
+- **Fixed: a calculation with "0 (child, free)" was thrown away** if no passage has a zero in it.
 
 ## 1.16.0 (2026-12-31)
 
